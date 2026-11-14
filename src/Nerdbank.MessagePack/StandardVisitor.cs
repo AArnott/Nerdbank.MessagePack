@@ -1093,8 +1093,18 @@ internal partial class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc, IGene
 	/// <returns>A dictionary of <see cref="MessagePackConverter{T}"/> objects, keyed by the alias by which they will be identified in the data stream.</returns>
 	private ConverterResult CreateDuckTypingUnionConverter<TBase>(DerivedTypeDuckTyping duckTyping, MessagePackConverter<TBase> baseTypeConverter)
 	{
-		// Create converters for each member type
-		Dictionary<Type, MessagePackConverter> convertersByType = new(duckTyping.DerivedShapes.Length);
+		if (this.owner.PerfOverSchemaStability)
+		{
+			return ConverterResult.Err(new NotSupportedException("Duck typing requires name-keyed maps, but PerfOverSchemaStability serializes objects as arrays."));
+		}
+
+		// The concrete base uses the object converter already built for this visit. Accepting the base shape again would re-enter the union.
+		Dictionary<Type, MessagePackConverter> convertersByType = new(duckTyping.DerivedShapes.Length + 1);
+		if (duckTyping.BaseType is { IsAbstract: false, IsInterface: false })
+		{
+			convertersByType.Add(duckTyping.BaseType, baseTypeConverter);
+		}
+
 		foreach (ITypeShape shape in duckTyping.DerivedShapes.Span)
 		{
 			if (!typeof(TBase).IsAssignableFrom(shape.Type))
@@ -1108,10 +1118,17 @@ internal partial class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc, IGene
 				return failureResult;
 			}
 
-			convertersByType[shape.Type] = converter.Value;
+			convertersByType.Add(shape.Type, converter.Value);
 		}
 
-		return ConverterResult.Ok(new ShapeBasedUnionConverter<TBase>(baseTypeConverter, duckTyping, convertersByType));
+		try
+		{
+			return ConverterResult.Ok(new ShapeBasedUnionConverter<TBase>(baseTypeConverter, duckTyping, convertersByType, this.owner));
+		}
+		catch (Exception ex) when (ex is NotSupportedException or MessagePackSerializationException)
+		{
+			return ConverterResult.Err(ex);
+		}
 	}
 
 #if NET
