@@ -679,13 +679,6 @@ public partial class DerivedTypeTests : MessagePackSerializerTestBase
 		Assert.Equal(derived.ExtraProperty, back.ExtraProperty);
 	}
 
-	[GenerateShapeFor<DerivedGeneric<int>>]
-	internal partial class Witness;
-
-	[GenerateShape]
-	[DerivedTypeShape(typeof(BaseTypeExplicitBase), Name = "Me", Tag = 3)]
-	internal partial class BaseTypeExplicitBase;
-
 	private void AssertChainRoundtrip<TBase>(TBase value, string expectedDiscriminator)
 #if NET
 		where TBase : IShapeable<TBase>
@@ -702,6 +695,13 @@ public partial class DerivedTypeTests : MessagePackSerializerTestBase
 		Assert.Equal(2, reader.ReadArrayHeader());
 		return reader.ReadString();
 	}
+
+	[GenerateShapeFor<DerivedGeneric<int>>]
+	internal partial class Witness;
+
+	[GenerateShape]
+	[DerivedTypeShape(typeof(BaseTypeExplicitBase), Name = "Me", Tag = 3)]
+	internal partial class BaseTypeExplicitBase;
 
 	[GenerateShape]
 	[DerivedTypeShape(typeof(DerivedA), Tag = 1)]
@@ -1020,6 +1020,7 @@ public partial class DerivedTypeTests : MessagePackSerializerTestBase
 				=> surrogate is null ? null : new MarshaledDerivedType2(surrogate.Value, surrogate.Name, surrogate.ExtraProperty);
 		}
 	}
+
 	[GenerateShape]
 	public partial record ChainA
 	{
