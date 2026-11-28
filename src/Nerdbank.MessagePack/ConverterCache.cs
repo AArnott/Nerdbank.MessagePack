@@ -60,16 +60,16 @@ internal class ConverterCache(SerializerConfiguration configuration)
 	/// </summary>
 	/// <remarks>
 	/// <para>
-	/// This table holds each <see cref="TypeCache"/> by a dependent handle on its <see cref="ITypeShapeProvider"/>,
-	/// so that a provider (and the types it represents) can be collected while this cache remains alive.
+	/// Converters are commonly able to reach this object (e.g. a converter from a user's converter factory
+	/// that references a connection, which references the serializer).
+	/// A <see cref="ConditionalWeakTable{TKey, TValue}"/> holds its values by dependent handles which are only released
+	/// when the table is finalized, so a value that can reach its own table is kept alive for as long as its key is.
+	/// Non-collectible providers and types (e.g. source generated singletons and the types they describe) are effectively immortal,
+	/// so <see cref="TypeCache"/> and <see cref="MultiProviderTypeCache"/> would keep such converters and this entire object graph alive forever.
 	/// </para>
 	/// <para>
-	/// A dependent handle is only released when its table is finalized.
-	/// Since shape providers are commonly immortal (e.g. source generated singletons),
-	/// a value that can reach this table (or <em>this</em> object, which owns it) would keep the table,
-	/// and therefore itself, reachable forever.
-	/// We therefore use <see cref="TypeCache"/> instances that do <em>not</em> refer back to a
-	/// <see cref="MultiProviderTypeCache"/>, and whose <see cref="TypeCache.ValueBuilderFactory"/> refers to this object only weakly.
+	/// We therefore store converters for non-collectible providers and types strongly, so they are collected along with this object,
+	/// while converters for collectible providers or types are held weakly, so that they may be unloaded with their AssemblyLoadContext.
 	/// </para>
 	/// </remarks>
 	private ProviderCaches? cachedConverters;
@@ -391,35 +391,27 @@ internal class ConverterCache(SerializerConfiguration configuration)
 	}
 
 	/// <summary>
-	/// Stores provider-scoped <see cref="TypeCache"/> instances without retaining the owning <see cref="ConverterCache"/>.
+	/// Stores the converters built for each <see cref="ITypeShapeProvider"/> and <see cref="Type"/>.
 	/// </summary>
 	/// <remarks>
-	/// See the remarks on <see cref="cachedConverters"/> for why this type exists instead of <see cref="MultiProviderTypeCache"/>.
+	/// See the remarks on <see cref="cachedConverters"/> for why this type exists instead of <see cref="MultiProviderTypeCache"/> or <see cref="TypeCache"/>.
 	/// </remarks>
-	private sealed class ProviderCaches
+	private sealed class ProviderCaches(ConverterCache owner)
 	{
-		private readonly ConditionalWeakTable<ITypeShapeProvider, TypeCache> caches = new();
-		private readonly ConditionalWeakTable<ITypeShapeProvider, TypeCache>.CreateValueCallback createCache;
-
+#if !NET
 		/// <summary>
-		/// Initializes a new instance of the <see cref="ProviderCaches"/> class.
+		/// The <c>MemberInfo.IsCollectible</c> property, when running on a runtime that offers it.
 		/// </summary>
-		/// <param name="owner">The converter cache that will build converters. This object is <em>not</em> retained strongly.</param>
-		internal ProviderCaches(ConverterCache owner)
-		{
-			WeakReference<ConverterCache> weakOwner = new(owner);
-			Func<TypeGenerationContext, ITypeShapeFunc> valueBuilderFactory = ctx => CreateVisitor(weakOwner, ctx);
-			DelayedConverterFactory delayedValueFactory = new();
-			this.createCache = provider => new TypeCache(provider)
-			{
-				DelayedValueFactory = delayedValueFactory,
-				ValueBuilderFactory = valueBuilderFactory,
-			};
-		}
+		private static readonly PropertyInfo? IsCollectibleProperty = typeof(MemberInfo).GetProperty("IsCollectible", typeof(bool));
+#endif
+
+		private readonly ConverterCache owner = owner;
+		private readonly DelayedConverterFactory delayedValueFactory = new();
+		private readonly ConcurrentDictionary<ITypeShapeProvider, ProviderCache> strongCaches = new(ProviderReferenceComparer.Instance);
+		private readonly ConditionalWeakTable<ITypeShapeProvider, ProviderCache> collectibleCaches = new();
 
 		/// <inheritdoc cref="MultiProviderTypeCache.GetOrAdd(ITypeShape)"/>
-		internal object? GetOrAdd(ITypeShape typeShape)
-			=> this.caches.GetValue(typeShape.Provider, this.createCache).GetOrAdd(typeShape);
+		internal object? GetOrAdd(ITypeShape typeShape) => this.GetProviderCache(typeShape.Provider).GetOrAdd(typeShape);
 
 		/// <summary>
 		/// Gets or adds a value keyed on the specified type, as resolved by the specified provider.
@@ -434,18 +426,42 @@ internal class ConverterCache(SerializerConfiguration configuration)
 #pragma warning disable RS0030 // Banned API
 			ITypeShape typeShape = provider.GetTypeShapeOrThrow(type);
 #pragma warning restore RS0030 // Banned API
-			return this.caches.GetValue(typeShape.Provider, this.createCache).GetOrAdd(type)
+			return this.GetOrAdd(typeShape)
 				?? throw new ArgumentException($"The {provider.GetType().FullName} provider had no type shape for {type.FullName}.", nameof(provider));
 		}
 
-		private static StandardVisitor CreateVisitor(WeakReference<ConverterCache> weakOwner, TypeGenerationContext context)
+		/// <summary>
+		/// Determines whether a type may be unloaded with its <c>AssemblyLoadContext</c>.
+		/// </summary>
+		/// <param name="type">The type to test.</param>
+		/// <returns><see langword="true"/> if the type is (or may be) collectible.</returns>
+		private static bool IsCollectible(Type type)
 		{
-			// The owner is always alive here because it is the caller (directly or indirectly) that triggers converter construction.
-			if (!weakOwner.TryGetTarget(out ConverterCache? owner))
-			{
-				throw new ObjectDisposedException(nameof(ConverterCache));
-			}
+#if NET
+			return type.IsCollectible;
+#else
+			return IsCollectibleProperty is not null ? (bool)IsCollectibleProperty.GetValue(type)! : ReferencesDynamicAssembly(type);
 
+			// .NET Framework can only collect types defined in dynamic assemblies.
+			static bool ReferencesDynamicAssembly(Type type)
+			{
+				if (type.HasElementType)
+				{
+					return ReferencesDynamicAssembly(type.GetElementType()!);
+				}
+
+				if (type.Assembly.IsDynamic)
+				{
+					return true;
+				}
+
+				return type.IsGenericType && type.GetGenericArguments().Any(ReferencesDynamicAssembly);
+			}
+#endif
+		}
+
+		private static StandardVisitor CreateVisitor(ConverterCache owner, TypeGenerationContext context)
+		{
 			StandardVisitor standardVisitor = new(owner, context);
 			if (owner.PreserveReferences != ReferencePreservationMode.Off)
 			{
@@ -453,6 +469,159 @@ internal class ConverterCache(SerializerConfiguration configuration)
 			}
 
 			return standardVisitor;
+		}
+
+		private ProviderCache GetProviderCache(ITypeShapeProvider provider)
+		{
+			if (this.strongCaches.TryGetValue(provider, out ProviderCache? cache))
+			{
+				return cache;
+			}
+
+			// Non-collectible providers are stored strongly, so that converters that (indirectly) reference this cache
+			// do not form a cycle through a dependent handle with an immortal key.
+			// Collectible providers are held weakly so they can be unloaded with their AssemblyLoadContext.
+			return IsCollectible(provider.GetType())
+				? this.collectibleCaches.GetValue(provider, _ => new ProviderCache(this))
+				: this.strongCaches.GetOrAdd(provider, _ => new ProviderCache(this));
+		}
+
+		/// <summary>
+		/// The converters built from a particular <see cref="ITypeShapeProvider"/>.
+		/// </summary>
+		/// <param name="owner">The owning cache.</param>
+		private sealed class ProviderCache(ProviderCaches owner)
+		{
+			/// <summary>
+			/// Values for non-collectible types.
+			/// </summary>
+			/// <remarks>
+			/// These are stored strongly rather than in a <see cref="ConditionalWeakTable{TKey, TValue}"/>,
+			/// because a non-collectible type is never collected, and a dependent handle with a key that is never collected
+			/// would keep any value that references this cache (e.g. a converter that references the serializer) alive forever.
+			/// </remarks>
+			private readonly ConcurrentDictionary<Type, object?> strongValues = new();
+
+			/// <summary>
+			/// Values for collectible types, which are held weakly so they may be unloaded with their AssemblyLoadContext.
+			/// </summary>
+			private readonly ConditionalWeakTable<Type, StrongBox<object?>> collectibleValues = new();
+
+			private object SyncObject => this.strongValues;
+
+			/// <inheritdoc cref="TypeCache.GetOrAdd(ITypeShape)"/>
+			internal object? GetOrAdd(ITypeShape typeShape)
+			{
+				if (!typeShape.IsContextual && this.TryGetValue(typeShape.Type, out object? value))
+				{
+					return value;
+				}
+
+				// Uses optimistic concurrency when committing values to the cache, as TypeCache does.
+				while (true)
+				{
+					ValueBuilder builder = new(this);
+					TypeGenerationContext context = new()
+					{
+						ValueBuilder = builder,
+						DelayedValueFactory = owner.delayedValueFactory,
+					};
+					builder.Visitor = CreateVisitor(owner.owner, context);
+
+					value = typeShape.Invoke(context);
+					if (this.TryCommitResults(context))
+					{
+						return value;
+					}
+
+					if (!typeShape.IsContextual && this.TryGetValue(typeShape.Type, out object? existing))
+					{
+						return existing;
+					}
+				}
+			}
+
+			internal bool TryGetValue(Type type, out object? value)
+			{
+				if (this.strongValues.TryGetValue(type, out value))
+				{
+					return true;
+				}
+
+				if (this.collectibleValues.TryGetValue(type, out StrongBox<object?>? box))
+				{
+					value = box.Value;
+					return true;
+				}
+
+				value = null;
+				return false;
+			}
+
+			private bool TryCommitResults(IReadOnlyDictionary<Type, object?> results)
+			{
+				lock (this.SyncObject)
+				{
+					// Validate first so we never commit partial results.
+					foreach (KeyValuePair<Type, object?> result in results)
+					{
+						if (this.TryGetValue(result.Key, out object? conflict) && !ReferenceEquals(conflict, result.Value))
+						{
+							return false;
+						}
+					}
+
+					foreach (KeyValuePair<Type, object?> result in results)
+					{
+						if (this.TryGetValue(result.Key, out _))
+						{
+							continue;
+						}
+
+						if (IsCollectible(result.Key))
+						{
+							this.collectibleValues.Add(result.Key, new StrongBox<object?>(result.Value));
+						}
+						else
+						{
+							this.strongValues.TryAdd(result.Key, result.Value);
+						}
+					}
+
+					return true;
+				}
+			}
+		}
+
+		/// <summary>
+		/// The value builder for a <see cref="TypeGenerationContext"/>, which reuses previously committed values
+		/// before building new ones with the <see cref="StandardVisitor"/>.
+		/// </summary>
+		/// <param name="cache">The cache of previously committed values.</param>
+		private sealed class ValueBuilder(ProviderCache cache) : ITypeShapeFunc
+		{
+			/// <summary>
+			/// Gets or sets the visitor that builds new converters.
+			/// </summary>
+			internal ITypeShapeFunc? Visitor { get; set; }
+
+			/// <inheritdoc/>
+			public object? Invoke<T>(ITypeShape<T> typeShape, object? state = null)
+				=> !typeShape.IsContextual && cache.TryGetValue(typeShape.Type, out object? value)
+					? value
+					: typeShape.Invoke(this.Visitor!, state);
+		}
+
+		/// <summary>
+		/// Compares shape providers by reference, as <see cref="ConditionalWeakTable{TKey, TValue}"/> does.
+		/// </summary>
+		private sealed class ProviderReferenceComparer : IEqualityComparer<ITypeShapeProvider>
+		{
+			internal static readonly ProviderReferenceComparer Instance = new();
+
+			public bool Equals(ITypeShapeProvider? x, ITypeShapeProvider? y) => ReferenceEquals(x, y);
+
+			public int GetHashCode(ITypeShapeProvider obj) => RuntimeHelpers.GetHashCode(obj);
 		}
 	}
 }
