@@ -1218,8 +1218,16 @@ internal class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc
 		}
 
 		// Our runtime type checks must be done in an order that will select the most derived matching type.
-		(DerivedTypeIdentifier Alias, MessagePackConverter Converter, ITypeShape Shape)[] sortedTypes = serializerData.Values.ToArray();
-		Array.Sort(sortedTypes, (a, b) => DerivedTypeComparer.Default.Compare(a.Shape.Type, b.Shape.Type));
+		// Unrelated types have no relative order, so a comparison sort cannot be used here.
+		// Instead, insert each type just before the first of its base types already in the list.
+		List<(DerivedTypeIdentifier Alias, MessagePackConverter Converter, ITypeShape Shape)> sortedTypesList = new(serializerData.Count);
+		foreach ((DerivedTypeIdentifier Alias, MessagePackConverter Converter, ITypeShape Shape) entry in serializerData.Values)
+		{
+			int index = sortedTypesList.FindIndex(e => e.Shape.Type.IsAssignableFrom(entry.Shape.Type));
+			sortedTypesList.Insert(index < 0 ? sortedTypesList.Count : index, entry);
+		}
+
+		(DerivedTypeIdentifier Alias, MessagePackConverter Converter, ITypeShape Shape)[] sortedTypes = sortedTypesList.ToArray();
 
 		return new SubTypes<TBaseType>
 		{
@@ -1450,30 +1458,6 @@ internal class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc
 			}
 
 			throw new UnreachableException();
-		}
-	}
-
-	/// <summary>
-	/// A comparer that sorts types by their inheritance hierarchy, with the most derived types first.
-	/// </summary>
-	private class DerivedTypeComparer : IComparer<Type>
-	{
-		internal static readonly DerivedTypeComparer Default = new();
-
-		private DerivedTypeComparer()
-		{
-		}
-
-		public int Compare(Type? x, Type? y)
-		{
-			// This proprietary implementation does not expect null values.
-			Requires.NotNull(x!);
-			Requires.NotNull(y!);
-
-			return
-				x.IsAssignableFrom(y) ? 1 :
-				y.IsAssignableFrom(x) ? -1 :
-				0;
 		}
 	}
 
