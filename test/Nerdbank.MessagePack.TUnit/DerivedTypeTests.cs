@@ -1,4 +1,4 @@
-// Copyright (c) Andrew Arnott. All rights reserved.
+﻿// Copyright (c) Andrew Arnott. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 public partial class DerivedTypeTests : MessagePackSerializerTestBase
@@ -394,6 +394,50 @@ public partial class DerivedTypeTests : MessagePackSerializerTestBase
 		Assert.IsType<BaseClass>(this.Roundtrip<BaseClass>(new DerivedA()));
 	}
 
+	[Test]
+	[Arguments("BCD")]
+	[Arguments("DCB")]
+	[Arguments("BXCD")]
+	[Arguments("BXDC")]
+	[Arguments("XBXCD")]
+	[Arguments("BXCXD")]
+	[Arguments("DXCXB")]
+	public void RuntimeRegistration_SelectsMostDerivedRegisteredType(string registrationOrder)
+	{
+		DerivedShapeMapping<ChainA> mapping = new();
+		int unrelatedCount = 0;
+		foreach (char c in registrationOrder)
+		{
+			switch (c)
+			{
+				case 'B': mapping.Add<ChainB>("B", Witness.GeneratedTypeShapeProvider); break;
+				case 'C': mapping.Add<ChainC>("C", Witness.GeneratedTypeShapeProvider); break;
+				case 'D': mapping.Add<ChainD>("D", Witness.GeneratedTypeShapeProvider); break;
+				case 'X' when unrelatedCount++ == 0: mapping.Add<ChainX>("X", Witness.GeneratedTypeShapeProvider); break;
+				case 'X': mapping.Add<ChainX2>("X2", Witness.GeneratedTypeShapeProvider); break;
+			}
+		}
+
+		this.Serializer = this.Serializer with { DerivedTypeUnions = [mapping] };
+
+		this.AssertChainRoundtrip<ChainA>(new ChainB { A = 1, B = 2 }, "B");
+		this.AssertChainRoundtrip<ChainA>(new ChainC { A = 1, B = 2, C = 3 }, "C");
+		this.AssertChainRoundtrip<ChainA>(new ChainD { A = 1, B = 2, C = 3, D = 4 }, "D");
+
+		// An unregistered type falls back to its nearest registered base type.
+		ChainA? fallback = this.Roundtrip<ChainA>(new ChainE { A = 1, B = 2, C = 3, D = 4, E = 5 });
+		Assert.Equal("D", this.ReadChainDiscriminator());
+		ChainD fallbackD = Assert.IsType<ChainD>(fallback);
+		Assert.Equal(new ChainD { A = 1, B = 2, C = 3, D = 4 }, fallbackD);
+	}
+
+	[Test]
+	public void AttributeRegistration_SelectsMostDerivedType()
+	{
+		this.AssertChainRoundtrip<ChainAttributedA>(new ChainAttributedC { A = 1, B = 2, C = 3 }, "C");
+		this.AssertChainRoundtrip<ChainAttributedA>(new ChainAttributedD { A = 1, B = 2, C = 3, D = 4 }, "D");
+	}
+
 	/// <summary>
 	/// Verify that an empty mapping is allowed and produces the schema that allows for sub-types to be added in the future.
 	/// </summary>
@@ -633,6 +677,23 @@ public partial class DerivedTypeTests : MessagePackSerializerTestBase
 		Assert.Equal(derived.Value, back.Value);
 		Assert.Equal(derived.Name, back.Name);
 		Assert.Equal(derived.ExtraProperty, back.ExtraProperty);
+	}
+
+	private void AssertChainRoundtrip<TBase>(TBase value, string expectedDiscriminator)
+#if NET
+		where TBase : IShapeable<TBase>
+#endif
+	{
+		// Record equality includes the runtime type, so this also verifies the deserialized type.
+		this.AssertRoundtrip(value);
+		Assert.Equal(expectedDiscriminator, this.ReadChainDiscriminator());
+	}
+
+	private string? ReadChainDiscriminator()
+	{
+		MessagePackReader reader = new(this.lastRoundtrippedMsgpack);
+		Assert.Equal(2, reader.ReadArrayHeader());
+		return reader.ReadString();
 	}
 
 	[GenerateShapeFor<DerivedGeneric<int>>]
@@ -959,4 +1020,66 @@ public partial class DerivedTypeTests : MessagePackSerializerTestBase
 				=> surrogate is null ? null : new MarshaledDerivedType2(surrogate.Value, surrogate.Name, surrogate.ExtraProperty);
 		}
 	}
+
+	[GenerateShape]
+	public partial record ChainA
+	{
+		public int A { get; set; }
+	}
+
+	[GenerateShape]
+	public partial record ChainB : ChainA
+	{
+		public int B { get; set; }
+	}
+
+	[GenerateShape]
+	public partial record ChainC : ChainB
+	{
+		public int C { get; set; }
+	}
+
+	[GenerateShape]
+	public partial record ChainD : ChainC
+	{
+		public int D { get; set; }
+	}
+
+	public record ChainE : ChainD
+	{
+		public int E { get; set; }
+	}
+
+	[GenerateShape]
+	public partial record ChainX : ChainA;
+
+	[GenerateShape]
+	public partial record ChainX2 : ChainA;
+
+	[GenerateShape]
+	[DerivedTypeShape(typeof(ChainAttributedB), Name = "B")]
+	[DerivedTypeShape(typeof(ChainAttributedX), Name = "X")]
+	[DerivedTypeShape(typeof(ChainAttributedC), Name = "C")]
+	[DerivedTypeShape(typeof(ChainAttributedD), Name = "D")]
+	public partial record ChainAttributedA
+	{
+		public int A { get; set; }
+	}
+
+	public record ChainAttributedB : ChainAttributedA
+	{
+		public int B { get; set; }
+	}
+
+	public record ChainAttributedC : ChainAttributedB
+	{
+		public int C { get; set; }
+	}
+
+	public record ChainAttributedD : ChainAttributedC
+	{
+		public int D { get; set; }
+	}
+
+	public record ChainAttributedX : ChainAttributedA;
 }
