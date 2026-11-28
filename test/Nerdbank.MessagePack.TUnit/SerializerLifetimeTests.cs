@@ -40,8 +40,10 @@ public partial class SerializerLifetimeTests
 
 #if NET
 	[Test]
+	[Arguments(false)]
+	[Arguments(true)]
 	[UnconditionalSuppressMessage("AOT", "IL3050", Justification = "Test detects and skips when dynamic code isn't supported.")]
-	public async Task CollectibleTypeIsNotRetainedBySerializer()
+	public async Task CollectibleTypeIsNotRetainedBySerializer(bool typed)
 	{
 		if (!RuntimeFeature.IsDynamicCodeCompiled)
 		{
@@ -49,9 +51,86 @@ public partial class SerializerLifetimeTests
 		}
 
 		MessagePackSerializer serializer = new();
-		WeakReference weakType = SerializeCollectibleType(serializer);
+		WeakReference weakType = SerializeCollectibleType(serializer, typed);
 		await AssertCollectedAsync([weakType]);
 		GC.KeepAlive(serializer);
+	}
+
+	[Test]
+	[UnconditionalSuppressMessage("AOT", "IL3050", Justification = "Test detects and skips when dynamic code isn't supported.")]
+	public async Task LiveCollectibleTypeDoesNotRetainSerializer()
+	{
+		if (!RuntimeFeature.IsDynamicCodeCompiled)
+		{
+			Skip.Test("Emitting collectible types and PolyType's reflection-based shape provider require runtime code generation.");
+		}
+
+		Type type = CreateCollectibleType();
+		WeakReference[] weakRefs = SerializeWithCollectibleType(type);
+		await AssertCollectedAsync(weakRefs);
+		GC.KeepAlive(type);
+	}
+
+	[Test]
+	[UnconditionalSuppressMessage("AOT", "IL3050", Justification = "Test detects and skips when dynamic code isn't supported.")]
+	public async Task LiveCollectibleProviderDoesNotRetainSerializer()
+	{
+		if (!RuntimeFeature.IsDynamicCodeCompiled)
+		{
+			Skip.Test("Emitting collectible types requires runtime code generation.");
+		}
+
+		ITypeShapeProvider provider = CreateCollectibleProvider();
+		WeakReference[] weakRefs = SerializeWithCollectibleProvider(provider);
+		await AssertCollectedAsync(weakRefs);
+		GC.KeepAlive(provider);
+	}
+
+	[Test]
+	[UnconditionalSuppressMessage("AOT", "IL3050", Justification = "Test detects and skips when dynamic code isn't supported.")]
+	public async Task CollectibleProviderIsNotRetainedBySerializer()
+	{
+		if (!RuntimeFeature.IsDynamicCodeCompiled)
+		{
+			Skip.Test("Emitting collectible types requires runtime code generation.");
+		}
+
+		MessagePackSerializer serializer = new();
+		WeakReference provider = SerializeWithTemporaryProvider(serializer);
+		await AssertCollectedAsync([provider]);
+		GC.KeepAlive(serializer);
+	}
+
+	[Test]
+	[UnconditionalSuppressMessage("AOT", "IL3050", Justification = "Test detects and skips when dynamic code isn't supported.")]
+	public void CollectibleProviderSupportsConcurrentRecursiveConversionAfterCollection()
+	{
+		if (!RuntimeFeature.IsDynamicCodeCompiled)
+		{
+			Skip.Test("Emitting collectible types requires runtime code generation.");
+		}
+
+		ITypeShapeProvider provider = CreateCollectibleProvider();
+		ITypeShape<Envelope> shape = (ITypeShape<Envelope>)provider.GetTypeShape(typeof(Envelope))!;
+		Connection connection = new();
+		MessagePackSerializer serializer = new() { ConverterFactories = [new ConnectionConverterFactory(connection)] };
+		connection.Serializer = serializer;
+
+		for (int round = 0; round < 2; round++)
+		{
+			Parallel.For(0, 100, i =>
+			{
+				Envelope value = new() { Token = new Token(i), Next = new Envelope { Token = new Token(i + 1) } };
+				byte[] msgpack = serializer.Serialize(value, shape);
+				Envelope? result = serializer.Deserialize(msgpack, shape);
+				Assert.Equal(i, result?.Token?.Id);
+				Assert.Equal(i + 1, result?.Next?.Token?.Id);
+			});
+
+			GC.Collect();
+			GC.WaitForPendingFinalizers();
+			GC.Collect();
+		}
 	}
 #endif
 
@@ -133,24 +212,108 @@ public partial class SerializerLifetimeTests
 	/// </summary>
 	[MethodImpl(MethodImplOptions.NoInlining)]
 	[UnconditionalSuppressMessage("AOT", "IL3050", Justification = "Only called when dynamic code is supported.")]
-	private static WeakReference SerializeCollectibleType(MessagePackSerializer serializer)
+	[UnconditionalSuppressMessage("Trimming", "IL2072", Justification = "The emitted test type has a public parameterless constructor.")]
+	private static WeakReference SerializeCollectibleType(MessagePackSerializer serializer, bool typed)
+	{
+		Type type = CreateCollectibleType();
+		ITypeShape shape = PolyType.ReflectionProvider.ReflectionTypeShapeProvider.Default.GetTypeShapeOrThrow(type);
+		if (typed)
+		{
+			shape.Invoke(new TypedRoundTrip(serializer));
+		}
+		else
+		{
+			Sequence<byte> buffer = new();
+			MessagePackWriter writer = new(buffer);
+			serializer.SerializeObject(ref writer, Activator.CreateInstance(type), shape, TestContext.Current!.Execution.CancellationToken);
+			writer.Flush();
+			MessagePackReader reader = new(buffer);
+			Assert.IsType(type, serializer.DeserializeObject(ref reader, shape, TestContext.Current!.Execution.CancellationToken));
+		}
+
+		return new WeakReference(type);
+	}
+
+	[UnconditionalSuppressMessage("AOT", "IL3050", Justification = "Only called when dynamic code is supported.")]
+	private static Type CreateCollectibleType()
 	{
 		System.Reflection.Emit.AssemblyBuilder assembly = System.Reflection.Emit.AssemblyBuilder.DefineDynamicAssembly(new System.Reflection.AssemblyName("CollectibleShapes"), System.Reflection.Emit.AssemblyBuilderAccess.RunAndCollect);
 		System.Reflection.Emit.TypeBuilder typeBuilder = assembly.DefineDynamicModule("CollectibleShapes").DefineType("Dynamic", System.Reflection.TypeAttributes.Public | System.Reflection.TypeAttributes.Class);
 		typeBuilder.DefineDefaultConstructor(System.Reflection.MethodAttributes.Public);
 		Type type = typeBuilder.CreateType();
 		Assert.True(type.IsCollectible);
+		return type;
+	}
 
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	[UnconditionalSuppressMessage("AOT", "IL3050", Justification = "Only called when dynamic code is supported.")]
+	[UnconditionalSuppressMessage("Trimming", "IL2067", Justification = "The emitted test type has a public parameterless constructor.")]
+	private static WeakReference[] SerializeWithCollectibleType(Type type)
+	{
+		Connection connection = new();
+		CollectibleTypeConverterFactory factory = new(connection, type);
+		MessagePackSerializer serializer = new() { ConverterFactories = [factory] };
+		connection.Serializer = serializer;
 		ITypeShape shape = PolyType.ReflectionProvider.ReflectionTypeShapeProvider.Default.GetTypeShapeOrThrow(type);
 		Sequence<byte> buffer = new();
 		MessagePackWriter writer = new(buffer);
 		serializer.SerializeObject(ref writer, Activator.CreateInstance(type), shape, TestContext.Current!.Execution.CancellationToken);
 		writer.Flush();
 		MessagePackReader reader = new(buffer);
-		Assert.IsType(type, serializer.DeserializeObject(ref reader, shape, TestContext.Current!.Execution.CancellationToken));
-
-		return new WeakReference(type);
+		Assert.Null(serializer.DeserializeObject(ref reader, shape, TestContext.Current!.Execution.CancellationToken));
+		Assert.True(factory.Consulted);
+		int creationCount = factory.CreationCount;
+		GC.Collect();
+		GC.WaitForPendingFinalizers();
+		GC.Collect();
+		Sequence<byte> secondBuffer = new();
+		MessagePackWriter secondWriter = new(secondBuffer);
+		serializer.SerializeObject(ref secondWriter, Activator.CreateInstance(type), shape, TestContext.Current!.Execution.CancellationToken);
+		secondWriter.Flush();
+		MessagePackReader secondReader = new(secondBuffer);
+		Assert.Null(serializer.DeserializeObject(ref secondReader, shape, TestContext.Current!.Execution.CancellationToken));
+		Assert.True(factory.CreationCount > creationCount);
+		return [new WeakReference(serializer), new WeakReference(connection), new WeakReference(factory)];
 	}
+
+	[UnconditionalSuppressMessage("AOT", "IL3050", Justification = "Only called when dynamic code is supported.")]
+	private static ITypeShapeProvider CreateCollectibleProvider()
+	{
+		Type providerType = typeof(CollectibleProvider<>).MakeGenericType(CreateCollectibleType());
+		Assert.True(providerType.IsCollectible);
+		return (ITypeShapeProvider)Activator.CreateInstance(providerType)!;
+	}
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	private static WeakReference[] SerializeWithCollectibleProvider(ITypeShapeProvider provider)
+	{
+		Connection connection = new();
+		ConnectionConverterFactory factory = new(connection);
+		MessagePackSerializer serializer = new() { ConverterFactories = [factory] };
+		connection.Serializer = serializer;
+		ITypeShape<Envelope> shape = (ITypeShape<Envelope>)provider.GetTypeShape(typeof(Envelope))!;
+		byte[] msgpack = serializer.Serialize(new Envelope { Token = new Token(3) }, shape);
+		Assert.Equal(3, serializer.Deserialize(msgpack, shape)?.Token?.Id);
+		int creationCount = factory.TokenConverterCreationCount;
+		GC.Collect();
+		GC.WaitForPendingFinalizers();
+		GC.Collect();
+		msgpack = serializer.Serialize(new Envelope { Token = new Token(4) }, shape);
+		Assert.Equal(4, serializer.Deserialize(msgpack, shape)?.Token?.Id);
+		Assert.True(factory.TokenConverterCreationCount > creationCount);
+		return [new WeakReference(serializer), new WeakReference(connection), new WeakReference(factory)];
+	}
+
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	private static WeakReference SerializeWithTemporaryProvider(MessagePackSerializer serializer)
+	{
+		ITypeShapeProvider provider = CreateCollectibleProvider();
+		ITypeShape<Envelope> shape = (ITypeShape<Envelope>)provider.GetTypeShape(typeof(Envelope))!;
+		byte[] msgpack = serializer.Serialize(new Envelope { Token = new Token(3) }, shape);
+		Assert.Equal(3, serializer.Deserialize(msgpack, shape)?.Token?.Id);
+		return new WeakReference(provider);
+	}
+
 #endif
 
 	private static async Task AssertCollectedAsync(WeakReference[] weakRefs)
@@ -226,9 +389,13 @@ public partial class SerializerLifetimeTests
 
 	private class ConnectionConverterFactory(Connection connection) : IMessagePackConverterFactory
 	{
+		private int tokenConverterCreationCount;
+
 		internal bool Consulted { get; private set; }
 
-		internal bool TokenConverterCreated { get; private set; }
+		internal bool TokenConverterCreated => this.tokenConverterCreationCount > 0;
+
+		internal int TokenConverterCreationCount => this.tokenConverterCreationCount;
 
 		internal Connection Connection => connection;
 
@@ -237,7 +404,7 @@ public partial class SerializerLifetimeTests
 			this.Consulted = true;
 			if (type == typeof(Token))
 			{
-				this.TokenConverterCreated = true;
+				Interlocked.Increment(ref this.tokenConverterCreationCount);
 				return new TokenConverter(connection);
 			}
 
@@ -266,4 +433,86 @@ public partial class SerializerLifetimeTests
 			}
 		}
 	}
+
+#if NET
+	private sealed class TypedRoundTrip(MessagePackSerializer serializer) : ITypeShapeFunc
+	{
+		[UnconditionalSuppressMessage("Trimming", "IL2087", Justification = "The emitted test type has a public parameterless constructor.")]
+		public object? Invoke<T>(ITypeShape<T> typeShape, object? state = null)
+		{
+			T value = (T)Activator.CreateInstance(typeof(T))!;
+			byte[] msgpack = serializer.Serialize(value, typeShape);
+			Assert.IsType(typeof(T), serializer.Deserialize(msgpack, typeShape));
+			return null;
+		}
+	}
+
+	private sealed class CollectibleTypeConverterFactory(Connection connection, Type target) : IMessagePackConverterFactory, ITypeShapeFunc
+	{
+		internal bool Consulted { get; private set; }
+
+		internal int CreationCount { get; private set; }
+
+		public MessagePackConverter? CreateConverter(Type type, ITypeShape? shape, in ConverterContext context)
+		{
+			if (type != target)
+			{
+				return null;
+			}
+
+			this.Consulted = true;
+			this.CreationCount++;
+			return (MessagePackConverter?)shape!.Invoke(this);
+		}
+
+		public object? Invoke<T>(ITypeShape<T> typeShape, object? state = null) => new CollectibleTypeConverter<T>(connection);
+	}
+
+	private sealed class CollectibleTypeConverter<T>(Connection connection) : MessagePackConverter<T>
+	{
+		public override T? Read(ref MessagePackReader reader, SerializationContext context)
+		{
+			Assert.NotNull(connection.Serializer);
+			reader.ReadNil();
+			return default;
+		}
+
+		public override void Write(ref MessagePackWriter writer, in T? value, SerializationContext context)
+		{
+			Assert.NotNull(connection.Serializer);
+			writer.WriteNil();
+		}
+	}
+
+	private sealed class CollectibleProvider<T> : ITypeShapeProvider
+	{
+		public ITypeShape? GetTypeShape(Type type)
+			=> type == typeof(Envelope) ? new ProviderShape<Envelope>(this, Provider.GetTypeShapeOrThrow<Envelope>()) : Provider.GetTypeShape(type);
+	}
+
+#pragma warning disable PT0019 // Test wrapper overrides only the provider associated with a real shape.
+	private sealed class ProviderShape<T>(ITypeShapeProvider provider, ITypeShape<T> inner) : ITypeShape<T>
+	{
+		public Type Type => inner.Type;
+
+		public bool IsContextual => inner.IsContextual;
+
+		public TypeShapeKind Kind => inner.Kind;
+
+		public ITypeShapeProvider Provider => provider;
+
+		public PolyType.Abstractions.IGenericCustomAttributeProvider AttributeProvider => inner.AttributeProvider;
+
+		public IReadOnlyList<PolyType.Abstractions.IMethodShape> Methods => inner.Methods;
+
+		public IReadOnlyList<PolyType.Abstractions.IEventShape> Events => inner.Events;
+
+		public object? Accept(PolyType.Abstractions.TypeShapeVisitor visitor, object? state = null) => inner.Accept(visitor, state);
+
+		public object? Invoke(ITypeShapeFunc func, object? state = null) => func.Invoke(this, state);
+
+		public ITypeShape? GetAssociatedTypeShape(Type associatedType) => inner.GetAssociatedTypeShape(associatedType);
+	}
+#pragma warning restore PT0019
+#endif
 }
