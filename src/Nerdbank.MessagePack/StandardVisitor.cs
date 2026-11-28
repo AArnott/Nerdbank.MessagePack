@@ -1,4 +1,4 @@
-﻿// Copyright (c) Andrew Arnott. All rights reserved.
+// Copyright (c) Andrew Arnott. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 #pragma warning disable DuckTyping // Experimental API
@@ -74,7 +74,10 @@ internal class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc
 		{
 			IConstructorShape? ctorShape = objectShape.Constructor;
 
-			ConstructorParameterMapping? parameterMapping = ctorShape is not null ? new(ctorShape, property => this.owner.GetSerializedPropertyName(property.Name, property.AttributeProvider)) : null;
+			// Lambdas in this method must not capture `this`, lest converters that retain them keep this visitor and its serializer alive.
+			ConverterCache owner = this.owner;
+
+			ConstructorParameterMapping? parameterMapping = ctorShape is not null ? new(ctorShape, property => owner.GetSerializedPropertyName(property.Name, property.AttributeProvider)) : null;
 			Dictionary<string, IPropertyShape> serializedProperties = new(StringComparer.Ordinal);
 
 			List<SerializableProperty<T>>? serializable = null;
@@ -253,7 +256,7 @@ internal class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc
 				{
 					converter = union switch
 					{
-						IDerivedTypeMapping mapping => this.CreateSubTypes(objectShape.Type, (MessagePackConverter<T>)converter.Value, mapping).MapResult(st => new UnionConverter<T>((MessagePackConverter<T>)converter.Value, st, this.owner.UseDiscriminatorObjects)),
+						IDerivedTypeMapping mapping => this.CreateSubTypes(objectShape.Type, (MessagePackConverter<T>)converter.Value, mapping).MapResult(st => new UnionConverter<T>((MessagePackConverter<T>)converter.Value, st, owner.UseDiscriminatorObjects)),
 						DerivedTypeDuckTyping duckTyping => this.CreateDuckTypingUnionConverter<T>(duckTyping, (MessagePackConverter<T>)converter.Value),
 						_ => ConverterResult.Err(new NotSupportedException($"Unrecognized union type: {union.GetType().Name}")),
 					};
@@ -291,10 +294,12 @@ internal class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc
 		// Runtime mapping overrides attributes.
 		if (unionShape.BaseType is IObjectTypeShape<TUnion> { Type: Type baseType } && this.owner.TryGetDynamicUnion(baseType, out DerivedTypeUnion? union))
 		{
+			// Avoid capturing `this` in the lambda below, since it shares a closure with delegates that the converter retains.
+			bool defaultUseDiscriminatorObjects = this.owner.UseDiscriminatorObjects;
 			return union switch
 			{
 				{ Disabled: true } => baseTypeConverter,
-				IDerivedTypeMapping mapping => this.CreateSubTypes(baseType, (MessagePackConverter<TUnion>)baseTypeConverter.Value, mapping).MapResult(st => new UnionConverter<TUnion>((MessagePackConverter<TUnion>)baseTypeConverter.Value, st, this.owner.UseDiscriminatorObjects)),
+				IDerivedTypeMapping mapping => this.CreateSubTypes(baseType, (MessagePackConverter<TUnion>)baseTypeConverter.Value, mapping).MapResult(st => new UnionConverter<TUnion>((MessagePackConverter<TUnion>)baseTypeConverter.Value, st, defaultUseDiscriminatorObjects)),
 				DerivedTypeDuckTyping duckTyping => this.CreateDuckTypingUnionConverter(duckTyping, (MessagePackConverter<TUnion>)baseTypeConverter.Value),
 				_ => ConverterResult.Err(new NotSupportedException($"Unrecognized union type: {union.GetType().Name}")),
 			};
@@ -430,6 +435,11 @@ internal class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc
 		(SerializeProperty<TDeclaringType>, SerializePropertyAsync<TDeclaringType>)? msgpackWriters = null;
 		Func<TDeclaringType, bool>? shouldSerialize = null;
 
+		// Evaluate visitor state here rather than in the local functions below.
+		// Referencing `this` from a local function would make the shared closure (and therefore every delegate
+		// stored in the converter) capture this visitor, which would keep the serializer alive via the converter cache.
+		bool omitDefaultValues = this.owner.SerializeDefaultValues != SerializeDefaultValuesPolicy.Always && !this.ShouldAlwaysSerializeParameter(typeof(TPropertyType), constructorParameterShape);
+
 		// We'll break up the significant conditioned blocks into local functions to reduce the amount of time spent JITting whole code blocks that won't run.
 		if (propertyShape.HasGetter)
 		{
@@ -439,7 +449,7 @@ internal class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc
 				Getter<TDeclaringType, TPropertyType> getter = propertyShape.GetGetter();
 				EqualityComparer<TPropertyType> eq = EqualityComparer<TPropertyType>.Default;
 
-				if (this.owner.SerializeDefaultValues != SerializeDefaultValuesPolicy.Always && !this.ShouldAlwaysSerializeParameter(typeof(TPropertyType), constructorParameterShape))
+				if (omitDefaultValues)
 				{
 					NotAlwaysHelper();
 					void NotAlwaysHelper()

@@ -1,4 +1,4 @@
-﻿// Copyright (c) Andrew Arnott. All rights reserved.
+// Copyright (c) Andrew Arnott. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 using System.Collections.Concurrent;
@@ -55,7 +55,24 @@ internal class ConverterCache(SerializerConfiguration configuration)
 	/// </summary>
 	private ConverterResult? lastConverter;
 
-	private MultiProviderTypeCache? cachedConverters;
+	/// <summary>
+	/// The provider-scoped converter caches.
+	/// </summary>
+	/// <remarks>
+	/// <para>
+	/// This table holds each <see cref="TypeCache"/> by a dependent handle on its <see cref="ITypeShapeProvider"/>,
+	/// so that a provider (and the types it represents) can be collected while this cache remains alive.
+	/// </para>
+	/// <para>
+	/// A dependent handle is only released when its table is finalized.
+	/// Since shape providers are commonly immortal (e.g. source generated singletons),
+	/// a value that can reach this table (or <em>this</em> object, which owns it) would keep the table,
+	/// and therefore itself, reachable forever.
+	/// We therefore use <see cref="TypeCache"/> instances that do <em>not</em> refer back to a
+	/// <see cref="MultiProviderTypeCache"/>, and whose <see cref="TypeCache.ValueBuilderFactory"/> refers to this object only weakly.
+	/// </para>
+	/// </remarks>
+	private ProviderCaches? cachedConverters;
 
 	/// <inheritdoc cref="SerializerConfiguration.MultiDimensionalArrayFormat"/>
 	internal MultiDimensionalArrayFormat MultiDimensionalArrayFormat => configuration.MultiDimensionalArrayFormat;
@@ -99,31 +116,17 @@ internal class ConverterCache(SerializerConfiguration configuration)
 	/// <summary>
 	/// Gets all the converters this instance knows about so far.
 	/// </summary>
-	private MultiProviderTypeCache CachedConverters
+	private ProviderCaches CachedConverters
 	{
 		get
 		{
-			if (this.cachedConverters is null)
+			if (Volatile.Read(ref this.cachedConverters) is not { } caches)
 			{
-				this.cachedConverters = new()
-				{
-					DelayedValueFactory = new DelayedConverterFactory(),
-					ValueBuilderFactory = ctx =>
-					{
-						StandardVisitor standardVisitor = new StandardVisitor(this, ctx);
-						if (this.PreserveReferences == ReferencePreservationMode.Off)
-						{
-							return standardVisitor;
-						}
-
-						ReferencePreservingVisitor visitor = new(standardVisitor);
-						standardVisitor.OutwardVisitor = visitor;
-						return standardVisitor;
-					},
-				};
+				Interlocked.CompareExchange(ref this.cachedConverters, new ProviderCaches(this), null);
+				caches = this.cachedConverters!;
 			}
 
-			return this.cachedConverters;
+			return caches;
 		}
 	}
 
@@ -385,5 +388,71 @@ internal class ConverterCache(SerializerConfiguration configuration)
 		/// The index into <see cref="lastConverters"/> reserved for <typeparamref name="T"/>.
 		/// </summary>
 		internal static readonly int Index = (int)((uint)Interlocked.Increment(ref nextSlot) & (LastConverterSlotCount - 1));
+	}
+
+	/// <summary>
+	/// Stores provider-scoped <see cref="TypeCache"/> instances without retaining the owning <see cref="ConverterCache"/>.
+	/// </summary>
+	/// <remarks>
+	/// See the remarks on <see cref="cachedConverters"/> for why this type exists instead of <see cref="MultiProviderTypeCache"/>.
+	/// </remarks>
+	private sealed class ProviderCaches
+	{
+		private readonly ConditionalWeakTable<ITypeShapeProvider, TypeCache> caches = new();
+		private readonly ConditionalWeakTable<ITypeShapeProvider, TypeCache>.CreateValueCallback createCache;
+
+		/// <summary>
+		/// Initializes a new instance of the <see cref="ProviderCaches"/> class.
+		/// </summary>
+		/// <param name="owner">The converter cache that will build converters. This object is <em>not</em> retained strongly.</param>
+		internal ProviderCaches(ConverterCache owner)
+		{
+			WeakReference<ConverterCache> weakOwner = new(owner);
+			Func<TypeGenerationContext, ITypeShapeFunc> valueBuilderFactory = ctx => CreateVisitor(weakOwner, ctx);
+			DelayedConverterFactory delayedValueFactory = new();
+			this.createCache = provider => new TypeCache(provider)
+			{
+				DelayedValueFactory = delayedValueFactory,
+				ValueBuilderFactory = valueBuilderFactory,
+			};
+		}
+
+		/// <inheritdoc cref="MultiProviderTypeCache.GetOrAdd(ITypeShape)"/>
+		internal object? GetOrAdd(ITypeShape typeShape)
+			=> this.caches.GetValue(typeShape.Provider, this.createCache).GetOrAdd(typeShape);
+
+		/// <summary>
+		/// Gets or adds a value keyed on the specified type, as resolved by the specified provider.
+		/// </summary>
+		/// <param name="type">The type representing the key type.</param>
+		/// <param name="provider">The type shape provider used to resolve the type shape.</param>
+		/// <returns>The final computed value.</returns>
+		/// <exception cref="ArgumentException">Thrown when the provider has no shape for <paramref name="type"/>.</exception>
+		internal object GetOrAddOrThrow(Type type, ITypeShapeProvider provider)
+		{
+			// This mirrors MultiProviderTypeCache.GetOrAdd(Type, ITypeShapeProvider), which this class replaces.
+#pragma warning disable RS0030 // Banned API
+			ITypeShape typeShape = provider.GetTypeShapeOrThrow(type);
+#pragma warning restore RS0030 // Banned API
+			return this.caches.GetValue(typeShape.Provider, this.createCache).GetOrAdd(type)
+				?? throw new ArgumentException($"The {provider.GetType().FullName} provider had no type shape for {type.FullName}.", nameof(provider));
+		}
+
+		private static StandardVisitor CreateVisitor(WeakReference<ConverterCache> weakOwner, TypeGenerationContext context)
+		{
+			// The owner is always alive here because it is the caller (directly or indirectly) that triggers converter construction.
+			if (!weakOwner.TryGetTarget(out ConverterCache? owner))
+			{
+				throw new ObjectDisposedException(nameof(ConverterCache));
+			}
+
+			StandardVisitor standardVisitor = new(owner, context);
+			if (owner.PreserveReferences != ReferencePreservationMode.Off)
+			{
+				standardVisitor.OutwardVisitor = new ReferencePreservingVisitor(standardVisitor);
+			}
+
+			return standardVisitor;
+		}
 	}
 }
