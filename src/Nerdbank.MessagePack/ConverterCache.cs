@@ -62,8 +62,8 @@ internal class ConverterCache(SerializerConfiguration configuration)
 	/// <para>
 	/// Converters are commonly able to reach this object (e.g. a converter from a user's converter factory
 	/// that references a connection, which references the serializer).
-	/// A <see cref="ConditionalWeakTable{TKey, TValue}"/> holds its values by dependent handles which are only released
-	/// when the table is finalized, so a value that can reach its own table is kept alive for as long as its key is.
+	/// A <see cref="ConditionalWeakTable{TKey, TValue}"/> keeps each value alive while its key is alive, even if the value
+	/// can reach the table itself.
 	/// Non-collectible providers and types (e.g. source generated singletons and the types they describe) are effectively immortal,
 	/// so <see cref="TypeCache"/> and <see cref="MultiProviderTypeCache"/> would keep such converters and this entire object graph alive forever.
 	/// </para>
