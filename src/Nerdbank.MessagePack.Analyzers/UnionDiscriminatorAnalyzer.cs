@@ -118,17 +118,36 @@ public sealed class UnionDiscriminatorAnalyzer : DiagnosticAnalyzer
 	private static DiscriminatorFact? AnalyzeType(INamedTypeSymbol type, INamedTypeSymbol discriminatorAttribute, INamedTypeSymbol? keyAttribute, INamedTypeSymbol? constructorShapeAttribute, ReferenceSymbols? symbols, List<Diagnostic> diagnostics, SemanticModel model, CancellationToken cancellationToken)
 	{
 		List<ISymbol> members = [];
+		List<IFieldSymbol> constantFields = [];
 		foreach (ISymbol member in type.GetMembers())
 		{
-			if (member is not (IPropertySymbol or IFieldSymbol) || member.IsImplicitlyDeclared || !SymbolEqualityComparer.Default.Equals(member.ContainingType, type) || IsIgnored(member))
+			if (member is not (IPropertySymbol or IFieldSymbol) || member.IsImplicitlyDeclared || !SymbolEqualityComparer.Default.Equals(member.ContainingType, type))
 			{
 				continue;
 			}
 
-			if (HasAttribute(member, discriminatorAttribute))
+			if (!HasAttribute(member, discriminatorAttribute))
+			{
+				continue;
+			}
+
+			// A constant field is never part of the shape, but the attribute on it is still a mistake.
+			if (member is IFieldSymbol { IsConst: true } field)
+			{
+				constantFields.Add(field);
+				continue;
+			}
+
+			// Ignored members, and members excluded by a data contract, are not declarations the runtime sees.
+			if (IsIncludedInShape(member, symbols))
 			{
 				members.Add(member);
 			}
+		}
+
+		foreach (IFieldSymbol field in constantFields)
+		{
+			AnalyzeMember(type, field, discriminatorAttribute, keyAttribute, constructorShapeAttribute, diagnostics, model, cancellationToken);
 		}
 
 		bool typeLevel = HasAttribute(type, discriminatorAttribute);
@@ -230,7 +249,7 @@ public sealed class UnionDiscriminatorAnalyzer : DiagnosticAnalyzer
 			return null;
 		}
 
-		if (IsConstructorParameter(type, member.Name, constructorShapeAttribute))
+		if (IsConstructorParameter(type, DeclaredName(member), constructorShapeAttribute))
 		{
 			diagnostics.Add(Diagnostic.Create(InvalidShape, location, $"Union discriminator '{member.Name}' on '{type.Name}' must not be a constructor parameter."));
 			return null;
@@ -457,7 +476,7 @@ public sealed class UnionDiscriminatorAnalyzer : DiagnosticAnalyzer
 
 		foreach (IParameterSymbol parameter in constructor.Parameters)
 		{
-			if (string.Equals(parameter.Name, name, StringComparison.OrdinalIgnoreCase))
+			if (string.Equals(ParameterShapeName(parameter), name, StringComparison.OrdinalIgnoreCase))
 			{
 				return true;
 			}
@@ -546,6 +565,32 @@ public sealed class UnionDiscriminatorAnalyzer : DiagnosticAnalyzer
 		}
 
 		return false;
+	}
+
+	/// <summary>
+	/// Gets the shape name PolyType assigns to a constructor parameter.
+	/// </summary>
+	/// <param name="parameter">The constructor parameter.</param>
+	/// <returns>The <c>ParameterShape</c> name when one is set; otherwise the source name.</returns>
+	private static string ParameterShapeName(IParameterSymbol parameter)
+	{
+		foreach (AttributeData attribute in parameter.GetAttributes())
+		{
+			if (attribute.AttributeClass?.Name != "ParameterShapeAttribute")
+			{
+				continue;
+			}
+
+			foreach (KeyValuePair<string, TypedConstant> named in attribute.NamedArguments)
+			{
+				if (named.Key == "Name" && named.Value.Value is string configured && configured.Length > 0)
+				{
+					return configured;
+				}
+			}
+		}
+
+		return parameter.Name;
 	}
 
 	private static string DeclaredName(ISymbol member)

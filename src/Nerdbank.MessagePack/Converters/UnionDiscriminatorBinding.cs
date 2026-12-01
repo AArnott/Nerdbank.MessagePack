@@ -466,14 +466,13 @@ internal sealed class UnionDiscriminatorBinding
 		return new UnionDiscriminatorBinding(this.Name, this.Source, keyIndex, this.expected, this.converter, this.enumByName, this.captureContext);
 	}
 
+	/// <summary>
+	/// Gets the identity of the decoded discriminator value.
+	/// Two encodings of the same scalar, such as a fixint and a 32-bit integer, are the same value.
+	/// </summary>
+	/// <returns>The schema type and the decoded scalar.</returns>
 	private string Token()
-	{
-#if NET
-		return Convert.ToHexString(this.valueBytes);
-#else
-		return BitConverter.ToString(this.valueBytes);
-#endif
-	}
+		=> string.Concat(this.schemaType, ":", Convert.ToString(this.schemaValue, CultureInfo.InvariantCulture));
 
 	private static byte[] CaptureValue(UnionDiscriminatorBinding binding, SerializationContext context)
 	{

@@ -427,4 +427,102 @@ public class UnionDiscriminatorAnalyzerTests
 
 		await VerifyCS.VerifyAnalyzerAsync(source);
 	}
+
+	[Test]
+	public async Task IgnoredMemberDiscriminator_IsNotASecondDeclaration()
+	{
+		string source = """
+			using System.Runtime.Serialization;
+			using Nerdbank.MessagePack;
+
+			[UnionDiscriminator("Kind", "create")]
+			public class Named
+			{
+				[IgnoreDataMember, UnionDiscriminator("unused")]
+				public string Other => "unused";
+			}
+			""";
+
+		await VerifyCS.VerifyAnalyzerAsync(source);
+	}
+
+	[Test]
+	public async Task DataContractExcludesAnUndecoratedDiscriminator()
+	{
+		string source = """
+			using System.Runtime.Serialization;
+			using Nerdbank.MessagePack;
+
+			[DataContract, UnionDiscriminator("Kind", "create")]
+			public class Named
+			{
+				[UnionDiscriminator("unused")]
+				public string Other => "unused";
+
+				[DataMember]
+				public string Uri { get; set; }
+			}
+			""";
+
+		await VerifyCS.VerifyAnalyzerAsync(source);
+	}
+
+	[Test]
+	public async Task ConstantField_IsStillRejected()
+	{
+		string source = """
+			using Nerdbank.MessagePack;
+
+			[UnionDiscriminator("Kind", "create")]
+			public class Named
+			{
+				[UnionDiscriminator("unused")]
+				public const string {|NBMsgPack131:Other|} = "unused";
+			}
+			""";
+
+		await VerifyCS.VerifyAnalyzerAsync(source);
+	}
+
+	[Test]
+	public async Task ParameterRenamedAwayFromTheDiscriminator_IsAccepted()
+	{
+		string source = """
+			using PolyType;
+			using Nerdbank.MessagePack;
+
+			public class Create
+			{
+				public Create([ParameterShape(Name = "Payload")] string kind) => this.Payload = kind;
+
+				[UnionDiscriminator("create")]
+				public string Kind => "create";
+
+				public string Payload { get; }
+			}
+			""";
+
+		await VerifyCS.VerifyAnalyzerAsync(source);
+	}
+
+	[Test]
+	public async Task ParameterRenamedToTheDiscriminator_IsRejected()
+	{
+		string source = """
+			using PolyType;
+			using Nerdbank.MessagePack;
+
+			public class Create
+			{
+				public Create([ParameterShape(Name = "Kind")] string payload) => this.Payload = payload;
+
+				[UnionDiscriminator("create")]
+				public string {|NBMsgPack131:Kind|} => "create";
+
+				public string Payload { get; }
+			}
+			""";
+
+		await VerifyCS.VerifyAnalyzerAsync(source);
+	}
 }

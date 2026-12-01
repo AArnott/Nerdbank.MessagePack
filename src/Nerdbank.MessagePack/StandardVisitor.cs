@@ -277,7 +277,7 @@ internal class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc
 				{
 					converter = union switch
 					{
-						IDerivedTypeMapping mapping => this.CreateSubTypes(objectShape.Type, (MessagePackConverter<T>)converter.Value, mapping).MapResult(st => new UnionConverter<T>((MessagePackConverter<T>)converter.Value, st, this.owner.UseDiscriminatorObjects)),
+						IDerivedTypeMapping mapping => this.CreateSubTypes(objectShape.Type, (MessagePackConverter<T>)converter.Value, mapping, objectShape).MapResult(st => new UnionConverter<T>((MessagePackConverter<T>)converter.Value, st, this.owner.UseDiscriminatorObjects)),
 						DerivedTypeDuckTyping duckTyping => this.CreateDuckTypingUnionConverter<T>(duckTyping, (MessagePackConverter<T>)converter.Value),
 						_ => ConverterResult.Err(new NotSupportedException($"Unrecognized union type: {union.GetType().Name}")),
 					};
@@ -316,13 +316,13 @@ internal class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc
 			return union switch
 			{
 				{ Disabled: true } => baseTypeConverter,
-				IDerivedTypeMapping mapping => this.CreateSubTypes(baseType, (MessagePackConverter<TUnion>)baseTypeConverter.Value, mapping).MapResult(st => new UnionConverter<TUnion>((MessagePackConverter<TUnion>)baseTypeConverter.Value, st, this.owner.UseDiscriminatorObjects)),
+				IDerivedTypeMapping mapping => this.CreateSubTypes(baseType, (MessagePackConverter<TUnion>)baseTypeConverter.Value, mapping, unionShape.BaseType).MapResult(st => new UnionConverter<TUnion>((MessagePackConverter<TUnion>)baseTypeConverter.Value, st, this.owner.UseDiscriminatorObjects)),
 				DerivedTypeDuckTyping duckTyping => this.CreateDuckTypingUnionConverter(duckTyping, (MessagePackConverter<TUnion>)baseTypeConverter.Value),
 				_ => ConverterResult.Err(new NotSupportedException($"Unrecognized union type: {union.GetType().Name}")),
 			};
 		}
 
-		UnionDiscriminatorBinding.ValidateUnion(unionShape.UnionCases.Select(static unionCase => unionCase.UnionCaseType), this.owner, this.GetMemberConverterOrThrow);
+		UnionDiscriminatorBinding.ValidateUnion(UnionCaseShapes(unionShape), this.owner, this.GetMemberConverterOrThrow);
 		IUnionTypeAliasProvider? aliasProvider = unionShape.UnionKind == UnionTypeShapeKind.CSharpUnion ? this.owner.UnionTypeAliasProvider : null;
 		if (aliasProvider is UnionCaseMappingCollection mappings && mappings.ValidateUnionCases(unionShape) is VisitorError mappingError)
 		{
@@ -1136,6 +1136,67 @@ internal class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc
 
 	private static string CreateWriteFailMessage(IPropertyShape propertyShape) => $"Failed to serialize '{propertyShape.Name}' property on {propertyShape.DeclaringType.Type.FullName}.";
 
+	/// <summary>
+	/// Gets the case shapes whose discriminators must agree.
+	/// A concrete <see cref="UnionTypeShapeKind.TypeHierarchy"/> base is serialized with a nil alias and is not one of the declared cases.
+	/// </summary>
+	/// <param name="unionShape">The union shape.</param>
+	/// <returns>The case shapes, including a concrete hierarchy base exactly once.</returns>
+	private static List<ITypeShape> UnionCaseShapes(IUnionTypeShape unionShape)
+	{
+		bool includeBase = unionShape.UnionKind == UnionTypeShapeKind.TypeHierarchy
+			&& unionShape.BaseType.Type is { IsAbstract: false, IsInterface: false };
+		List<ITypeShape> cases = new(unionShape.UnionCases.Count + 1);
+		if (includeBase)
+		{
+			cases.Add(unionShape.BaseType);
+		}
+
+		foreach (IUnionCaseShape unionCase in unionShape.UnionCases)
+		{
+			if (includeBase && unionCase.UnionCaseType.Type == unionShape.BaseType.Type)
+			{
+				continue;
+			}
+
+			cases.Add(unionCase.UnionCaseType);
+		}
+
+		return cases;
+	}
+
+	/// <summary>
+	/// Adds a concrete base shape when the mapping does not already contain that type.
+	/// An unregistered concrete base is still written with a nil alias.
+	/// </summary>
+	/// <param name="baseShape">The base type shape.</param>
+	/// <param name="cases">The registered case shapes.</param>
+	/// <returns>The shapes whose discriminators must agree.</returns>
+	private static List<ITypeShape> CasesIncludingBase(ITypeShape baseShape, IEnumerable<ITypeShape> cases)
+	{
+		bool includeBase = baseShape.Type is { IsAbstract: false, IsInterface: false };
+		if (includeBase)
+		{
+			foreach (ITypeShape shape in cases)
+			{
+				if (shape.Type == baseShape.Type)
+				{
+					includeBase = false;
+					break;
+				}
+			}
+		}
+
+		List<ITypeShape> shapes = [];
+		if (includeBase)
+		{
+			shapes.Add(baseShape);
+		}
+
+		shapes.AddRange(cases);
+		return shapes;
+	}
+
 	private bool ShouldAlwaysSerializeParameter(Type propertyType, IParameterShape? constructorParameterShape)
 		=> ((this.owner.SerializeDefaultValues & SerializeDefaultValuesPolicy.ValueTypes) == SerializeDefaultValuesPolicy.ValueTypes && propertyType.IsValueType) ||
 			((this.owner.SerializeDefaultValues & SerializeDefaultValuesPolicy.ReferenceTypes) == SerializeDefaultValuesPolicy.ReferenceTypes && !propertyType.IsValueType) ||
@@ -1220,19 +1281,20 @@ internal class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc
 			inputs.Discriminator));
 	}
 
-	private Result<SubTypes<TBaseType>, VisitorError> CreateSubTypes<TBaseType>(Type baseType, MessagePackConverter<TBaseType> baseTypeConverter, IDerivedTypeMapping mapping)
+	private Result<SubTypes<TBaseType>, VisitorError> CreateSubTypes<TBaseType>(Type baseType, MessagePackConverter<TBaseType> baseTypeConverter, IDerivedTypeMapping mapping, ITypeShape baseShape)
 	{
 		if (mapping is DerivedTypeUnion { Disabled: true })
 		{
 			return SubTypes<TBaseType>.DisabledInstance;
 		}
 
-		UnionDiscriminatorBinding.ValidateUnion(mapping.GetDerivedTypesMapping().Values, this.owner, this.GetMemberConverterOrThrow);
+		IReadOnlyDictionary<DerivedTypeIdentifier, ITypeShape> derived = mapping.GetDerivedTypesMapping();
+		UnionDiscriminatorBinding.ValidateUnion(CasesIncludingBase(baseShape, derived.Values), this.owner, this.GetMemberConverterOrThrow);
 
 		Dictionary<int, MessagePackConverter> deserializeByIntData = new();
 		Dictionary<ReadOnlyMemory<byte>, MessagePackConverter> deserializeByUtf8Data = new();
 		Dictionary<Type, (DerivedTypeIdentifier Alias, MessagePackConverter Converter, ITypeShape Shape)> serializerData = new();
-		foreach (KeyValuePair<DerivedTypeIdentifier, ITypeShape> pair in mapping.GetDerivedTypesMapping())
+		foreach (KeyValuePair<DerivedTypeIdentifier, ITypeShape> pair in derived)
 		{
 			DerivedTypeIdentifier alias = pair.Key;
 			ITypeShape shape = pair.Value;

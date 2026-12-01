@@ -164,6 +164,60 @@ public partial class UnionDiscriminatorTests : MessagePackSerializerTestBase
 	}
 
 	[Test]
+	public void DifferentEncodingsOfTheSameScalar_AreTheSameValue()
+	{
+		this.AssertNotSupported<WideOrNarrow>("more than one case");
+	}
+
+	[Test]
+	public void ConcreteBase_MustShareTheDiscriminatorName()
+	{
+		this.AssertNotSupported<ConcreteNamedBase>("same discriminator name");
+	}
+
+	[Test]
+	public void ConcreteBase_SharedName_RoundTrips()
+	{
+		ConcreteSharedBase? value = this.Roundtrip<ConcreteSharedBase>(new EditDerived { Uri = "file:///a.cs" });
+		Assert.Equal("file:///a.cs", value!.Uri);
+		Assert.IsType<EditDerived>(value);
+	}
+
+	[Test]
+	public void RuntimeMapping_IncludesTheConcreteBase()
+	{
+		DerivedShapeMapping<RuntimeNamedBase> mapping = new();
+		mapping.Add(1, this.Shape<RuntimeActionDerived>());
+		MessagePackSerializer serializer = this.Serializer with { DerivedTypeUnions = [mapping] };
+		Exception error = Assert.ThrowsAny<Exception>(() => serializer.GetJsonSchema(this.Shape<RuntimeNamedBase>()));
+		NotSupportedException? notSupported = error as NotSupportedException ?? error.InnerException as NotSupportedException;
+		Assert.IsType<NotSupportedException>(notSupported);
+		Assert.Contains("same discriminator name", notSupported.Message, StringComparison.OrdinalIgnoreCase);
+	}
+
+	[Test]
+	public void IgnoredMemberDiscriminator_DoesNotConflict()
+	{
+		IgnoredMemberDiscriminator? value = this.Roundtrip(new IgnoredMemberDiscriminator { Uri = "file:///a.cs" });
+		Assert.Equal("file:///a.cs", value!.Uri);
+		Assert.DoesNotContain("Other", this.Json(), StringComparison.Ordinal);
+	}
+
+	[Test]
+	public void RenamedConstructorParameter_IsNotTheDiscriminator()
+	{
+		RenamedParameter? value = this.Roundtrip(new RenamedParameter("body"));
+		Assert.Equal("body", value!.Payload);
+		Assert.Equal("create", value.Kind);
+	}
+
+	[Test]
+	public void ParameterRenamedToTheDiscriminator_IsRejected()
+	{
+		this.AssertNotSupported<BoundByShapeName>("constructor parameter");
+	}
+
+	[Test]
 	public void SameIndex_DistinctValues_AreAccepted()
 	{
 		this.Roundtrip<IndexedChange>(new IndexedCreate("file:///a.cs"));
@@ -857,4 +911,97 @@ public partial class UnionDiscriminatorTests : MessagePackSerializerTestBase
 
 		public override void Write(ref MessagePackWriter writer, in ulong value, SerializationContext context) => writer.Write(unchecked((long)value));
 	}
+
+#pragma warning disable NBMsgPack133
+	[GenerateShape, DerivedTypeShape(typeof(WideCode)), DerivedTypeShape(typeof(NarrowCode))]
+	public abstract partial record WideOrNarrow;
+
+	[GenerateShape]
+	public partial record WideCode : WideOrNarrow
+	{
+		[MessagePackConverter(typeof(FixedInt32Converter))]
+		[UnionDiscriminator(1)]
+		public int Code => 1;
+	}
+
+	[GenerateShape]
+	public partial record NarrowCode : WideOrNarrow
+	{
+		[UnionDiscriminator(1)]
+		public int Code => 1;
+	}
+
+	public class FixedInt32Converter : MessagePackConverter<int>
+	{
+		public override int Read(ref MessagePackReader reader, SerializationContext context) => reader.ReadInt32();
+
+		public override void Write(ref MessagePackWriter writer, in int value, SerializationContext context) => writer.WriteInt32(value);
+	}
+
+	[GenerateShape, DerivedTypeShape(typeof(ActionDerived))]
+	[UnionDiscriminator("Kind", "base")]
+	public partial record ConcreteNamedBase
+	{
+		public string? Uri { get; set; }
+	}
+
+	[GenerateShape]
+	[UnionDiscriminator("Action", "go")]
+	public partial record ActionDerived : ConcreteNamedBase;
+#pragma warning restore NBMsgPack133
+
+	[GenerateShape, DerivedTypeShape(typeof(EditDerived))]
+	[UnionDiscriminator("Kind", "base")]
+	public partial record ConcreteSharedBase
+	{
+		public string? Uri { get; set; }
+	}
+
+	[GenerateShape]
+	[UnionDiscriminator("Kind", "edit")]
+	public partial record EditDerived : ConcreteSharedBase;
+
+	[GenerateShape]
+	[UnionDiscriminator("Kind", "base")]
+	public partial record RuntimeNamedBase
+	{
+		public string? Uri { get; set; }
+	}
+
+	[GenerateShape]
+	[UnionDiscriminator("Action", "go")]
+	public partial record RuntimeActionDerived : RuntimeNamedBase;
+
+	[GenerateShape, UnionDiscriminator("Kind", "create")]
+	public partial record IgnoredMemberDiscriminator
+	{
+		[System.Runtime.Serialization.IgnoreDataMember, UnionDiscriminator("unused")]
+		public string Other => "unused";
+
+		public string? Uri { get; set; }
+	}
+
+	[GenerateShape]
+	public partial class RenamedParameter
+	{
+		public RenamedParameter([PolyType.ParameterShape(Name = "Payload")] string kind) => this.Payload = kind;
+
+		[UnionDiscriminator("create")]
+		public string Kind => "create";
+
+		public string? Payload { get; }
+	}
+
+#pragma warning disable NBMsgPack131
+	[GenerateShape]
+	public partial class BoundByShapeName
+	{
+		public BoundByShapeName([PolyType.ParameterShape(Name = "Kind")] string payload) => this.Payload = payload;
+
+		[UnionDiscriminator("create")]
+		public string Kind => "create";
+
+		public string? Payload { get; }
+	}
+#pragma warning restore NBMsgPack131
 }
