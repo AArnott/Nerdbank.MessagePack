@@ -231,12 +231,8 @@ Use it when the shapes have no derived-type metadata, or when that metadata is i
 
 ## Security
 
-<xref:Nerdbank.MessagePack.MessagePackSerializer.AllowOutOfOrderDiscriminator> defaults to off, so a discriminator property must be the first entry of a name-keyed map.
-Turning it on buffers the whole union value when that property comes later, and nested unions can take quadratic time.
-Enable it only for trusted input.
-
-[!code-csharp[](../../samples/cs/Unions.cs#OutOfOrderDiscriminator)]
-Duck typing has no discriminator. It always scans property names, and an asynchronous read buffers the whole value with no separate size limit.
+Duck typing has no discriminator.
+It scans property names, and an asynchronous read buffers the whole value with no separate size limit.
 See [Security](security.md).
 
 ## Custom converters
