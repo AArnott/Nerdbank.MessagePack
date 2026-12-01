@@ -77,31 +77,6 @@ internal sealed class ObjectCaseClassifier
 	}
 
 	/// <summary>
-	/// Selects the case whose required names are satisfied by <paramref name="present"/>.
-	/// </summary>
-	/// <param name="present">The property names present on the payload. Comparison is ordinal.</param>
-	/// <returns>The index of the selected case.</returns>
-	/// <exception cref="MessagePackSerializationException">
-	/// Thrown with <see cref="MessagePackSerializationException.ErrorCode.NoMatchingUnionCase"/> when no case matches,
-	/// or with <see cref="MessagePackSerializationException.ErrorCode.AmbiguousUnionCase"/> when several matches have no unique most-specific case.
-	/// </exception>
-	internal int Select(HashSet<string> present)
-	{
-		Span<ulong> mask = this.wordCount <= 4 ? stackalloc ulong[4] : new ulong[this.wordCount];
-		mask = mask[..this.wordCount];
-		mask.Clear();
-		for (int i = 0; i < this.evidenceNames.Length; i++)
-		{
-			if (present.Contains(this.evidenceNames[i]))
-			{
-				mask[i / 64] |= 1UL << (i % 64);
-			}
-		}
-
-		return this.Select(mask);
-	}
-
-	/// <summary>
 	/// Finds the evidence bit for a UTF-8 property name.
 	/// </summary>
 	/// <param name="utf8Name">The property name, without a MessagePack string header.</param>
