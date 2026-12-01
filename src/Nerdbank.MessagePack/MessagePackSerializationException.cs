@@ -90,16 +90,6 @@ public class MessagePackSerializationException : Exception
 		/// Deserialization failed because no union case matched the value.
 		/// </summary>
 		NoMatchingUnionCase,
-
-		/// <summary>
-		/// Deserialization failed because a tagged union value did not include its tag.
-		/// </summary>
-		UnionTagRequired,
-
-		/// <summary>
-		/// Deserialization failed because a discriminator value did not match the case being read.
-		/// </summary>
-		DiscriminatorMismatch,
 	}
 
 	/// <summary>

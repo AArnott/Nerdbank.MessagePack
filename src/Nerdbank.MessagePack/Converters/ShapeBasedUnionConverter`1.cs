@@ -124,7 +124,6 @@ internal class ShapeBasedUnionConverter<TUnion> : MessagePackConverter<TUnion>
 
 		// Property evidence always scans the map. A synchronous read does that in place.
 		// ReadAsync buffers the whole value first, like any sync-only converter, and then calls Read.
-		// AllowOutOfOrderDiscriminator does not apply: duck typing has no discriminator property.
 		int selected = this.SelectCase(ref reader, context);
 		return (TUnion?)this.convertersByCase[selected].ReadObject(ref reader, context);
 	}

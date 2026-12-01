@@ -359,10 +359,6 @@ public partial class DerivedTypeDuckTypingTests
 		ITypeShape<Animal> shape = TypeShapeResolver.ResolveDynamicOrThrow<Animal>();
 #endif
 		Assert.Equal(dog, Assert.IsType<Dog>(await this.RoundtripAsync<Animal>(dog, shape)));
-		Assert.False(this.Serializer.AllowOutOfOrderDiscriminator);
-
-		this.Serializer = this.Serializer with { AllowOutOfOrderDiscriminator = true };
-		Assert.Equal(dog, Assert.IsType<Dog>(await this.RoundtripAsync<Animal>(dog, shape)));
 		MessagePackSerializationException ex = Assert.Throws<MessagePackSerializationException>(() => this.Deserialize<Animal>(this.Map(("Name", "x"), ("BarkVolume", 1), ("MeowPitch", 2))));
 		Assert.Equal(MessagePackSerializationException.ErrorCode.AmbiguousUnionCase, ex.Code);
 	}
