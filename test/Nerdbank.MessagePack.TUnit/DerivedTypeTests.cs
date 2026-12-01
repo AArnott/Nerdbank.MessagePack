@@ -124,7 +124,32 @@ public partial class DerivedTypeTests : MessagePackSerializerTestBase
 		writer.Flush();
 
 		MessagePackSerializationException ex = Assert.Throws<MessagePackSerializationException>(() => this.Serializer.Deserialize<BaseClass>(sequence, this.TimeoutToken));
-		Console.WriteLine(ex.Message);
+		Assert.Equal(MessagePackSerializationException.ErrorCode.NoMatchingUnionCase, ex.Code);
+	}
+
+	[Test, MatrixDataSource]
+	public async Task UnrecognizedAlias_AsyncThrowsNoMatchingUnionCase(bool useStringAlias)
+	{
+		Sequence<byte> sequence = new();
+		MessagePackWriter writer = new(sequence);
+		writer.WriteArrayHeader(2);
+		if (useStringAlias)
+		{
+			writer.Write("NewType");
+		}
+		else
+		{
+			writer.Write(100);
+		}
+
+		writer.WriteMapHeader(0);
+		writer.Flush();
+
+		MessagePackSerializationException ex = await Assert.ThrowsAsync<MessagePackSerializationException>(
+			() => this.Serializer.DeserializeAsync<BaseClass>(PipeReader.Create(sequence), this.TimeoutToken).AsTask());
+		MessagePackSerializationException cause = Assert.IsType<MessagePackSerializationException>(ex.InnerException);
+		Assert.Equal(MessagePackSerializationException.ErrorCode.NoMatchingUnionCase, cause.Code);
+		Assert.Contains(useStringAlias ? "NewType" : "100", cause.Message, StringComparison.Ordinal);
 	}
 
 	[Test, MatrixDataSource]
