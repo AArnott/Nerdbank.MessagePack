@@ -387,6 +387,37 @@ public sealed class UnionDiscriminatorAnalyzer : DiagnosticAnalyzer
 		return cases;
 	}
 
+	/// <summary>
+	/// Adds a concrete hierarchy base once, because that base is serialized as its own case.
+	/// </summary>
+	/// <param name="baseType">The type that declares the derived-type attributes.</param>
+	/// <param name="cases">The types named by those attributes.</param>
+	/// <returns>The cases, preceded by <paramref name="baseType"/> when it is a concrete type and is not already listed.</returns>
+	private static IEnumerable<INamedTypeSymbol> CasesIncludingBase(INamedTypeSymbol baseType, IEnumerable<INamedTypeSymbol> cases)
+	{
+		bool includeBase = baseType.TypeKind is TypeKind.Class or TypeKind.Struct && !baseType.IsAbstract;
+		List<INamedTypeSymbol> shapes = [];
+		if (includeBase)
+		{
+			foreach (INamedTypeSymbol shape in cases)
+			{
+				if (SymbolEqualityComparer.Default.Equals(shape, baseType))
+				{
+					includeBase = false;
+					break;
+				}
+			}
+		}
+
+		if (includeBase)
+		{
+			shapes.Add(baseType);
+		}
+
+		shapes.AddRange(cases);
+		return shapes;
+	}
+
 	private static bool TryGetConstant(ISymbol member, SemanticModel model, CancellationToken cancellationToken, out object? value)
 	{
 		value = null;
@@ -936,7 +967,7 @@ public sealed class UnionDiscriminatorAnalyzer : DiagnosticAnalyzer
 				{
 					if (!this.unions.Contains(pair.Key))
 					{
-						AnalyzeUnion(pair.Key, pair.Value, this.facts, diagnostics);
+						AnalyzeUnion(pair.Key, CasesIncludingBase(pair.Key, pair.Value), this.facts, diagnostics);
 					}
 				}
 

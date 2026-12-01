@@ -525,4 +525,62 @@ public class UnionDiscriminatorAnalyzerTests
 
 		await VerifyCS.VerifyAnalyzerAsync(source);
 	}
+
+	[Test]
+	public async Task ConcreteBase_DifferentDiscriminatorName_IsAnError()
+	{
+		string source = """
+			using PolyType;
+			using Nerdbank.MessagePack;
+
+			[DerivedTypeShape(typeof(ActionDerived))]
+			[UnionDiscriminator("Kind", "base")]
+			public partial record {|NBMsgPack133:ConcreteNamedBase|}
+			{
+			}
+
+			[UnionDiscriminator("Action", "go")]
+			public partial record ActionDerived : ConcreteNamedBase;
+			""";
+
+		await VerifyCS.VerifyAnalyzerAsync(source);
+	}
+
+	[Test]
+	public async Task ConcreteBase_SharedName_IsAccepted()
+	{
+		string source = """
+			using PolyType;
+			using Nerdbank.MessagePack;
+
+			[DerivedTypeShape(typeof(EditDerived))]
+			[UnionDiscriminator("Kind", "base")]
+			public partial record ConcreteSharedBase
+			{
+			}
+
+			[UnionDiscriminator("Kind", "edit")]
+			public partial record EditDerived : ConcreteSharedBase;
+			""";
+
+		await VerifyCS.VerifyAnalyzerAsync(source);
+	}
+
+	[Test]
+	public async Task AbstractBase_IsNotIncluded()
+	{
+		string source = """
+			using PolyType;
+			using Nerdbank.MessagePack;
+
+			[DerivedTypeShape(typeof(ActionDerived))]
+			[UnionDiscriminator("Kind", "base")]
+			public abstract partial record AbstractNamedBase;
+
+			[UnionDiscriminator("Action", "go")]
+			public partial record ActionDerived : AbstractNamedBase;
+			""";
+
+		await VerifyCS.VerifyAnalyzerAsync(source);
+	}
 }
