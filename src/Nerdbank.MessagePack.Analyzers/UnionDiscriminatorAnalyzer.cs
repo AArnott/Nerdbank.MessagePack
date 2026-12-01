@@ -101,19 +101,21 @@ public sealed class UnionDiscriminatorAnalyzer : DiagnosticAnalyzer
 				return;
 			}
 
+			ReferenceSymbols.TryCreate(start.Compilation, out ReferenceSymbols? symbols);
 			Scan scan = new(discriminatorAttribute)
 			{
 				KeyAttribute = start.Compilation.GetTypeByMetadataName("Nerdbank.MessagePack.KeyAttribute"),
 				UnionAttribute = start.Compilation.GetTypeByMetadataName("System.Runtime.CompilerServices.UnionAttribute"),
 				DerivedTypeShapeAttribute = start.Compilation.GetTypeByMetadataName("PolyType.DerivedTypeShapeAttribute"),
 				ConstructorShapeAttribute = start.Compilation.GetTypeByMetadataName("PolyType.ConstructorShapeAttribute"),
+				Symbols = symbols,
 			};
 			start.RegisterSemanticModelAction(modelContext => scan.Visit(modelContext));
 			start.RegisterCompilationEndAction(end => scan.Finish(end));
 		});
 	}
 
-	private static DiscriminatorFact? AnalyzeType(INamedTypeSymbol type, INamedTypeSymbol discriminatorAttribute, INamedTypeSymbol? keyAttribute, INamedTypeSymbol? constructorShapeAttribute, List<Diagnostic> diagnostics, SemanticModel model, CancellationToken cancellationToken)
+	private static DiscriminatorFact? AnalyzeType(INamedTypeSymbol type, INamedTypeSymbol discriminatorAttribute, INamedTypeSymbol? keyAttribute, INamedTypeSymbol? constructorShapeAttribute, ReferenceSymbols? symbols, List<Diagnostic> diagnostics, SemanticModel model, CancellationToken cancellationToken)
 	{
 		List<ISymbol> members = [];
 		foreach (ISymbol member in type.GetMembers())
@@ -145,14 +147,14 @@ public sealed class UnionDiscriminatorAnalyzer : DiagnosticAnalyzer
 		DiscriminatorFact? fact = null;
 		if (typeLevel)
 		{
-			fact = AnalyzeTypeLevel(type, discriminatorAttribute, diagnostics);
+			fact = AnalyzeTypeLevel(type, discriminatorAttribute, symbols, diagnostics);
 		}
 		else if (members.Count == 1)
 		{
 			fact = AnalyzeMember(type, members[0], discriminatorAttribute, keyAttribute, constructorShapeAttribute, diagnostics, model, cancellationToken);
 		}
 
-		if (keyAttribute is not null && TypeUsesKey(type, keyAttribute) && (typeLevel || members.Count == 1))
+		if (keyAttribute is not null && TypeUsesKey(type, keyAttribute, symbols) && (typeLevel || members.Count == 1))
 		{
 			if (typeLevel)
 			{
@@ -174,7 +176,7 @@ public sealed class UnionDiscriminatorAnalyzer : DiagnosticAnalyzer
 		return fact;
 	}
 
-	private static DiscriminatorFact? AnalyzeTypeLevel(INamedTypeSymbol type, INamedTypeSymbol discriminatorAttribute, List<Diagnostic> diagnostics)
+	private static DiscriminatorFact? AnalyzeTypeLevel(INamedTypeSymbol type, INamedTypeSymbol discriminatorAttribute, ReferenceSymbols? symbols, List<Diagnostic> diagnostics)
 	{
 		AttributeData attribute = type.GetAttributes().First(candidate => SymbolEqualityComparer.Default.Equals(candidate.AttributeClass, discriminatorAttribute));
 		if (attribute.ConstructorArguments.Length < 2 || attribute.ConstructorArguments[0].Value is not string name || name.Length == 0)
@@ -190,15 +192,15 @@ public sealed class UnionDiscriminatorAnalyzer : DiagnosticAnalyzer
 		}
 
 		TypedConstant value = attribute.ConstructorArguments[1];
-		if (value.Value is null || value.Type is not ITypeSymbol valueType || !IsSupported(valueType))
+		if (!TryGetScalar(value, out ITypeSymbol? valueType, out object? constant) || valueType is null || !IsSupported(valueType))
 		{
-			diagnostics.Add(Diagnostic.Create(UnsupportedType, type.Locations.FirstOrDefault(), type.Name, value.Type?.ToDisplayString() ?? "null"));
+			diagnostics.Add(Diagnostic.Create(UnsupportedType, type.Locations.FirstOrDefault(), type.Name, value.Type?.ToDisplayString() ?? value.Kind.ToString()));
 			return null;
 		}
 
 		foreach (ISymbol member in type.GetMembers())
 		{
-			if (!IsIncludedInShape(member))
+			if (!IsIncludedInShape(member, symbols))
 			{
 				continue;
 			}
@@ -210,7 +212,7 @@ public sealed class UnionDiscriminatorAnalyzer : DiagnosticAnalyzer
 			}
 		}
 
-		return new DiscriminatorFact(name, Token(value.Type, value.Value, serializedEnumName: false), KeyIndex: null);
+		return new DiscriminatorFact(name, Token(valueType, constant, serializedEnumName: false), KeyIndex: null, ComparableValue: !HasConverterAttribute(valueType));
 	}
 
 	private static DiscriminatorFact? AnalyzeMember(INamedTypeSymbol type, ISymbol member, INamedTypeSymbol discriminatorAttribute, INamedTypeSymbol? keyAttribute, INamedTypeSymbol? constructorShapeAttribute, List<Diagnostic> diagnostics, SemanticModel model, CancellationToken cancellationToken)
@@ -260,10 +262,9 @@ public sealed class UnionDiscriminatorAnalyzer : DiagnosticAnalyzer
 		if (attribute.ConstructorArguments.Length > 0)
 		{
 			TypedConstant argument = attribute.ConstructorArguments[0];
-			object? expected = argument.Value;
-			if (expected is null)
+			if (!TryGetScalar(argument, out _, out object? expected))
 			{
-				diagnostics.Add(Diagnostic.Create(UnsupportedType, location, member.Name, "null"));
+				diagnostics.Add(Diagnostic.Create(UnsupportedType, location, member.Name, argument.Type?.ToDisplayString() ?? argument.Kind.ToString()));
 				return null;
 			}
 
@@ -287,7 +288,7 @@ public sealed class UnionDiscriminatorAnalyzer : DiagnosticAnalyzer
 		}
 
 		int? keyIndex = keyAttribute is not null && TryGetKeyIndex(member, keyAttribute, out int index) ? index : null;
-		return new DiscriminatorFact(name, Token(tokenType, tokenValue, serializedEnumName: true), keyIndex, ComparableValue: !HasConverterAttribute(member));
+		return new DiscriminatorFact(name, Token(tokenType, tokenValue, serializedEnumName: true), keyIndex, ComparableValue: !HasConverterAttribute(member) && !HasConverterAttribute(tokenType));
 	}
 
 	private static void AnalyzeUnion(INamedTypeSymbol union, IEnumerable<INamedTypeSymbol> cases, Dictionary<INamedTypeSymbol, DiscriminatorFact> facts, List<Diagnostic> diagnostics)
@@ -412,11 +413,11 @@ public sealed class UnionDiscriminatorAnalyzer : DiagnosticAnalyzer
 		return false;
 	}
 
-	private static bool TypeUsesKey(INamedTypeSymbol type, INamedTypeSymbol keyAttribute)
+	private static bool TypeUsesKey(INamedTypeSymbol type, INamedTypeSymbol keyAttribute, ReferenceSymbols? symbols)
 	{
 		foreach (ISymbol member in type.GetMembers())
 		{
-			if (IsIncludedInShape(member) && HasAttribute(member, keyAttribute))
+			if (IsIncludedInShape(member, symbols) && HasAttribute(member, keyAttribute))
 			{
 				return true;
 			}
@@ -498,8 +499,18 @@ public sealed class UnionDiscriminatorAnalyzer : DiagnosticAnalyzer
 		return false;
 	}
 
-	private static bool IsIncludedInShape(ISymbol member)
+	private static bool IsIncludedInShape(ISymbol member, ReferenceSymbols? symbols)
 	{
+		if (member is IPropertySymbol { IsIndexer: true })
+		{
+			return false;
+		}
+
+		if (symbols is not null)
+		{
+			return AnalyzerUtilities.HasPropertyShape(member, symbols);
+		}
+
 		if (member.IsStatic || member.IsImplicitlyDeclared || IsIgnored(member))
 		{
 			return false;
@@ -508,11 +519,6 @@ public sealed class UnionDiscriminatorAnalyzer : DiagnosticAnalyzer
 		bool explicitShape = HasPropertyShape(member);
 		if (member is IPropertySymbol property)
 		{
-			if (property.IsIndexer)
-			{
-				return false;
-			}
-
 			return explicitShape || (property.DeclaredAccessibility == Accessibility.Public && property.GetMethod?.DeclaredAccessibility == Accessibility.Public);
 		}
 
@@ -582,6 +588,19 @@ public sealed class UnionDiscriminatorAnalyzer : DiagnosticAnalyzer
 		}
 
 		return false;
+	}
+
+	private static bool TryGetScalar(TypedConstant value, out ITypeSymbol? type, out object? constant)
+	{
+		type = value.Type;
+		if (value.Kind is TypedConstantKind.Array or TypedConstantKind.Error)
+		{
+			constant = null;
+			return false;
+		}
+
+		constant = value.Value;
+		return constant is not null && type is not null;
 	}
 
 	private static bool HasConverterAttribute(ISymbol member)
@@ -798,6 +817,8 @@ public sealed class UnionDiscriminatorAnalyzer : DiagnosticAnalyzer
 
 		internal INamedTypeSymbol? ConstructorShapeAttribute { get; init; }
 
+		internal ReferenceSymbols? Symbols { get; init; }
+
 		internal void Visit(SemanticModelAnalysisContext context)
 		{
 			if (context.SemanticModel.SyntaxTree.FilePath.EndsWith(".g.cs", StringComparison.OrdinalIgnoreCase))
@@ -817,7 +838,7 @@ public sealed class UnionDiscriminatorAnalyzer : DiagnosticAnalyzer
 						continue;
 					}
 
-					if (AnalyzeType(type, this.discriminatorAttribute, this.KeyAttribute, this.ConstructorShapeAttribute, diagnostics, context.SemanticModel, context.CancellationToken) is DiscriminatorFact fact)
+					if (AnalyzeType(type, this.discriminatorAttribute, this.KeyAttribute, this.ConstructorShapeAttribute, this.Symbols, diagnostics, context.SemanticModel, context.CancellationToken) is DiscriminatorFact fact)
 					{
 						this.facts[type] = fact;
 					}

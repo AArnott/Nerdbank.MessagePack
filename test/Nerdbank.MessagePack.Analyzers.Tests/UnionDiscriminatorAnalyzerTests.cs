@@ -327,4 +327,104 @@ public class UnionDiscriminatorAnalyzerTests
 
 		await VerifyCS.VerifyAnalyzerAsync(source);
 	}
+
+	[Test]
+	public async Task ArrayConstant_IsAnUnsupportedType()
+	{
+		string source = """
+			using Nerdbank.MessagePack;
+
+			[UnionDiscriminator("Kind", new int[] { 1 })]
+			public class {|NBMsgPack132:Named|}
+			{
+			}
+
+			public class Member
+			{
+				[UnionDiscriminator(new int[] { 1 })]
+				public int {|NBMsgPack132:Kind|} => 1;
+			}
+			""";
+
+		await VerifyCS.VerifyAnalyzerAsync(source);
+	}
+
+	[Test]
+	public async Task EnumTypeConverter_IsNotADuplicate()
+	{
+		string source = """
+			using PolyType;
+			using Nerdbank.MessagePack;
+
+			[MessagePackConverter(typeof(CustomKindConverter))]
+			public enum CreateKind { Create = 0 }
+
+			public enum DeleteKind { Create = 0 }
+
+			[DerivedTypeShape(typeof(Create))]
+			[DerivedTypeShape(typeof(Delete))]
+			public partial class Change
+			{
+			}
+
+			public partial class Create
+			{
+				[UnionDiscriminator(CreateKind.Create)]
+				public CreateKind Kind => CreateKind.Create;
+			}
+
+			public partial class Delete
+			{
+				[UnionDiscriminator(DeleteKind.Create)]
+				public DeleteKind Kind => DeleteKind.Create;
+			}
+
+			public class CustomKindConverter : MessagePackConverter<CreateKind>
+			{
+				public override CreateKind Read(ref MessagePackReader reader, SerializationContext context) => CreateKind.Create;
+
+				public override void Write(ref MessagePackWriter writer, in CreateKind value, SerializationContext context) => writer.Write("custom");
+			}
+			""";
+
+		await VerifyCS.VerifyAnalyzerAsync(source);
+	}
+
+	[Test]
+	public async Task SameCaseConstructorParameter_IsRejected()
+	{
+		string source = """
+			using Nerdbank.MessagePack;
+
+			public class Create
+			{
+				public Create(string Kind) => this.KindValue = Kind;
+
+				[UnionDiscriminator("create")]
+				public string {|NBMsgPack131:Kind|} => "create";
+
+				public string KindValue { get; }
+			}
+			""";
+
+		await VerifyCS.VerifyAnalyzerAsync(source);
+	}
+
+	[Test]
+	public async Task IgnoredDataMemberKey_DoesNotMakeTheTypeKeyed()
+	{
+		string source = """
+			using System.Runtime.Serialization;
+			using Nerdbank.MessagePack;
+
+			[UnionDiscriminator("Kind", "create")]
+			public class Named
+			{
+				[IgnoreDataMember, Key(0)]
+				public int Hidden { get; set; }
+			}
+			""";
+
+		await VerifyCS.VerifyAnalyzerAsync(source);
+	}
 }
