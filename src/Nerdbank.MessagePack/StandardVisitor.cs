@@ -31,6 +31,12 @@ internal class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc
 	private readonly TypeGenerationContext context;
 
 	/// <summary>
+	/// The shape of the visit that is building a runtime union, so a concrete base joins the discriminator check.
+	/// Nested visits save and restore this.
+	/// </summary>
+	private ITypeShape? runtimeUnionBaseShape;
+
+	/// <summary>
 	/// Initializes a new instance of the <see cref="StandardVisitor"/> class.
 	/// </summary>
 	/// <param name="owner">The serializer that created this instance. Usable for obtaining settings that may influence the generated converter.</param>
@@ -62,6 +68,7 @@ internal class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc
 	/// <inheritdoc/>
 	public override object? VisitObject<T>(IObjectTypeShape<T> objectShape, object? state = null)
 	{
+		using RuntimeUnionBaseScope unionBaseScope = new(this, objectShape);
 		if (this.TryGetCustomOrPrimitiveConverter(objectShape, objectShape.AttributeProvider, out ConverterResult? customConverter))
 		{
 			return customConverter;
@@ -75,7 +82,10 @@ internal class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc
 			UnionDiscriminatorBinding? discriminator = UnionDiscriminatorBinding.Create(objectShape, this.owner, this.GetMemberConverterOrThrow);
 			IConstructorShape? ctorShape = objectShape.Constructor;
 
-			ConstructorParameterMapping? parameterMapping = ctorShape is not null ? new(ctorShape, property => this.owner.GetSerializedPropertyName(property.Name, property.AttributeProvider)) : null;
+			// Lambdas in this method must not capture `this`, lest converters that retain them keep this visitor and its serializer alive.
+			ConverterCache owner = this.owner;
+
+			ConstructorParameterMapping? parameterMapping = ctorShape is not null ? new(ctorShape, property => owner.GetSerializedPropertyName(property.Name, property.AttributeProvider)) : null;
 			Dictionary<string, IPropertyShape> serializedProperties = new(StringComparer.Ordinal);
 
 			List<SerializableProperty<T>>? serializable = null;
@@ -277,7 +287,7 @@ internal class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc
 				{
 					converter = union switch
 					{
-						IDerivedTypeMapping mapping => this.CreateSubTypes(objectShape.Type, (MessagePackConverter<T>)converter.Value, mapping, objectShape).MapResult(st => new UnionConverter<T>((MessagePackConverter<T>)converter.Value, st, this.owner.UseDiscriminatorObjects)),
+						IDerivedTypeMapping mapping => this.CreateSubTypes(objectShape.Type, (MessagePackConverter<T>)converter.Value, mapping).MapResult(st => new UnionConverter<T>((MessagePackConverter<T>)converter.Value, st, owner.UseDiscriminatorObjects)),
 						DerivedTypeDuckTyping duckTyping => this.CreateDuckTypingUnionConverter<T>(duckTyping, (MessagePackConverter<T>)converter.Value),
 						_ => ConverterResult.Err(new NotSupportedException($"Unrecognized union type: {union.GetType().Name}")),
 					};
@@ -291,6 +301,7 @@ internal class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc
 	/// <inheritdoc/>
 	public override object? VisitUnion<TUnion>(IUnionTypeShape<TUnion> unionShape, object? state = null)
 	{
+		using RuntimeUnionBaseScope unionBaseScope = new(this, unionShape.BaseType);
 		if (unionShape.UnionKind == UnionTypeShapeKind.CSharpUnion &&
 			this.TryGetCustomOrPrimitiveConverter(unionShape, unionShape.AttributeProvider, out ConverterResult? customConverter))
 		{
@@ -313,10 +324,12 @@ internal class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc
 		// Runtime mapping overrides attributes.
 		if (unionShape.BaseType is IObjectTypeShape<TUnion> { Type: Type baseType } && this.owner.TryGetDynamicUnion(baseType, out DerivedTypeUnion? union))
 		{
+			// Avoid capturing `this` in the lambda below, since it shares a closure with delegates that the converter retains.
+			bool defaultUseDiscriminatorObjects = this.owner.UseDiscriminatorObjects;
 			return union switch
 			{
 				{ Disabled: true } => baseTypeConverter,
-				IDerivedTypeMapping mapping => this.CreateSubTypes(baseType, (MessagePackConverter<TUnion>)baseTypeConverter.Value, mapping, unionShape.BaseType).MapResult(st => new UnionConverter<TUnion>((MessagePackConverter<TUnion>)baseTypeConverter.Value, st, this.owner.UseDiscriminatorObjects)),
+				IDerivedTypeMapping mapping => this.CreateSubTypes(baseType, (MessagePackConverter<TUnion>)baseTypeConverter.Value, mapping).MapResult(st => new UnionConverter<TUnion>((MessagePackConverter<TUnion>)baseTypeConverter.Value, st, defaultUseDiscriminatorObjects)),
 				DerivedTypeDuckTyping duckTyping => this.CreateDuckTypingUnionConverter(duckTyping, (MessagePackConverter<TUnion>)baseTypeConverter.Value),
 				_ => ConverterResult.Err(new NotSupportedException($"Unrecognized union type: {union.GetType().Name}")),
 			};
@@ -1281,7 +1294,7 @@ internal class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc
 			inputs.Discriminator));
 	}
 
-	private Result<SubTypes<TBaseType>, VisitorError> CreateSubTypes<TBaseType>(Type baseType, MessagePackConverter<TBaseType> baseTypeConverter, IDerivedTypeMapping mapping, ITypeShape baseShape)
+	private Result<SubTypes<TBaseType>, VisitorError> CreateSubTypes<TBaseType>(Type baseType, MessagePackConverter<TBaseType> baseTypeConverter, IDerivedTypeMapping mapping)
 	{
 		if (mapping is DerivedTypeUnion { Disabled: true })
 		{
@@ -1289,7 +1302,12 @@ internal class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc
 		}
 
 		IReadOnlyDictionary<DerivedTypeIdentifier, ITypeShape> derived = mapping.GetDerivedTypesMapping();
-		UnionDiscriminatorBinding.ValidateUnion(CasesIncludingBase(baseShape, derived.Values), this.owner, this.GetMemberConverterOrThrow);
+
+		// The concrete base is the shape being visited. The lambda that calls this method must not capture this visitor.
+		if (this.runtimeUnionBaseShape is ITypeShape baseShape)
+		{
+			UnionDiscriminatorBinding.ValidateUnion(CasesIncludingBase(baseShape, derived.Values), this.owner, this.GetMemberConverterOrThrow);
+		}
 
 		Dictionary<int, MessagePackConverter> deserializeByIntData = new();
 		Dictionary<ReadOnlyMemory<byte>, MessagePackConverter> deserializeByUtf8Data = new();
@@ -1566,6 +1584,25 @@ internal class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc
 		{
 			return new VisitorError(new NotSupportedException($"Serializing dictionaries or hash sets with keys that are or contain empty types is not supported. {emptyType.FullName} is an empty type. Consider using a strong-typed key with properties, or using a custom (or null) MessagePackSerializer.ComparerProvider.", ex));
 		}
+	}
+
+	/// <summary>
+	/// Saves <see cref="runtimeUnionBaseShape"/> for a visit and restores it afterwards.
+	/// </summary>
+	private readonly struct RuntimeUnionBaseScope : IDisposable
+	{
+		private readonly StandardVisitor visitor;
+		private readonly ITypeShape? previous;
+
+		internal RuntimeUnionBaseScope(StandardVisitor visitor, ITypeShape baseShape)
+		{
+			this.visitor = visitor;
+			this.previous = visitor.runtimeUnionBaseShape;
+			visitor.runtimeUnionBaseShape = baseShape;
+		}
+
+		/// <inheritdoc/>
+		public void Dispose() => this.visitor.runtimeUnionBaseShape = this.previous;
 	}
 
 	private static class DirectPrimitiveConverter<T>
