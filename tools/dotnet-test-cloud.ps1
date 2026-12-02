@@ -109,6 +109,39 @@ if ($isMTP) {
         @extraArgs
     if ($LASTEXITCODE -ne 0) { $failedTests += 1 }
 
+    # JIT defaults union discriminators on, so the run above executes UnionDiscriminatorVisitor and
+    # leaves the StandardVisitor methods it overrides uncovered. NativeAOT cobertura files are empty,
+    # so they never record that path. Repeat the library tests with the feature forced off.
+    if (-not $NoCoverage) {
+        $featureOffLogs = Join-Path $testLogs 'union-discriminators-off'
+        New-Item -ItemType Directory -Force -Path $featureOffLogs | Out-Null
+        Write-Host "Re-running library tests with union discriminators disabled to cover StandardVisitor." -ForegroundColor Cyan
+        $previousUnionDiscriminators = $env:NBMP_UNION_DISCRIMINATORS
+        $env:NBMP_UNION_DISCRIMINATORS = '0'
+        $featureOffArgs = @(
+            '--treenode-filter=/*/*/(!UnionDiscriminatorTests)/*[TestCategory!=FailsInCloudTest]'
+            '--results-directory', $featureOffLogs
+            '--report-trx'
+            '--coverage'
+            '--coverage-output-format', 'cobertura'
+            '--coverage-settings', "$PSScriptRoot/test.runsettings"
+        )
+        try {
+            & $dotnet test (Join-Path $RepoRoot 'test/Nerdbank.MessagePack.TUnit/Nerdbank.MessagePack.TUnit.csproj') `
+                --no-build `
+                -c $Configuration `
+                -- `
+                @featureOffArgs
+            if ($LASTEXITCODE -ne 0) { $failedTests += 1 }
+        } finally {
+            if ($null -eq $previousUnionDiscriminators) {
+                Remove-Item Env:NBMP_UNION_DISCRIMINATORS -ErrorAction SilentlyContinue
+            } else {
+                $env:NBMP_UNION_DISCRIMINATORS = $previousUnionDiscriminators
+            }
+        }
+    }
+
     if ($IncludeNativeAOT) {
         $nativeAotTests = @(& "$PSScriptRoot/Get-NativeAOTTestProjects.ps1" -Configuration $Configuration)
         foreach ($nativeAotTest in $nativeAotTests) {

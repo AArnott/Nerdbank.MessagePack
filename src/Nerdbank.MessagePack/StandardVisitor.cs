@@ -2,6 +2,7 @@
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 #pragma warning disable DuckTyping // Experimental API
+#pragma warning disable SA1202 // Members shared with UnionDiscriminatorVisitor stay beside the helpers they belong with.
 
 using System.Collections.Frozen;
 using System.ComponentModel;
@@ -27,7 +28,10 @@ internal class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc
 	private static readonly InterningStringConverter InterningStringConverter = new();
 	private static readonly MessagePackConverter<string> ReferencePreservingInterningStringConverter = InterningStringConverter.WrapWithReferencePreservation();
 
-	private readonly ConverterCache owner;
+#pragma warning disable SA1304, SA1401 // UnionDiscriminatorVisitor reads this field by its existing name.
+	/// <summary>The cache that owns this visitor.</summary>
+	private protected readonly ConverterCache owner;
+#pragma warning restore SA1304, SA1401
 	private readonly TypeGenerationContext context;
 
 	/// <summary>
@@ -1039,6 +1043,11 @@ internal class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc
 	public override object? VisitFunction<TFunction, TArgumentState, TResult>(IFunctionTypeShape<TFunction, TArgumentState, TResult> functionShape, object? state = null)
 		=> ConverterResult.Err("Delegate types cannot be serialized.");
 
+	/// <summary>Gets a converter for <paramref name="shape"/>, or throws when one cannot be created.</summary>
+	/// <param name="shape">The type shape.</param>
+	/// <returns>The converter.</returns>
+	protected MessagePackConverter GetConverterOrThrow(ITypeShape shape) => this.GetConverter(shape).ValueOrThrow;
+
 	/// <summary>
 	/// Gets or creates a converter for the given type shape.
 	/// </summary>
@@ -1115,7 +1124,11 @@ internal class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc
 
 	private static string CreateWriteFailMessage(IPropertyShape propertyShape) => $"Failed to serialize '{propertyShape.Name}' property on {propertyShape.DeclaringType.Type.FullName}.";
 
-	private bool ShouldAlwaysSerializeParameter(Type propertyType, IParameterShape? constructorParameterShape)
+	/// <summary>Gets a value indicating whether a parameter is serialized even when it has the default value.</summary>
+	/// <param name="propertyType">The parameter type.</param>
+	/// <param name="constructorParameterShape">The constructor parameter, when this value is one.</param>
+	/// <returns><see langword="true"/> when the parameter is always serialized.</returns>
+	private protected bool ShouldAlwaysSerializeParameter(Type propertyType, IParameterShape? constructorParameterShape)
 		=> ((this.owner.SerializeDefaultValues & SerializeDefaultValuesPolicy.ValueTypes) == SerializeDefaultValuesPolicy.ValueTypes && propertyType.IsValueType) ||
 			((this.owner.SerializeDefaultValues & SerializeDefaultValuesPolicy.ReferenceTypes) == SerializeDefaultValuesPolicy.ReferenceTypes && !propertyType.IsValueType) ||
 			((this.owner.SerializeDefaultValues & SerializeDefaultValuesPolicy.Required) == SerializeDefaultValuesPolicy.Required && constructorParameterShape is { IsRequired: true });
@@ -1125,7 +1138,12 @@ internal class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc
 		return ConverterResult.Ok(new ObjectArrayConverter<TDeclaringType>(inputs.GetJustAccessors(), inputs.UnusedDataProperty, defaultConstructor, constructorShape.DeclaringType.Properties, this.owner.SerializeDefaultValues));
 	}
 
-	private ConverterResult? VisitConstructor_TryPerParameterMap(IConstructorShape constructorShape, IMapConstructorVisitorInputs inputs, Action<ReadOnlyMemory<byte>, int, object> handler)
+	/// <summary>Deserializes each constructor parameter into <paramref name="handler"/>.</summary>
+	/// <param name="constructorShape">The constructor being visited.</param>
+	/// <param name="inputs">The map-constructor inputs.</param>
+	/// <param name="handler">Receives each parameter name, index, and converter.</param>
+	/// <returns>A failed <see cref="ConverterResult"/>, or <see langword="null"/> when every parameter was accepted.</returns>
+	private protected ConverterResult? VisitConstructor_TryPerParameterMap(IConstructorShape constructorShape, IMapConstructorVisitorInputs inputs, Action<ReadOnlyMemory<byte>, int, object> handler)
 	{
 		int i = 0;
 		Dictionary<string, IParameterShape> parametersByKey = new(StringComparer.Ordinal);
@@ -1152,7 +1170,12 @@ internal class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc
 		return null;
 	}
 
-	private ConverterResult? VisitConstructor_TryPerParameterArray(IConstructorShape constructorShape, IArrayConstructorVisitorInputs inputs, object?[] results)
+	/// <summary>Deserializes each constructor parameter into <paramref name="results"/>.</summary>
+	/// <param name="constructorShape">The constructor being visited.</param>
+	/// <param name="inputs">The array-constructor inputs.</param>
+	/// <param name="results">Receives each parameter converter, indexed by its array position.</param>
+	/// <returns>A failed <see cref="ConverterResult"/>, or <see langword="null"/> when every parameter was accepted.</returns>
+	private protected ConverterResult? VisitConstructor_TryPerParameterArray(IConstructorShape constructorShape, IArrayConstructorVisitorInputs inputs, object?[] results)
 	{
 		Dictionary<string, int> propertyIndexesByName = new(inputs.Count, StringComparer.Ordinal);
 		for (int i = 0; i < inputs.Count; i++)
@@ -1324,13 +1347,37 @@ internal class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc
 	}
 
 #if NET
-	private bool TryGetCustomOrPrimitiveConverter<T>(ITypeShape<T> typeShape, IGenericCustomAttributeProvider attributeProvider, [NotNullWhen(true)] out ConverterResult? converter)
+	/// <summary>Retrieves a converter for the given type shape.</summary>
+	/// <typeparam name="T">The type to convert.</typeparam>
+	/// <param name="typeShape">The shape for the type to be converted.</param>
+	/// <param name="attributeProvider">The attributes that may specify a converter.</param>
+	/// <param name="converter">Receives the converter if one is found.</param>
+	/// <returns>A value indicating whether a match was found.</returns>
+	private protected bool TryGetCustomOrPrimitiveConverter<T>(ITypeShape<T> typeShape, IGenericCustomAttributeProvider attributeProvider, [NotNullWhen(true)] out ConverterResult? converter)
 		=> this.TryGetCustomOrPrimitiveConverter(typeShape.Type, typeShape, typeShape.Provider, attributeProvider, out converter);
 #else
-	private bool TryGetCustomOrPrimitiveConverter(ITypeShape typeShape, IGenericCustomAttributeProvider attributeProvider, [NotNullWhen(true)] out ConverterResult? converter)
+	/// <summary>Retrieves a converter for the given type shape.</summary>
+	/// <param name="typeShape">The shape for the type to be converted.</param>
+	/// <param name="attributeProvider">The attributes that may specify a converter.</param>
+	/// <param name="converter">Receives the converter if one is found.</param>
+	/// <returns>A value indicating whether a match was found.</returns>
+	private protected bool TryGetCustomOrPrimitiveConverter(ITypeShape typeShape, IGenericCustomAttributeProvider attributeProvider, [NotNullWhen(true)] out ConverterResult? converter)
 		=> this.TryGetCustomOrPrimitiveConverter(typeShape.Type, typeShape, typeShape.Provider, attributeProvider, out converter);
 #endif
 
+#if NET
+	/// <summary>
+	/// Retrieves a converter for the given type shape from runtime-supplied user sources, primitive converters, or attribute-specified converters.
+	/// </summary>
+	/// <typeparam name="T">The type to convert.</typeparam>
+	/// <param name="type">The type to be converted.</param>
+	/// <param name="typeShape">The shape for the type to be converted.</param>
+	/// <param name="shapeProvider">The shape provider used for this conversion overall (which may not have a shape available if <paramref name="typeShape" /> is <see langword="null" />).</param>
+	/// <param name="attributeProvider"><inheritdoc cref="TryGetConverterFromAttribute" path="/param[@name='attributeProvider']"/></param>
+	/// <param name="converter">Receives the converter if one is found.</param>
+	/// <returns>A value indicating whether a match was found.</returns>
+	private protected bool TryGetCustomOrPrimitiveConverter<T>(Type type, ITypeShape<T>? typeShape, ITypeShapeProvider shapeProvider, IGenericCustomAttributeProvider attributeProvider, [NotNullWhen(true)] out ConverterResult? converter)
+#else
 	/// <summary>
 	/// Retrieves a converter for the given type shape from runtime-supplied user sources, primitive converters, or attribute-specified converters.
 	/// </summary>
@@ -1340,10 +1387,7 @@ internal class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc
 	/// <param name="attributeProvider"><inheritdoc cref="TryGetConverterFromAttribute" path="/param[@name='attributeProvider']"/></param>
 	/// <param name="converter">Receives the converter if one is found.</param>
 	/// <returns>A value indicating whether a match was found.</returns>
-#if NET
-	private bool TryGetCustomOrPrimitiveConverter<T>(Type type, ITypeShape<T>? typeShape, ITypeShapeProvider shapeProvider, IGenericCustomAttributeProvider attributeProvider, [NotNullWhen(true)] out ConverterResult? converter)
-#else
-	private bool TryGetCustomOrPrimitiveConverter(Type type, ITypeShape? typeShape, ITypeShapeProvider shapeProvider, IGenericCustomAttributeProvider attributeProvider, [NotNullWhen(true)] out ConverterResult? converter)
+	private protected bool TryGetCustomOrPrimitiveConverter(Type type, ITypeShape? typeShape, ITypeShapeProvider shapeProvider, IGenericCustomAttributeProvider attributeProvider, [NotNullWhen(true)] out ConverterResult? converter)
 #endif
 	{
 		// Check if the type has a custom converter.
@@ -1374,7 +1418,11 @@ internal class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc
 		return this.TryGetConverterFromAttribute(type, typeShape, attributeProvider, out converter);
 	}
 
-	private ConverterResult GetConverterForMemberOrParameter(ITypeShape typeShape, IGenericCustomAttributeProvider attributeProvider)
+	/// <summary>Gets the converter for a property or constructor parameter.</summary>
+	/// <param name="typeShape">The member type.</param>
+	/// <param name="attributeProvider">The attributes that may specify a converter.</param>
+	/// <returns>The converter result.</returns>
+	private protected ConverterResult GetConverterForMemberOrParameter(ITypeShape typeShape, IGenericCustomAttributeProvider attributeProvider)
 	{
 		try
 		{
@@ -1504,14 +1552,16 @@ internal class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc
 	/// <summary>
 	/// A comparer that sorts types by their inheritance hierarchy, with the most derived types first.
 	/// </summary>
-	private class DerivedTypeComparer : IComparer<Type>
+	private protected class DerivedTypeComparer : IComparer<Type>
 	{
+		/// <summary>Gets the default comparer.</summary>
 		internal static readonly DerivedTypeComparer Default = new();
 
 		private DerivedTypeComparer()
 		{
 		}
 
+		/// <inheritdoc/>
 		public int Compare(Type? x, Type? y)
 		{
 			// This proprietary implementation does not expect null values.

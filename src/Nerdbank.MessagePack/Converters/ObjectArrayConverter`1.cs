@@ -30,6 +30,12 @@ internal class ObjectArrayConverter<T>(
 	private readonly DeserializeProperty<T>[]? denseReaders = unusedDataProperty is null ? GetDenseReaders(properties.Span) : null;
 	private readonly SerializeProperty<T>[]? denseWriters = unusedDataProperty is null && defaultValuesPolicy == SerializeDefaultValuesPolicy.Always ? GetDenseWriters(properties.Span) : null;
 
+	/// <summary>Gets the dense property readers, when every array slot has one.</summary>
+	private protected DeserializeProperty<T>[]? DenseReaders => this.denseReaders;
+
+	/// <summary>Gets the dense property writers, when every array slot has one.</summary>
+	private protected SerializeProperty<T>[]? DenseWriters => this.denseWriters;
+
 	/// <inheritdoc/>
 	public override bool PreferAsyncSerialization => true;
 

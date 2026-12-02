@@ -15,4 +15,11 @@ internal static class Features
 	/// </summary>
 	[FeatureSwitchDefinition("Feature.MessagePack.SystemTextJsonConverters")]
 	internal static bool SystemTextJsonConverters => AppContext.TryGetSwitch("Feature.MessagePack.SystemTextJsonConverters", out bool isEnabled) ? isEnabled : true;
+
+	/// <summary>
+	/// Gets a value indicating whether <see cref="UnionDiscriminatorAttribute"/> is honored.
+	/// NativeAOT leaves this off unless the app sets <c>EnableMessagePackUnionDiscriminators</c> to <see langword="true" />.
+	/// </summary>
+	[FeatureSwitchDefinition("Feature.MessagePack.UnionDiscriminators")]
+	internal static bool UnionDiscriminators => AppContext.TryGetSwitch("Feature.MessagePack.UnionDiscriminators", out bool isEnabled) ? isEnabled : true;
 }

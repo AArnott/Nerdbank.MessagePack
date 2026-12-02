@@ -70,7 +70,7 @@ public class KeyAttributeUseAnalyzer : DiagnosticAnalyzer
 	/// </summary>
 	/// <param name="type">The type to check.</param>
 	/// <returns>True if the type is likely to support IDeserializeInto{T}; otherwise, false.</returns>
-	private static bool IsLikelyMutableCollectionType(ITypeSymbol type)
+	internal static bool IsLikelyMutableCollectionType(ITypeSymbol type)
 	{
 		if (type is not INamedTypeSymbol namedType)
 		{
@@ -212,6 +212,25 @@ public class KeyAttributeUseAnalyzer : DiagnosticAnalyzer
 
 	private bool IsMemberSerialized(ISymbol member, ImmutableHashSet<string> ctorParameterNames, ReferenceSymbols referenceSymbols, bool containingTypeHasDataContract)
 	{
+		if (IsUnionDiscriminator(member) && AnalyzerUtilities.HasPropertyShape(member, referenceSymbols, containingTypeHasDataContract))
+		{
+			return true;
+		}
+
+		static bool IsUnionDiscriminator(ISymbol member)
+		{
+			foreach (AttributeData attribute in member.GetAttributes())
+			{
+				INamedTypeSymbol? type = attribute.AttributeClass;
+				if (type?.Name == "UnionDiscriminatorAttribute" && type.ContainingNamespace?.ToDisplayString() == "Nerdbank.MessagePack")
+				{
+					return true;
+				}
+			}
+
+			return false;
+		}
+
 		bool isReadOnly = !ctorParameterNames.Contains(member.Name) && member switch
 		{
 			IPropertySymbol p => p.IsReadOnly,

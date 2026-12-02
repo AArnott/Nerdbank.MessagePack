@@ -7,4 +7,8 @@
     <!-- Avoid compile error about missing namespace when combining ImplicitUsings with .NET Framework target frameworks. -->
     <Using Remove="System.Net.Http" Condition="'$(TargetFrameworkIdentifier)'=='.NETFramework'" />
   </ItemGroup>
+
+  <ItemGroup Condition="'$(PublishAot)' == 'true' or '$(PublishTrimmed)' == 'true'">
+    <RuntimeHostConfigurationOption Include="Feature.MessagePack.UnionDiscriminators" Value="$(EnableMessagePackUnionDiscriminators)" Trim="true" />
+  </ItemGroup>
 </Project>

@@ -62,6 +62,8 @@ Also features an automatic structural equality API.</PackageDescription>
       <LastGenOutput>CollisionResistantHasherLookup.cs</LastGenOutput>
     </None>
     <None Include="$(RepoRootPath)THIRD-PARTY-NOTICES.TXT" Pack="true" PackagePath="" />
+    <None Include="build/Nerdbank.MessagePack.targets" Pack="true" PackagePath="build/Nerdbank.MessagePack.targets" />
+    <None Include="build/Nerdbank.MessagePack.targets" Pack="true" PackagePath="buildTransitive/Nerdbank.MessagePack.targets" />
   </ItemGroup>
   <ItemGroup>
     <AnalyzerProjectReference Include="..\Nerdbank.MessagePack.Analyzers.CodeFixes\Nerdbank.MessagePack.Analyzers.CodeFixes.csproj" />

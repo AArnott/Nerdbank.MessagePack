@@ -110,6 +110,9 @@ internal class ConverterCache(SerializerConfiguration configuration)
 	/// <inheritdoc cref="SerializerConfiguration.UseDiscriminatorObjects"/>
 	internal bool UseDiscriminatorObjects => configuration.UseDiscriminatorObjects;
 
+	/// <inheritdoc cref="SerializerConfiguration.LibraryExtensionTypeCodes"/>
+	internal LibraryReservedMessagePackExtensionTypeCode LibraryExtensionTypeCodes => configuration.LibraryExtensionTypeCodes;
+
 	/// <inheritdoc cref="SerializerConfiguration.UnionTypeAliasProvider"/>
 	internal IUnionTypeAliasProvider? UnionTypeAliasProvider => configuration.UnionTypeAliasProvider;
 
@@ -462,7 +465,9 @@ internal class ConverterCache(SerializerConfiguration configuration)
 
 		private static StandardVisitor CreateVisitor(ConverterCache owner, TypeGenerationContext context)
 		{
-			StandardVisitor standardVisitor = new(owner, context);
+			StandardVisitor standardVisitor = Features.UnionDiscriminators
+				? new UnionDiscriminatorVisitor(owner, context)
+				: new StandardVisitor(owner, context);
 			if (owner.PreserveReferences != ReferencePreservationMode.Off)
 			{
 				standardVisitor.OutwardVisitor = new ReferencePreservingVisitor(standardVisitor);
