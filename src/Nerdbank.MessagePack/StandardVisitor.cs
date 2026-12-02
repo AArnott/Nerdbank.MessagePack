@@ -1,4 +1,4 @@
-﻿// Copyright (c) Andrew Arnott. All rights reserved.
+// Copyright (c) Andrew Arnott. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 #pragma warning disable DuckTyping // Experimental API
@@ -437,6 +437,11 @@ internal class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc
 		(SerializeProperty<TDeclaringType>, SerializePropertyAsync<TDeclaringType>)? msgpackWriters = null;
 		Func<TDeclaringType, bool>? shouldSerialize = null;
 
+		// Evaluate visitor state here rather than in the local functions below.
+		// Referencing `this` from a local function would make the shared closure (and therefore every delegate
+		// stored in the converter) capture this visitor, which would keep the serializer alive via the converter cache.
+		bool omitDefaultValues = this.owner.SerializeDefaultValues != SerializeDefaultValuesPolicy.Always && !this.ShouldAlwaysSerializeParameter(typeof(TPropertyType), constructorParameterShape);
+
 		// We'll break up the significant conditioned blocks into local functions to reduce the amount of time spent JITting whole code blocks that won't run.
 		if (propertyShape.HasGetter)
 		{
@@ -446,7 +451,7 @@ internal class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc
 				Getter<TDeclaringType, TPropertyType> getter = propertyShape.GetGetter();
 				EqualityComparer<TPropertyType> eq = EqualityComparer<TPropertyType>.Default;
 
-				if (this.owner.SerializeDefaultValues != SerializeDefaultValuesPolicy.Always && !this.ShouldAlwaysSerializeParameter(typeof(TPropertyType), constructorParameterShape))
+				if (omitDefaultValues)
 				{
 					NotAlwaysHelper();
 					void NotAlwaysHelper()
