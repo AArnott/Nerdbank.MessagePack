@@ -239,6 +239,88 @@ public class UnionDiscriminatorAnalyzerTests
 	}
 
 	[Test]
+	public async Task EnumOutsideTheCompilationUnit_CodeFixKeepsTheQualification()
+	{
+		string source = """
+			using Nerdbank.MessagePack;
+
+			namespace Operations
+			{
+				public enum Op
+				{
+					Create,
+					Delete,
+				}
+			}
+
+			public class Create
+			{
+				[UnionDiscriminator(Operations.Op.Delete)]
+				public Operations.Op {|NBMsgPack130:Kind|} => default;
+			}
+			""";
+
+		string fixedSource = """
+			using Nerdbank.MessagePack;
+
+			namespace Operations
+			{
+				public enum Op
+				{
+					Create,
+					Delete,
+				}
+			}
+
+			public class Create
+			{
+				[UnionDiscriminator(Operations.Op.Create)]
+				public Operations.Op Kind => default;
+			}
+			""";
+
+		await VerifyCS.VerifyCodeFixAsync(source, fixedSource);
+	}
+
+	[Test]
+	public async Task KeywordEnumMember_CodeFixEscapesTheName()
+	{
+		string source = """
+			using Nerdbank.MessagePack;
+
+			public enum Op
+			{
+				@default,
+				Create,
+			}
+
+			public class Create
+			{
+				[UnionDiscriminator(Op.Create)]
+				public Op {|NBMsgPack130:Kind|} => default;
+			}
+			""";
+
+		string fixedSource = """
+			using Nerdbank.MessagePack;
+
+			public enum Op
+			{
+				@default,
+				Create,
+			}
+
+			public class Create
+			{
+				[UnionDiscriminator(Op.@default)]
+				public Op Kind => default;
+			}
+			""";
+
+		await VerifyCS.VerifyCodeFixAsync(source, fixedSource);
+	}
+
+	[Test]
 	public async Task IntegerWidths_AreTheSameScalar()
 	{
 		string source = """
@@ -332,6 +414,66 @@ public class UnionDiscriminatorAnalyzerTests
 
 				[UnionDiscriminator("create")]
 				public string {|NBMsgPack131:Kind|} => "create";
+			}
+			""";
+
+		await VerifyCS.VerifyAnalyzerAsync(source);
+	}
+
+	[Test]
+	public async Task GetterOnlyKey_DoesNotForceAKeyedDiscriminator()
+	{
+		string source = """
+			using Nerdbank.MessagePack;
+
+			[UnionDiscriminator("Kind", "create")]
+			public class Create
+			{
+				[Key(0)]
+				public int Computed => 1;
+
+				public string Uri { get; set; }
+			}
+			""";
+
+		await VerifyCS.VerifyAnalyzerAsync(source);
+	}
+
+	[Test]
+	public async Task GetterOnlyCollection_StillRequiresAKeyedDiscriminator()
+	{
+		string source = """
+			using System.Collections.Generic;
+			using Nerdbank.MessagePack;
+
+			[UnionDiscriminator("Kind", "create")]
+			public class {|NBMsgPack131:Create|}
+			{
+				[Key(0)]
+				public List<int> Items { get; } = new();
+
+				public string Uri { get; set; }
+			}
+			""";
+
+		await VerifyCS.VerifyAnalyzerAsync(source);
+	}
+
+	[Test]
+	public async Task ConstructorBoundKey_RequiresAKeyedDiscriminator()
+	{
+		string source = """
+			using Nerdbank.MessagePack;
+
+			[UnionDiscriminator("Kind", "create")]
+			public class {|NBMsgPack131:Create|}
+			{
+				public Create(int computed) => this.Computed = computed;
+
+				[Key(0)]
+				public int Computed { get; }
+
+				public string Uri { get; set; }
 			}
 			""";
 

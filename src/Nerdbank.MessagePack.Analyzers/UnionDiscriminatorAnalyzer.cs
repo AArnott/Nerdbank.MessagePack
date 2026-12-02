@@ -173,7 +173,7 @@ public sealed class UnionDiscriminatorAnalyzer : DiagnosticAnalyzer
 			fact = AnalyzeMember(type, members[0], discriminatorAttribute, keyAttribute, constructorShapeAttribute, diagnostics, model, cancellationToken);
 		}
 
-		if (keyAttribute is not null && TypeUsesKey(type, keyAttribute, symbols) && (typeLevel || members.Count == 1))
+		if (keyAttribute is not null && TypeUsesKey(type, keyAttribute, constructorShapeAttribute, symbols) && (typeLevel || members.Count == 1))
 		{
 			if (typeLevel)
 			{
@@ -463,17 +463,55 @@ public sealed class UnionDiscriminatorAnalyzer : DiagnosticAnalyzer
 		return false;
 	}
 
-	private static bool TypeUsesKey(INamedTypeSymbol type, INamedTypeSymbol keyAttribute, ReferenceSymbols? symbols)
+	private static bool TypeUsesKey(INamedTypeSymbol type, INamedTypeSymbol keyAttribute, INamedTypeSymbol? constructorShapeAttribute, ReferenceSymbols? symbols)
 	{
 		foreach (ISymbol member in type.GetMembers())
 		{
-			if (IsIncludedInShape(member, symbols) && HasAttribute(member, keyAttribute))
+			if (IsIncludedInShape(member, symbols) && HasAttribute(member, keyAttribute) && RetainedWhenKeyed(type, member, constructorShapeAttribute))
 			{
 				return true;
 			}
 		}
 
 		return false;
+	}
+
+	/// <summary>
+	/// Gets a value indicating whether the object converter keeps <paramref name="member"/> when it carries <c>Key</c>.
+	/// </summary>
+	/// <param name="type">The declaring type.</param>
+	/// <param name="member">The member that has <c>Key</c>.</param>
+	/// <param name="constructorShapeAttribute">The <c>ConstructorShape</c> attribute, when PolyType is referenced.</param>
+	/// <returns><see langword="true"/> when the member is written or occupies a discriminator slot.</returns>
+	private static bool RetainedWhenKeyed(INamedTypeSymbol type, ISymbol member, INamedTypeSymbol? constructorShapeAttribute)
+	{
+		foreach (AttributeData attribute in member.GetAttributes())
+		{
+			INamedTypeSymbol? attributeType = attribute.AttributeClass;
+			if (attributeType?.Name == "UnionDiscriminatorAttribute" && attributeType.ContainingNamespace?.ToDisplayString() == "Nerdbank.MessagePack")
+			{
+				return true;
+			}
+		}
+
+		bool readOnly = member switch
+		{
+			IPropertySymbol property => property.IsReadOnly,
+			IFieldSymbol field => field.IsReadOnly,
+			_ => false,
+		};
+		if (!readOnly || IsConstructorParameter(type, DeclaredName(member), constructorShapeAttribute))
+		{
+			return true;
+		}
+
+		ITypeSymbol? memberType = member switch
+		{
+			IPropertySymbol property => property.Type,
+			IFieldSymbol field => field.Type,
+			_ => null,
+		};
+		return memberType is not null && KeyAttributeUseAnalyzer.IsLikelyMutableCollectionType(memberType);
 	}
 
 	private static bool TryGetKeyIndex(ISymbol member, INamedTypeSymbol keyAttribute, out int index)

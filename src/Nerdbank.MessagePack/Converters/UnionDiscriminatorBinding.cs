@@ -137,6 +137,7 @@ internal sealed class UnionDiscriminatorBinding
 		int declarationIndex = -1;
 		int memberDeclarationIndex = -1;
 		bool anyKey = false;
+		ConstructorParameterMapping? constructorParameters = null;
 		foreach (IPropertyShape property in shape.Properties)
 		{
 			if (property.PropertyType.Type == typeof(UnusedDataPacket))
@@ -145,7 +146,7 @@ internal sealed class UnionDiscriminatorBinding
 			}
 
 			declarationIndex++;
-			if (!owner.IgnoreKeyAttributes && HasKey(property))
+			if (!owner.IgnoreKeyAttributes && HasKey(property) && IsRetainedKeyedProperty(property, shape, ref constructorParameters))
 			{
 				anyKey = true;
 			}
@@ -491,6 +492,36 @@ internal sealed class UnionDiscriminatorBinding
 		}
 
 		return null;
+	}
+
+	/// <summary>
+	/// Determines whether a keyed property is one the object converter actually writes.
+	/// </summary>
+	/// <param name="property">The property that carries <see cref="KeyAttribute"/>.</param>
+	/// <param name="shape">The object whose constructor parameters may bind the property.</param>
+	/// <param name="constructorParameters">The constructor map, created on first use.</param>
+	/// <returns>
+	/// <see langword="true"/> when the property has a setter, is bound to a constructor parameter, is a mutable collection, or is the discriminator.
+	/// A get-only scalar that the visitor suppresses does not make the object keyed.
+	/// </returns>
+	private static bool IsRetainedKeyedProperty(IPropertyShape property, IObjectTypeShape shape, ref ConstructorParameterMapping? constructorParameters)
+	{
+		if (FirstAttribute(property.AttributeProvider) is not null || property.HasSetter)
+		{
+			return true;
+		}
+
+		if (shape.Constructor is { } constructor)
+		{
+			constructorParameters ??= new ConstructorParameterMapping(constructor, static property => property.Name);
+			if (constructorParameters.GetParameter(property) is not null)
+			{
+				return true;
+			}
+		}
+
+		return property.HasGetter && property.PropertyType is IEnumerableTypeShape { ConstructionStrategy: CollectionConstructionStrategy.Mutable }
+			or IDictionaryTypeShape { ConstructionStrategy: CollectionConstructionStrategy.Mutable };
 	}
 
 	private static bool HasKey(IPropertyShape property)

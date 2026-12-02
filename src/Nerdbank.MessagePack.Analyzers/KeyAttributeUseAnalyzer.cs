@@ -70,7 +70,7 @@ public class KeyAttributeUseAnalyzer : DiagnosticAnalyzer
 	/// </summary>
 	/// <param name="type">The type to check.</param>
 	/// <returns>True if the type is likely to support IDeserializeInto{T}; otherwise, false.</returns>
-	private static bool IsLikelyMutableCollectionType(ITypeSymbol type)
+	internal static bool IsLikelyMutableCollectionType(ITypeSymbol type)
 	{
 		if (type is not INamedTypeSymbol namedType)
 		{

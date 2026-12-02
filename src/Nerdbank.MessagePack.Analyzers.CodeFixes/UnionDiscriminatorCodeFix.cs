@@ -12,6 +12,7 @@ using Microsoft.CodeAnalysis.CodeFixes;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Formatting;
+using Microsoft.CodeAnalysis.Simplification;
 
 namespace Nerdbank.MessagePack.Analyzers.CodeFixes;
 
@@ -141,14 +142,25 @@ public sealed class UnionDiscriminatorCodeFix : CodeFixProvider
 		{
 			if (member is IFieldSymbol { IsConst: true, HasConstantValue: true, ConstantValue: { } constant } && Equals(constant, value))
 			{
+				ExpressionSyntax typeName = SyntaxFactory.ParseExpression(named.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat))
+					.WithAdditionalAnnotations(Simplifier.Annotation);
 				return SyntaxFactory.MemberAccessExpression(
 					SyntaxKind.SimpleMemberAccessExpression,
-					SyntaxFactory.ParseTypeName(named.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat)),
-					SyntaxFactory.IdentifierName(member.Name));
+					typeName,
+					SyntaxFactory.IdentifierName(EscapedIdentifier(member.Name)));
 			}
 		}
 
 		return null;
+	}
+
+	private static SyntaxToken EscapedIdentifier(string name)
+	{
+		// Identifier(string) does not escape keywords, so an enum member named default would be emitted as invalid code.
+		// The four-argument form keeps the value text unescaped so it matches a parsed @default token.
+		return SyntaxFacts.GetKeywordKind(name) == SyntaxKind.None
+			? SyntaxFactory.Identifier(name)
+			: SyntaxFactory.Identifier(SyntaxTriviaList.Empty, SyntaxKind.IdentifierToken, "@" + name, name, SyntaxTriviaList.Empty);
 	}
 
 	private static async Task<Document> ReplaceAsync(Document document, AttributeSyntax attribute, ExpressionSyntax constant, CancellationToken cancellationToken)
@@ -157,6 +169,7 @@ public sealed class UnionDiscriminatorCodeFix : CodeFixProvider
 		AttributeArgumentSyntax argument = SyntaxFactory.AttributeArgument(constant.WithoutTrivia());
 		AttributeArgumentListSyntax arguments = SyntaxFactory.AttributeArgumentList(SyntaxFactory.SingletonSeparatedList(argument));
 		AttributeSyntax updated = attribute.WithArgumentList(arguments).WithAdditionalAnnotations(Formatter.Annotation);
-		return document.WithSyntaxRoot(root.ReplaceNode(attribute, updated));
+		Document replaced = document.WithSyntaxRoot(root.ReplaceNode(attribute, updated));
+		return await Simplifier.ReduceAsync(replaced, cancellationToken: cancellationToken).ConfigureAwait(false);
 	}
 }

@@ -171,6 +171,12 @@ public partial class UnionDiscriminatorTests : MessagePackSerializerTestBase
 		this.AssertNotSupported<AbstractWithoutValue>("must include its constant");
 		this.AssertNotSupported<ThrowingGetter>("must be a constant");
 		this.AssertNotSupported<StringOnInt>("is not a");
+		this.AssertNotSupported<KeyedList>("must be a member");
+		this.AssertNotSupported<KeyedFromConstructor>("must be a member");
+
+		ComputedKey? computed = this.Roundtrip(new ComputedKey { Uri = "file:///a.cs" });
+		Assert.Equal("file:///a.cs", computed!.Uri);
+		Assert.Equal("""{"Kind":"create","Uri":"file:///a.cs"}""", this.Json());
 	}
 
 	[Test]
@@ -1224,6 +1230,39 @@ public partial class UnionDiscriminatorTests : MessagePackSerializerTestBase
 		[Key(0), UnionDiscriminator("delete")]
 		public string Kind => "delete";
 	}
+
+#pragma warning disable NBMsgPack002 // The converter drops this get-only scalar, so its Key does not select an array layout.
+	[GenerateShape, UnionDiscriminator("Kind", "create")]
+	public partial record ComputedKey
+	{
+		[Key(0)]
+		public int Computed => 1;
+
+		public string? Uri { get; set; }
+	}
+#pragma warning restore NBMsgPack002
+
+#pragma warning disable NBMsgPack001, NBMsgPack131 // These types are rejected while the converter is built.
+	[GenerateShape, UnionDiscriminator("Kind", "create")]
+	public partial record KeyedList
+	{
+		[Key(0)]
+		public List<int> Items { get; } = [];
+
+		public string? Uri { get; set; }
+	}
+
+	[GenerateShape, UnionDiscriminator("Kind", "create")]
+	public partial class KeyedFromConstructor
+	{
+		public KeyedFromConstructor(int computed) => this.Computed = computed;
+
+		[Key(0)]
+		public int Computed { get; }
+
+		public string? Uri { get; set; }
+	}
+#pragma warning restore NBMsgPack001, NBMsgPack131
 
 	[GenerateShape, UnionDiscriminator("Kind", true)]
 	public partial record TypeLevelBool
