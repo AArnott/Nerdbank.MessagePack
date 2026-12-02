@@ -119,6 +119,143 @@ public class UnionDiscriminatorAnalyzerTests
 	}
 
 	[Test]
+	public async Task BaseExpression_CodeFixUsesTheEvaluatedConstant()
+	{
+		string source = """
+			using Nerdbank.MessagePack;
+
+			public class Create
+			{
+				[UnionDiscriminator("delete")]
+				public string {|NBMsgPack130:Kind|} => nameof(base.ToString);
+			}
+			""";
+
+		string fixedSource = """
+			using Nerdbank.MessagePack;
+
+			public class Create
+			{
+				[UnionDiscriminator("ToString")]
+				public string Kind => nameof(base.ToString);
+			}
+			""";
+
+		await VerifyCS.VerifyCodeFixAsync(source, fixedSource);
+	}
+
+	[Test]
+	public async Task EnumDefault_CodeFixUsesTheEnumMember()
+	{
+		string source = """
+			using Nerdbank.MessagePack;
+
+			public enum Op { Create, Delete }
+
+			public class Create
+			{
+				[UnionDiscriminator(Op.Delete)]
+				public Op {|NBMsgPack130:Kind|} => default;
+			}
+			""";
+
+		string fixedSource = """
+			using Nerdbank.MessagePack;
+
+			public enum Op { Create, Delete }
+
+			public class Create
+			{
+				[UnionDiscriminator(Op.Create)]
+				public Op Kind => default;
+			}
+			""";
+
+		await VerifyCS.VerifyCodeFixAsync(source, fixedSource);
+	}
+
+	[Test]
+	public async Task LongDefault_CodeFixUsesALongLiteral()
+	{
+		string source = """
+			using Nerdbank.MessagePack;
+
+			public class Create
+			{
+				[UnionDiscriminator(2L)]
+				public long {|NBMsgPack130:Kind|} => default;
+			}
+			""";
+
+		string fixedSource = """
+			using Nerdbank.MessagePack;
+
+			public class Create
+			{
+				[UnionDiscriminator(0L)]
+				public long Kind => default;
+			}
+			""";
+
+		await VerifyCS.VerifyCodeFixAsync(source, fixedSource);
+	}
+
+	[Test]
+	public async Task UnsignedDefaults_CodeFixKeepsTheWidth()
+	{
+		string source = """
+			using Nerdbank.MessagePack;
+
+			public class FromUInt
+			{
+				[UnionDiscriminator(2U)]
+				public uint {|NBMsgPack130:Kind|} => default;
+			}
+
+			public class FromULong
+			{
+				[UnionDiscriminator(2UL)]
+				public ulong {|NBMsgPack130:Kind|} => default;
+			}
+			""";
+
+		string fixedSource = """
+			using Nerdbank.MessagePack;
+
+			public class FromUInt
+			{
+				[UnionDiscriminator(0U)]
+				public uint Kind => default;
+			}
+
+			public class FromULong
+			{
+				[UnionDiscriminator(0UL)]
+				public ulong Kind => default;
+			}
+			""";
+
+		await VerifyCS.VerifyCodeFixAsync(source, fixedSource);
+	}
+
+	[Test]
+	public async Task IntegerWidths_AreTheSameScalar()
+	{
+		string source = """
+			using Nerdbank.MessagePack;
+
+			public class FromByte { [UnionDiscriminator((byte)1)] public int Kind => 1; }
+			public class FromSByte { [UnionDiscriminator((sbyte)1)] public short Kind => 1; }
+			public class FromShort { [UnionDiscriminator((short)1)] public long Kind => 1; }
+			public class FromUShort { [UnionDiscriminator((ushort)1)] public int Kind => 1; }
+			public class FromUInt { [UnionDiscriminator(1U)] public long Kind => 1; }
+			public class FromULong { [UnionDiscriminator(1UL)] public int Kind => 1; }
+			""";
+
+		await VerifyCS.VerifyAnalyzerAsync(source);
+	}
+
+	[Test]
 	public async Task StaticProperty_DoesNotCollideWithATypeLevelDiscriminator()
 	{
 		string source = """

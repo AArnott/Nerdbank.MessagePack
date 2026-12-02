@@ -4,6 +4,7 @@
 using System.Text.Json.Nodes;
 
 #pragma warning disable SA1201 // Nested fixtures stay with the tests that use them.
+#pragma warning disable DuckTyping // The duck-typed case exercises the map writer's property check.
 
 public partial class UnionDiscriminatorTests : MessagePackSerializerTestBase
 {
@@ -161,6 +162,27 @@ public partial class UnionDiscriminatorTests : MessagePackSerializerTestBase
 		this.AssertNotSupported<MissingKey>("must have Key");
 		this.AssertNotSupported<TypeLevelKeyed>("must be a member");
 		this.AssertNotSupported<DifferentIndexes>("same index");
+		this.AssertNotSupported<TypeAndMember>("both a type-level");
+		this.AssertNotSupported<TypeLevelNameless>("without a property name");
+		this.AssertNotSupported<SameKeyedValue>("same value");
+		this.AssertNotSupported<TypeLevelDouble>("not a string");
+		this.AssertNotSupported<NamedMember>("does not take a property name");
+		this.AssertNotSupported<DoubleMember>("unsupported type");
+		this.AssertNotSupported<AbstractWithoutValue>("must include its constant");
+		this.AssertNotSupported<ThrowingGetter>("must be a constant");
+		this.AssertNotSupported<StringOnInt>("is not a");
+	}
+
+	[Test]
+	public void TypeLevelScalars_WriteAndReadWithoutAMemberConverter()
+	{
+		TypeLevelBool? flag = this.Roundtrip(new TypeLevelBool { Uri = "file:///a.cs" });
+		Assert.Equal("file:///a.cs", flag!.Uri);
+		Assert.Contains("true", this.Json(), StringComparison.Ordinal);
+
+		TypeLevelInt? number = this.Roundtrip(new TypeLevelInt { Uri = "file:///a.cs" });
+		Assert.Equal("file:///a.cs", number!.Uri);
+		Assert.Contains("3", this.Json(), StringComparison.Ordinal);
 	}
 
 	[Test]
@@ -368,6 +390,314 @@ public partial class UnionDiscriminatorTests : MessagePackSerializerTestBase
 		MessagePackReader reader = new(msgpack);
 		string? kind = this.Serializer.DeserializePath(ref reader, new MessagePackSerializer.DeserializePathOptions<KeyedCreate, string>(value => value.Kind), this.TimeoutToken);
 		Assert.Equal("create", kind);
+
+		byte[] named = this.Serializer.Serialize(new KindFirst { Uri = "file:///a.cs" }, this.Shape<KindFirst>(), this.TimeoutToken);
+		MessagePackReader namedReader = new(named);
+		string? namedKind = this.Serializer.DeserializePath(ref namedReader, new MessagePackSerializer.DeserializePathOptions<KindFirst, string>(value => value.Kind), this.TimeoutToken);
+		Assert.Equal("create", namedKind);
+	}
+
+	[Test]
+	public async Task AsyncRoundTrip_CoversMapAndKeyedLayouts()
+	{
+		KindFirst? named = await this.RoundtripAsync(new KindFirst { Uri = "file:///a.cs" });
+		Assert.Equal("file:///a.cs", named!.Uri);
+
+		KeyedCreate? keyed = await this.RoundtripAsync(new KeyedCreate { Uri = "file:///a.cs" });
+		Assert.Equal("file:///a.cs", keyed!.Uri);
+		Assert.Equal("""["create","file:///a.cs"]""", this.Json());
+
+		KeyedLater? later = await this.RoundtripAsync(new KeyedLater("file:///a.cs"));
+		Assert.Equal("file:///a.cs", later!.Uri);
+
+		CreateCase? constructed = await this.RoundtripAsync(new CreateCase("file:///a.cs"));
+		Assert.Equal("file:///a.cs", constructed!.Uri);
+		Assert.Equal("create", constructed.Kind);
+
+		KeyedCreate? nothing = await this.RoundtripAsync<KeyedCreate>(null);
+		Assert.Null(nothing);
+
+		Implied? implied = await this.RoundtripAsync(new Implied { Uri = "file:///a.cs" });
+		Assert.Equal("create", implied!.Kind);
+	}
+
+	[Test]
+	public async Task AsyncSplit_ReadsPartialPairsAndSkipsUnknownProperties()
+	{
+		// The first chunk ends after a map key, before its value.
+		KindFirst? named = await this.ReadSplitAsync<KindFirst>(this.Map(("Uri", "file:///a.cs"), ("Kind", "create")), splitAt: 5);
+		Assert.Equal("file:///a.cs", named!.Uri);
+
+		KindFirst? unknown = await this.ReadSplitAsync<KindFirst>(this.Map(("Extra", "x"), ("Kind", "create"), ("Uri", "file:///a.cs")), splitAt: 7);
+		Assert.Equal("file:///a.cs", unknown!.Uri);
+
+		MessagePackSerializationException mismatch = await Assert.ThrowsAsync<MessagePackSerializationException>(
+			() => this.ReadSplitAsync<KindFirst>(this.Map(("Kind", "delete"), ("Uri", "file:///a.cs")), splitAt: 6));
+		Assert.Equal(MessagePackSerializationException.ErrorCode.DiscriminatorMismatch, mismatch.Code);
+
+		MessagePackSerializationException duplicate = await Assert.ThrowsAsync<MessagePackSerializationException>(
+			() => this.ReadSplitAsync<KindFirst>(this.Map(("Kind", "create"), ("Kind", "create")), splitAt: 6));
+		Assert.Equal(MessagePackSerializationException.ErrorCode.DoublePropertyAssignment, duplicate.Code);
+
+		KeyedCreate? uriFirst = await this.ReadSplitAsync<KeyedCreate>(this.IntMap((1, "file:///a.cs"), (0, "create")), splitAt: 2);
+		Assert.Equal("file:///a.cs", uriFirst!.Uri);
+
+		KeyedCreate? fromMap = this.Read<KeyedCreate>(this.IntMap((0, "create"), (1, "file:///a.cs"), (9, "ignored")));
+		Assert.Equal("file:///a.cs", fromMap!.Uri);
+
+		CreateCase? constructed = await this.ReadSplitAsync<CreateCase>(this.Map(("Uri", "file:///a.cs"), ("Kind", "create")), splitAt: 5);
+		Assert.Equal("file:///a.cs", constructed!.Uri);
+
+		CreateCase? skipped = await this.ReadSplitAsync<CreateCase>(this.Map(("Extra", "x"), ("Uri", "file:///a.cs")), splitAt: 7);
+		Assert.Equal("file:///a.cs", skipped!.Uri);
+
+		MessagePackSerializationException constructedDuplicate = await Assert.ThrowsAsync<MessagePackSerializationException>(
+			() => this.ReadSplitAsync<CreateCase>(this.Map(("Kind", "create"), ("Kind", "create")), splitAt: 6));
+		Assert.Equal(MessagePackSerializationException.ErrorCode.DoublePropertyAssignment, constructedDuplicate.Code);
+
+		KeyedGap? partialMap = await this.ReadSplitAsync<KeyedGap>(this.IntMap((5, "tail"), (0, "create")), splitAt: 2);
+		Assert.Equal("tail", partialMap!.Tail);
+
+		KeyedGap? ignored = await this.ReadSplitAsync<KeyedGap>(this.IntMap((9, "x"), (0, "create")), splitAt: 2);
+		Assert.Equal("create", ignored!.Kind);
+	}
+
+	[Test]
+	public async Task CollectionPath_ReachesPropertiesOnBothLayouts()
+	{
+		MapWithNumbers named = new() { Numbers = [2, 3] };
+		byte[] namedBytes = this.Serializer.Serialize(named, this.Shape<MapWithNumbers>(), this.TimeoutToken);
+		MessagePackReader namedReader = new(namedBytes);
+		int[]? namedNumbers = this.Serializer.DeserializePath(ref namedReader, new MessagePackSerializer.DeserializePathOptions<MapWithNumbers, int[]>(value => value.Numbers!), this.TimeoutToken);
+		Assert.Equal([2, 3], namedNumbers!);
+
+		List<int> streamed = [];
+		await foreach (int item in this.Serializer.DeserializePathEnumerableAsync(
+			PipeReader.Create(new ReadOnlySequence<byte>(namedBytes)),
+			new MessagePackSerializer.StreamingEnumerationOptions<MapWithNumbers, int>(value => value.Numbers!),
+			this.TimeoutToken))
+		{
+			streamed.Add(item);
+		}
+
+		Assert.Equal([2, 3], streamed);
+
+		KeyedWithNumbers keyed = new() { Numbers = [4, 5] };
+		byte[] keyedBytes = this.Serializer.Serialize(keyed, this.Shape<KeyedWithNumbers>(), this.TimeoutToken);
+		List<int> keyedStream = [];
+		await foreach (int item in this.Serializer.DeserializePathEnumerableAsync(
+			PipeReader.Create(new ReadOnlySequence<byte>(keyedBytes)),
+			new MessagePackSerializer.StreamingEnumerationOptions<KeyedWithNumbers, int>(value => value.Numbers!),
+			this.TimeoutToken))
+		{
+			keyedStream.Add(item);
+		}
+
+		Assert.Equal([4, 5], keyedStream);
+
+		List<int> fragmented = [];
+		await foreach (int item in this.Serializer.DeserializePathEnumerableAsync(
+			new FragmentedPipeReader(new ReadOnlySequence<byte>(namedBytes), chunkSize: 1),
+			new MessagePackSerializer.StreamingEnumerationOptions<MapWithNumbers, int>(value => value.Numbers!),
+			this.TimeoutToken))
+		{
+			fragmented.Add(item);
+		}
+
+		Assert.Equal([2, 3], fragmented);
+
+		MapWithNumbers? asyncNamed = await this.RoundtripAsync(named);
+		Assert.Equal([2, 3], asyncNamed!.Numbers!);
+		KeyedWithNumbers? asyncKeyed = await this.RoundtripAsync(keyed);
+		Assert.Equal([4, 5], asyncKeyed!.Numbers!);
+	}
+
+	[Test]
+	public async Task OmittedDefaults_UseAMapWhenTheKeyedIndexesHaveAGap()
+	{
+		this.Serializer = this.Serializer with { SerializeDefaultValues = SerializeDefaultValuesPolicy.Never };
+		KeyedGap? empty = this.Roundtrip(new KeyedGap());
+		Assert.Equal("create", empty!.Kind);
+		Assert.Null(empty.Tail);
+		Assert.Equal("""["create"]""", this.Json());
+
+		KeyedGap? filled = await this.RoundtripAsync(new KeyedGap { Tail = "tail" });
+		Assert.Equal("tail", filled!.Tail);
+		Assert.Equal("""{0:"create",5:"tail"}""", this.Json());
+
+		_ = this.Serializer.GetJsonSchema(this.Shape<KeyedLater>());
+		_ = this.Serializer.GetJsonSchema(this.Shape<KeyedGap>());
+
+		KindFirst? nil = await this.RoundtripAsync<KindFirst>(null);
+		Assert.Null(nil);
+		KindFirst? omitted = await this.RoundtripAsync(new KindFirst());
+		Assert.Equal("create", omitted!.Kind);
+
+		// The async round-trip above writes the gapped key as a map. The synchronous writer is a separate method.
+		KeyedGap? filledSync = this.Roundtrip(new KeyedGap { Tail = "tail" });
+		Assert.Equal("tail", filledSync!.Tail);
+		Assert.Equal("""{0:"create",5:"tail"}""", this.Json());
+
+		KeyedGap? withExtra = this.Read<KeyedGap>(this.IntMap((0, "create"), (5, "tail"), (9, "kept")));
+		KeyedGap? written = this.Roundtrip(withExtra);
+		Assert.Equal("tail", written!.Tail);
+		Assert.Contains("kept", this.Json(), StringComparison.Ordinal);
+		KeyedGap? writtenAsync = await this.RoundtripAsync(withExtra);
+		Assert.Contains("kept", this.Json(), StringComparison.Ordinal);
+		Assert.Equal("tail", writtenAsync!.Tail);
+	}
+
+	[Test]
+	public void SyncNilSchemaAndPath_CoverTheRemainingKeyedBranches()
+	{
+		KeyedCreate? absent = this.Roundtrip<KeyedCreate>(null);
+		Assert.Null(absent);
+		KindFirst? absentNamed = this.Roundtrip<KindFirst>(null);
+		Assert.Null(absentNamed);
+
+		KeyedCreate value = new() { Uri = "file:///a.cs" };
+		byte[] bytes = this.Serializer.Serialize(value, this.Shape<KeyedCreate>(), this.TimeoutToken);
+		MessagePackReader pathReader = new(bytes);
+		string? uri = this.Serializer.DeserializePath(ref pathReader, new MessagePackSerializer.DeserializePathOptions<KeyedCreate, string>(item => item.Uri!), this.TimeoutToken);
+		Assert.Equal("file:///a.cs", uri);
+
+		KeyedWithUnused? extra = this.Read<KeyedWithUnused>(this.IntMap((0, "file:///a.cs"), (2, "create"), (3, "kept")));
+		KeyedWithUnused? extraAgain = this.Roundtrip(extra);
+		Assert.Equal("file:///a.cs", extraAgain!.Uri);
+		Assert.Contains("kept", this.Json(), StringComparison.Ordinal);
+
+		_ = this.Serializer.GetJsonSchema(this.Shape<KeyedLater>());
+		_ = this.Serializer.GetJsonSchema(this.Shape<KeyedCtorRich>());
+
+		this.Serializer = this.Serializer with
+		{
+			DerivedTypeUnions =
+			[
+				new DerivedTypeDuckTyping(this.Shape<DuckAnimal>(), this.Shape<DuckCreate>(), this.Shape<DuckRename>()),
+			],
+		};
+		DuckAnimal? duck = this.Roundtrip<DuckAnimal>(new DuckCreate { Uri = "file:///a.cs" });
+		DuckCreate created = Assert.IsType<DuckCreate>(duck);
+		Assert.Equal("file:///a.cs", created.Uri);
+	}
+
+	[Test]
+	public void IntegerWidths_ConvertWhenTheAttributeTypeDiffersFromTheProperty()
+	{
+		Assert.Equal(1L, this.Roundtrip(new AsLong())!.Kind);
+		Assert.Equal(1UL, this.Roundtrip(new AsULong())!.Kind);
+		Assert.Equal(1U, this.Roundtrip(new AsUInt())!.Kind);
+		Assert.Equal((short)1, this.Roundtrip(new AsShort())!.Kind);
+		Assert.Equal((ushort)1, this.Roundtrip(new AsUShort())!.Kind);
+		Assert.Equal((byte)1, this.Roundtrip(new AsByte())!.Kind);
+		Assert.Equal((sbyte)1, this.Roundtrip(new AsSByte())!.Kind);
+		Assert.Equal(1, this.Roundtrip(new FromULong())!.Kind);
+		Assert.Equal(1L, this.Roundtrip(new FromByte())!.Kind);
+		Assert.Equal(1L, this.Roundtrip(new FromSByte())!.Kind);
+		Assert.Equal(1L, this.Roundtrip(new FromShort())!.Kind);
+		Assert.Equal(1L, this.Roundtrip(new FromUShort())!.Kind);
+		Assert.Equal(1L, this.Roundtrip(new FromUInt())!.Kind);
+
+		this.AssertNotSupported<OverflowByte>("does not fit");
+		this.AssertNotSupported<NegativeULong>("does not fit");
+	}
+
+	[Test]
+	public async Task UnknownProperties_ArePreservedOnEveryLayout()
+	{
+		MapWithUnused? named = this.Read<MapWithUnused>(this.Map(("Extra", "x"), ("Uri", "file:///a.cs"), ("Kind", "create")));
+		Assert.Equal("file:///a.cs", named!.Uri);
+		MapWithUnused? namedAgain = await this.RoundtripAsync(named);
+		Assert.Equal("file:///a.cs", namedAgain!.Uri);
+		Assert.Contains("Extra", this.Json(), StringComparison.Ordinal);
+
+		KeyedWithUnused? keyed = this.Read<KeyedWithUnused>(this.IntMap((3, "x"), (0, "file:///a.cs"), (2, "create")));
+		Assert.Equal("file:///a.cs", keyed!.Uri);
+		KeyedWithUnused? keyedAgain = await this.RoundtripAsync(keyed);
+		Assert.Equal("file:///a.cs", keyedAgain!.Uri);
+
+		MapCtorUnused? constructed = await this.ReadSplitAsync<MapCtorUnused>(this.Map(("Extra", "x"), ("Uri", "file:///a.cs")), splitAt: 7);
+		Assert.Equal("file:///a.cs", constructed!.Uri);
+		MapCtorUnused? constructedAgain = this.Roundtrip(constructed);
+		Assert.Equal("file:///a.cs", constructedAgain!.Uri);
+
+		_ = this.Serializer.GetJsonSchema(this.Shape<KeyedWithUnused>());
+	}
+
+	[Test]
+	public async Task AsyncProperty_IsWrittenAndReadOnMapAndKeyedLayouts()
+	{
+		Holder holder = new() { Child = new() { Name = "a" } };
+		Holder? named = await this.RoundtripAsync(holder);
+		Assert.Equal("a", named!.Child!.Name);
+
+		byte[] namedBytes = this.Serializer.Serialize(holder, this.Shape<Holder>(), this.TimeoutToken);
+		Holder? fragmented = await this.Serializer.DeserializeAsync(new FragmentedPipeReader(new ReadOnlySequence<byte>(namedBytes), chunkSize: 1), this.Shape<Holder>(), this.TimeoutToken);
+		Assert.Equal("a", fragmented!.Child!.Name);
+
+		KeyedAsyncGap keyed = new() { Child = new() { Name = "b" } };
+		KeyedAsyncGap? keyedResult = await this.RoundtripAsync(keyed);
+		Assert.Equal("b", keyedResult!.Child!.Name);
+
+		this.Serializer = this.Serializer with { SerializeDefaultValues = SerializeDefaultValuesPolicy.Never };
+		KeyedAsyncGap? omitted = await this.RoundtripAsync(keyed);
+		Assert.Equal("b", omitted!.Child!.Name);
+		Assert.Equal("""{0:"create",5:{"Name":"b"}}""", this.Json());
+	}
+
+	[Test]
+	public async Task KeyedConstructor_PreservesUnusedDataAndAsyncProperties()
+	{
+		KeyedLater? absent = await this.RoundtripAsync<KeyedLater>(null);
+		Assert.Null(absent);
+
+		KeyedLater? skipped = this.Read<KeyedLater>(this.IntMap((0, "file:///a.cs"), (1, "create"), (4, "ignored")));
+		Assert.Equal("file:///a.cs", skipped!.Uri);
+		KeyedLater? skippedAsync = await this.ReadSplitAsync<KeyedLater>(this.IntMap((4, "ignored"), (0, "file:///a.cs"), (1, "create")), splitAt: 2);
+		Assert.Equal("file:///a.cs", skippedAsync!.Uri);
+
+		MessagePackSerializationException duplicate = await Assert.ThrowsAsync<MessagePackSerializationException>(
+			() => this.ReadSplitAsync<KeyedLater>(this.IntMap((1, "create"), (1, "create")), splitAt: 2));
+		Assert.Equal(MessagePackSerializationException.ErrorCode.DoublePropertyAssignment, duplicate.Code);
+
+		KeyedCtorRich value = new("file:///a.cs") { Child = new() { Name = "child" } };
+		KeyedCtorRich? round = await this.RoundtripAsync(value);
+		Assert.Equal("child", round!.Child!.Name);
+
+		KeyedCtorRich? extra = this.Read<KeyedCtorRich>(this.IntMap((0, "file:///a.cs"), (1, "create"), (4, "kept")));
+		KeyedCtorRich? extraAgain = await this.RoundtripAsync(extra);
+		Assert.Equal("file:///a.cs", extraAgain!.Uri);
+		Assert.Contains("kept", this.Json(), StringComparison.Ordinal);
+
+		CreateCase? nil = await this.RoundtripAsync<CreateCase>(null);
+		Assert.Null(nil);
+
+		MapCtorRich constructed = new("file:///a.cs") { Child = new() { Name = "nested" } };
+		MapCtorRich? constructedRound = await this.RoundtripAsync(constructed);
+		Assert.Equal("nested", constructedRound!.Child!.Name);
+
+		MapCtorRich? extraNamed = this.Read<MapCtorRich>(this.Map(("Extra", "x"), ("Uri", "file:///a.cs"), ("Kind", "create")));
+		MapCtorRich? extraRound = await this.RoundtripAsync(extraNamed);
+		Assert.Equal("file:///a.cs", extraRound!.Uri);
+		Assert.Contains("Extra", this.Json(), StringComparison.Ordinal);
+
+		CreateCase? skippedNamed = await this.Serializer.DeserializeAsync(
+			new FragmentedPipeReader(new ReadOnlySequence<byte>(this.Map(("Extra", "x"), ("Uri", "file:///a.cs"), ("Kind", "create"))), chunkSize: 1),
+			this.Shape<CreateCase>(),
+			this.TimeoutToken);
+		Assert.Equal("file:///a.cs", skippedNamed!.Uri);
+
+		byte[] namedBytes = this.Serializer.Serialize(constructed, this.Shape<MapCtorRich>(), this.TimeoutToken);
+		MessagePackReader pathReader = new(namedBytes);
+		string? childName = this.Serializer.DeserializePath(ref pathReader, new MessagePackSerializer.DeserializePathOptions<MapCtorRich, string>(value => value.Child!.Name!), this.TimeoutToken);
+		Assert.Equal("nested", childName);
+	}
+
+	[Test]
+	public void MixedKeyAttributes_FailWhenTheConverterIsBuilt()
+	{
+		Exception error = Assert.ThrowsAny<Exception>(() => this.Serializer.GetJsonSchema(this.Shape<MixedKeys>()));
+		Assert.Contains("inconsistently", GetFullMessage(error), StringComparison.OrdinalIgnoreCase);
 	}
 
 	[Test]
@@ -594,6 +924,277 @@ public partial class UnionDiscriminatorTests : MessagePackSerializerTestBase
 #pragma warning restore NBMsgPack134
 	}
 
+	[GenerateShape]
+	public partial record Implied
+	{
+		[UnionDiscriminator]
+		public string Kind => "create";
+
+		public string? Uri { get; set; }
+	}
+
+	[GenerateShape]
+	public partial record MapWithNumbers
+	{
+		[UnionDiscriminator("create")]
+		public string Kind => "create";
+
+		public int[]? Numbers { get; set; }
+	}
+
+	[GenerateShape]
+	public partial record KeyedWithNumbers
+	{
+		[Key(0), UnionDiscriminator("create")]
+		public string Kind => "create";
+
+		[Key(1)]
+		public int[]? Numbers { get; set; }
+	}
+
+	[GenerateShape]
+	public abstract partial class DuckAnimal
+	{
+	}
+
+	[GenerateShape]
+	public partial class DuckCreate : DuckAnimal
+	{
+		[UnionDiscriminator("create")]
+		public string Kind => "create";
+
+		public required string Uri { get; init; }
+	}
+
+	[GenerateShape]
+	public partial class DuckRename : DuckAnimal
+	{
+		[UnionDiscriminator("rename")]
+		public string Kind => "rename";
+
+		public required string From { get; init; }
+	}
+
+	[GenerateShape]
+	public partial record KeyedGap
+	{
+		[Key(0), UnionDiscriminator("create")]
+		public string Kind => "create";
+
+		[Key(5)]
+		public string? Tail { get; set; }
+
+		[PropertyShape]
+		private UnusedDataPacket? Unused { get; set; }
+	}
+
+#pragma warning disable NBMsgPack001 // The runtime rejects this mix; the test checks that rejection.
+	[GenerateShape]
+	public partial record KeyedCtorRich([property: Key(0)] string? Uri)
+	{
+#pragma warning disable NBMsgPack134 // The constructor parameter owns index 0.
+		[Key(1), UnionDiscriminator("create")]
+		public string Kind => "create";
+#pragma warning restore NBMsgPack134
+
+		[Key(2)]
+		public Nested? Child { get; set; }
+
+		[PropertyShape]
+		private UnusedDataPacket? Unused { get; set; }
+	}
+
+	[GenerateShape]
+	public partial record Nested
+	{
+		public string? Name { get; set; }
+	}
+
+	[GenerateShape]
+	public partial record Holder
+	{
+		[UnionDiscriminator("create")]
+		public string Kind => "create";
+
+		public Nested? Child { get; set; }
+	}
+
+	[GenerateShape]
+	public partial record KeyedAsyncGap
+	{
+		[Key(0), UnionDiscriminator("create")]
+		public string Kind => "create";
+
+		[Key(5)]
+		public Nested? Child { get; set; }
+	}
+
+	[GenerateShape]
+	public partial record MapWithUnused
+	{
+		[UnionDiscriminator("create")]
+		public string Kind => "create";
+
+		public string? Uri { get; set; }
+
+		[PropertyShape]
+		private UnusedDataPacket? Unused { get; set; }
+	}
+
+	[GenerateShape]
+	public partial record KeyedWithUnused
+	{
+		[Key(0)]
+		public string? Uri { get; set; }
+
+#pragma warning disable NBMsgPack134 // Index 2 leaves a hole so the schema records the skipped element.
+		[Key(2), UnionDiscriminator("create")]
+		public string Kind => "create";
+#pragma warning restore NBMsgPack134
+
+		[PropertyShape]
+		private UnusedDataPacket? Unused { get; set; }
+	}
+
+	[GenerateShape]
+	public partial record MapCtorRich(string? Uri)
+	{
+		[UnionDiscriminator("create")]
+		public string Kind => "create";
+
+		public Nested? Child { get; set; }
+
+		[PropertyShape]
+		private UnusedDataPacket? Unused { get; set; }
+	}
+
+	[GenerateShape]
+	public partial record MapCtorUnused(string? Uri)
+	{
+		[UnionDiscriminator("create")]
+		public string Kind => "create";
+
+		[PropertyShape]
+		private UnusedDataPacket? Unused { get; set; }
+	}
+
+	[GenerateShape]
+	public partial record MixedKeys
+	{
+		[Key(0), UnionDiscriminator("create")]
+		public string Kind => "create";
+
+		public string? Uri { get; set; }
+	}
+#pragma warning restore NBMsgPack001
+
+	[GenerateShape]
+	public partial record AsLong
+	{
+		[UnionDiscriminator(1)]
+		public long Kind => 1;
+	}
+
+	[GenerateShape]
+	public partial record AsULong
+	{
+		[UnionDiscriminator(1)]
+		public ulong Kind => 1;
+	}
+
+	[GenerateShape]
+	public partial record AsUInt
+	{
+		[UnionDiscriminator(1)]
+		public uint Kind => 1;
+	}
+
+	[GenerateShape]
+	public partial record AsShort
+	{
+		[UnionDiscriminator(1)]
+		public short Kind => 1;
+	}
+
+	[GenerateShape]
+	public partial record AsUShort
+	{
+		[UnionDiscriminator(1)]
+		public ushort Kind => 1;
+	}
+
+	[GenerateShape]
+	public partial record AsByte
+	{
+		[UnionDiscriminator(1)]
+		public byte Kind => 1;
+	}
+
+	[GenerateShape]
+	public partial record AsSByte
+	{
+		[UnionDiscriminator(1)]
+		public sbyte Kind => 1;
+	}
+
+	[GenerateShape]
+	public partial record FromULong
+	{
+		[UnionDiscriminator(1UL)]
+		public int Kind => 1;
+	}
+
+	[GenerateShape]
+	public partial record FromByte
+	{
+		[UnionDiscriminator((byte)1)]
+		public long Kind => 1;
+	}
+
+	[GenerateShape]
+	public partial record FromSByte
+	{
+		[UnionDiscriminator((sbyte)1)]
+		public long Kind => 1;
+	}
+
+	[GenerateShape]
+	public partial record FromShort
+	{
+		[UnionDiscriminator((short)1)]
+		public long Kind => 1;
+	}
+
+	[GenerateShape]
+	public partial record FromUShort
+	{
+		[UnionDiscriminator((ushort)1)]
+		public long Kind => 1;
+	}
+
+	[GenerateShape]
+	public partial record FromUInt
+	{
+		[UnionDiscriminator(1U)]
+		public long Kind => 1;
+	}
+
+#pragma warning disable NBMsgPack130 // The constant is intentionally too wide so construction rejects it.
+	[GenerateShape]
+	public partial record OverflowByte
+	{
+		[UnionDiscriminator(ulong.MaxValue)]
+		public byte Kind => 1;
+	}
+
+	[GenerateShape]
+	public partial record NegativeULong
+	{
+		[UnionDiscriminator(-1)]
+		public ulong Kind => 1;
+	}
+#pragma warning restore NBMsgPack130
+
 	[GenerateShape, DerivedTypeShape(typeof(CreateCase)), DerivedTypeShape(typeof(EditCase))]
 	public abstract partial record FileChange;
 
@@ -623,6 +1224,91 @@ public partial class UnionDiscriminatorTests : MessagePackSerializerTestBase
 		[Key(0), UnionDiscriminator("delete")]
 		public string Kind => "delete";
 	}
+
+	[GenerateShape, UnionDiscriminator("Kind", true)]
+	public partial record TypeLevelBool
+	{
+		public string? Uri { get; set; }
+	}
+
+	[GenerateShape, UnionDiscriminator("Kind", 3)]
+	public partial record TypeLevelInt
+	{
+		public string? Uri { get; set; }
+	}
+
+#pragma warning disable NBMsgPack130, NBMsgPack131, NBMsgPack132, NBMsgPack133, NBMsgPack001, NBMsgPack110
+	[GenerateShape, UnionDiscriminator("Kind", "create")]
+	public partial record TypeAndMember
+	{
+		[UnionDiscriminator("create")]
+		public string Kind => "create";
+	}
+
+	[GenerateShape, UnionDiscriminator]
+	public partial record TypeLevelNameless
+	{
+		public string? Uri { get; set; }
+	}
+
+	[GenerateShape, DerivedTypeShape(typeof(SameA)), DerivedTypeShape(typeof(SameB))]
+	public abstract partial record SameKeyedValue;
+
+	[GenerateShape]
+	public partial record SameA : SameKeyedValue
+	{
+		[Key(0), UnionDiscriminator("same")]
+		public string Kind => "same";
+	}
+
+	[GenerateShape]
+	public partial record SameB : SameKeyedValue
+	{
+		[Key(0), UnionDiscriminator("same")]
+		public string Kind => "same";
+	}
+
+	[GenerateShape, UnionDiscriminator("Kind", 1.0)]
+	public partial record TypeLevelDouble
+	{
+		public string? Uri { get; set; }
+	}
+
+	[GenerateShape]
+	public partial record NamedMember
+	{
+		[UnionDiscriminator("Kind", "create")]
+		public string Kind => "create";
+	}
+
+	[GenerateShape]
+	public partial record DoubleMember
+	{
+		[UnionDiscriminator(1.0)]
+		public double Kind => 1.0;
+	}
+
+	[GenerateShape]
+	public abstract partial record AbstractWithoutValue
+	{
+		[UnionDiscriminator]
+		public abstract string Kind { get; }
+	}
+
+	[GenerateShape]
+	public partial record ThrowingGetter
+	{
+		[UnionDiscriminator]
+		public string Kind => throw new InvalidOperationException("boom");
+	}
+
+	[GenerateShape]
+	public partial record StringOnInt
+	{
+		[UnionDiscriminator("nope")]
+		public int Kind => 1;
+	}
+#pragma warning restore NBMsgPack130, NBMsgPack131, NBMsgPack132, NBMsgPack133, NBMsgPack001, NBMsgPack110
 
 #pragma warning disable NBMsgPack130
 	[GenerateShape]

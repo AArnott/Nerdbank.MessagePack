@@ -64,23 +64,9 @@ internal class ObjectArrayDiscriminatorConverter<T>(
 		else
 		{
 			int count = reader.ReadArrayHeader();
-			if (this.DenseReaders is { } readers)
-			{
-				int readableCount = Math.Min(count, readers.Length);
-				for (int i = 0; i < readableCount; i++)
-				{
-					readers[i](ref value, ref reader, in context);
-				}
 
-				for (int i = readableCount; i < count; i++)
-				{
-					reader.Skip(context);
-				}
-			}
-			else
-			{
-				this.ReadSparseArray(ref value, ref reader, count, ref unused, in context);
-			}
+			// The discriminator occupies a slot with no reader, so the dense reader array is never built.
+			this.ReadSparseArray(ref value, ref reader, count, ref unused, in context);
 		}
 
 		if (unused is not null && value is not null && unusedDataProperty?.Setter is not null)
@@ -167,18 +153,7 @@ internal class ObjectArrayDiscriminatorConverter<T>(
 
 		context.DepthStep();
 
-		if (this.DenseWriters is { } writers)
-		{
-			writer.WriteArrayHeader(writers.Length);
-			for (int i = 0; i < writers.Length; i++)
-			{
-				writers[i](value, ref writer, in context);
-			}
-
-			callbacks?.OnAfterSerialize();
-			return;
-		}
-
+		// The discriminator occupies a slot with no writer, so the dense writer array is never built.
 		this.WriteNonDense(ref writer, value, in context);
 		callbacks?.OnAfterSerialize();
 	}
@@ -325,8 +300,8 @@ internal class ObjectArrayDiscriminatorConverter<T>(
 
 		static async ValueTask WriteAsMapAsync(MessagePackAsyncWriter writer, T value, UnusedDataPacket.Array? unused, ReadOnlyMemory<int> properties, ReadOnlyMemory<PropertyAccessors<T>?> allProperties, UnionDiscriminatorBinding? keyedDiscriminator, SerializationContext context)
 		{
-			int maxCount = Math.Max(properties.Length, (unused?.MaxIndex + 1) ?? 0);
-			writer.WriteMapHeader(maxCount);
+			// properties is the list of indexes to write, including unused-data indexes past the accessor array.
+			writer.WriteMapHeader(properties.Length);
 			int i = 0;
 			while (i < properties.Length)
 			{
@@ -340,18 +315,19 @@ internal class ObjectArrayDiscriminatorConverter<T>(
 					MessagePackWriter syncWriter = writer.CreateWriter();
 					for (; i < syncWriteEndExclusive && !writer.IsTimeToFlush(context, syncWriter); i++)
 					{
-						syncWriter.Write(properties.Span[i]);
+						int index = properties.Span[i];
+						syncWriter.Write(index);
 
-						if (keyedDiscriminator is not null && UnionDiscriminatorBinding.TryWriteKeyed(keyedDiscriminator, properties.Span[i], ref syncWriter, context))
+						if (keyedDiscriminator is not null && UnionDiscriminatorBinding.TryWriteKeyed(keyedDiscriminator, index, ref syncWriter, context))
 						{
 						}
-						else if (properties.Length > i && allProperties.Span[properties.Span[i]] is { } x)
+						else if ((uint)index < (uint)allProperties.Length && allProperties.Span[index] is { MsgPackWriters: not null } x)
 						{
 							// The null forgiveness operators are safe because our filter would only have included
 							// this index if these values are non-null.
 							x.MsgPackWriters!.Value.Serialize(value, ref syncWriter, context);
 						}
-						else if (unused?.TryGetValue(i, out RawMessagePack unusedValue) is true)
+						else if (unused?.TryGetValue(index, out RawMessagePack unusedValue) is true)
 						{
 							syncWriter.WriteRaw(unusedValue);
 						}
@@ -368,23 +344,26 @@ internal class ObjectArrayDiscriminatorConverter<T>(
 				// Write all consecutive async properties.
 				for (; i < properties.Length; i++)
 				{
-					if (allProperties.Span[properties.Span[i]] is not PropertyAccessors<T> { PreferAsyncSerialization: true, MsgPackWriters: var (_, serializeAsync) })
+					int index = properties.Span[i];
+					if ((uint)index >= (uint)allProperties.Length || allProperties.Span[index] is not PropertyAccessors<T> { PreferAsyncSerialization: true, MsgPackWriters: var (_, serializeAsync) })
 					{
 						break;
 					}
 
-					writer.Write(static (ref MessagePackWriter w, int i) => w.Write(i), properties.Span[i]);
+					writer.Write(static (ref MessagePackWriter w, int key) => w.Write(key), index);
 					await serializeAsync(value, writer, context).ConfigureAwait(false);
 				}
 
 				int NextSyncBatchSize()
 				{
-					// We want to count the number of array elements need to be written up to the next async property.
+					// Count indexes to write until the next property that prefers asynchronous serialization.
+					// An unused-data index is past the accessor array and is always written synchronously.
 					for (int j = i; j < properties.Length; j++)
 					{
-						if (properties.Length > j)
+						int index = properties.Span[j];
+						if ((uint)index < (uint)allProperties.Length)
 						{
-							PropertyAccessors<T>? property = allProperties.Span[properties.Span[j]];
+							PropertyAccessors<T>? property = allProperties.Span[index];
 							if (property?.PreferAsyncSerialization is true && property.MsgPackWriters is not null)
 							{
 								return j - i;
@@ -392,17 +371,8 @@ internal class ObjectArrayDiscriminatorConverter<T>(
 						}
 					}
 
-					// We didn't encounter any more async property readers.
 					return properties.Length - i;
 				}
-			}
-
-			if (unused is not null)
-			{
-				MessagePackWriter syncWriter = writer.CreateWriter();
-				unused.WriteMapTo(ref syncWriter);
-				writer.ReturnWriter(ref syncWriter);
-				await writer.FlushIfAppropriateAsync(context).ConfigureAwait(false);
 			}
 		}
 

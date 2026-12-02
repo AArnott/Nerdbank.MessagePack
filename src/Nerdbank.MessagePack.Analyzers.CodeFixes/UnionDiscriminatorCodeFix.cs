@@ -112,6 +112,11 @@ public sealed class UnionDiscriminatorCodeFix : CodeFixProvider
 			return null;
 		}
 
+		if (type.TypeKind == TypeKind.Enum && EnumLiteral(type, value) is { } enumLiteral)
+		{
+			return enumLiteral;
+		}
+
 		return value switch
 		{
 			bool boolean => SyntaxFactory.LiteralExpression(boolean ? SyntaxKind.TrueLiteralExpression : SyntaxKind.FalseLiteralExpression),
@@ -121,7 +126,6 @@ public sealed class UnionDiscriminatorCodeFix : CodeFixProvider
 			uint unsigned => SyntaxFactory.LiteralExpression(SyntaxKind.NumericLiteralExpression, SyntaxFactory.Literal(unsigned)),
 			long signed => SyntaxFactory.LiteralExpression(SyntaxKind.NumericLiteralExpression, SyntaxFactory.Literal(signed)),
 			ulong unsigned => SyntaxFactory.LiteralExpression(SyntaxKind.NumericLiteralExpression, SyntaxFactory.Literal(unsigned)),
-			_ when type.TypeKind == TypeKind.Enum => EnumLiteral(type, value),
 			_ => null,
 		};
 	}
