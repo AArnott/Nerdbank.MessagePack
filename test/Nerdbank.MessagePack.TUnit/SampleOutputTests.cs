@@ -38,6 +38,15 @@ public partial class SampleOutputTests
 			{
 				continue;
 			}
+#else
+			// StandardVisitor drops the get-only Kind member, so the checked-in sample only matches
+			// while union discriminators are enabled. The file stays in KnownOutputNames.
+			if (name == "Unions.DocumentChange.json"
+				&& AppContext.TryGetSwitch("Feature.MessagePack.UnionDiscriminators", out bool discriminatorsEnabled)
+				&& !discriminatorsEnabled)
+			{
+				continue;
+			}
 #endif
 			yield return name;
 		}

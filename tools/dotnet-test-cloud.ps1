@@ -118,17 +118,20 @@ if ($isMTP) {
         Write-Host "Re-running library tests with union discriminators disabled to cover StandardVisitor." -ForegroundColor Cyan
         $previousUnionDiscriminators = $env:NBMP_UNION_DISCRIMINATORS
         $env:NBMP_UNION_DISCRIMINATORS = '0'
+        $featureOffArgs = @(
+            '--treenode-filter=/*/*/(!UnionDiscriminatorTests)/*[TestCategory!=FailsInCloudTest]'
+            '--results-directory', $featureOffLogs
+            '--report-trx'
+            '--coverage'
+            '--coverage-output-format', 'cobertura'
+            '--coverage-settings', "$PSScriptRoot/test.runsettings"
+        )
         try {
             & $dotnet test (Join-Path $RepoRoot 'test/Nerdbank.MessagePack.TUnit/Nerdbank.MessagePack.TUnit.csproj') `
                 --no-build `
                 -c $Configuration `
                 -- `
-                '--treenode-filter=/*/*/(!UnionDiscriminatorTests)/*[TestCategory!=FailsInCloudTest]' `
-                '--results-directory',$featureOffLogs `
-                '--report-trx' `
-                '--coverage' `
-                '--coverage-output-format','cobertura' `
-                '--coverage-settings',"$PSScriptRoot/test.runsettings"
+                @featureOffArgs
             if ($LASTEXITCODE -ne 0) { $failedTests += 1 }
         } finally {
             if ($null -eq $previousUnionDiscriminators) {
