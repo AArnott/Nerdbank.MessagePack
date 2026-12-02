@@ -67,6 +67,14 @@
       <LastGenOutput>MessagePackReaderTests.ReadInt.cs</LastGenOutput>
     </None>
   </ItemGroup>
+  <!--
+    UnionDiscriminatorTests adds dozens of [GenerateShape] fixtures for JIT coverage.
+    This project publishes NativeAOT with discriminators enabled, so each of those shapes is
+    compiled into that image. Codecov reads the JIT run, so leave the fixtures out of it.
+  -->
+  <ItemGroup Condition="'$(NativeAOT)' == 'true'">
+    <Compile Remove="UnionDiscriminatorTests.cs" />
+  </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\FSharpUnions\FSharpUnions.fsproj" />
     <Compile Include="..\..\samples\cs\Unions.cs" Link="Samples\Unions.cs" />

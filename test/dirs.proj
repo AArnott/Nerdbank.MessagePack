@@ -17,8 +17,17 @@
   </Target>
 
   <Target Name="PublishNativeAOTTests" AfterTargets="Publish" DependsOnTargets="GetNativeAOTTests">
+    <!--
+      macos-15 runners are 3-core M1 machines with 7 GB of RAM. Each TUnit ILC needs several GB,
+      so publishing net10.0 and net11.0 together swaps and the job grows from about 40 minutes
+      to 70–100. Linux and Windows runners have the memory to publish both at once.
+    -->
+    <PropertyGroup>
+      <_PublishNativeAOTTestsInParallel Condition="$([MSBuild]::IsOSPlatform('OSX'))">false</_PublishNativeAOTTestsInParallel>
+      <_PublishNativeAOTTestsInParallel Condition="'$(_PublishNativeAOTTestsInParallel)' == ''">true</_PublishNativeAOTTestsInParallel>
+    </PropertyGroup>
     <MSBuild Projects="@(_NativeAOTTest)" Targets="Publish"
              Properties="NativeAOT=true;_IsPublishing=true"
-             BuildInParallel="true" />
+             BuildInParallel="$(_PublishNativeAOTTestsInParallel)" />
   </Target>
 </Project>
