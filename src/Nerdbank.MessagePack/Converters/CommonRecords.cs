@@ -278,10 +278,12 @@ internal class MapConstructorVisitorInputs<TDeclaringType>(
 /// <param name="properties">The accessors to use for accessing each array element.</param>
 /// <param name="parameterMapping">The constructor argument mapping, if any.</param>
 /// <param name="unusedDataProperty">The special unused data property, if present.</param>
+/// <param name="keyedDiscriminator">The keyed union discriminator, when the type declares one. Its array slot has no generic accessor.</param>
 internal class ArrayConstructorVisitorInputs<TDeclaringType>(
 	List<(string Name, PropertyAccessors<TDeclaringType> Accessors)?> properties,
 	ConstructorParameterMapping? parameterMapping,
-	DirectPropertyAccess<TDeclaringType, UnusedDataPacket>? unusedDataProperty) : IArrayConstructorVisitorInputs
+	DirectPropertyAccess<TDeclaringType, UnusedDataPacket>? unusedDataProperty,
+	UnionDiscriminatorBinding? keyedDiscriminator = null) : IArrayConstructorVisitorInputs
 {
 	/// <summary>Gets the accessors to use for accessing each array element.</summary>
 	public List<(string Name, PropertyAccessors<TDeclaringType> Accessors)?> Properties => properties;
@@ -292,11 +294,14 @@ internal class ArrayConstructorVisitorInputs<TDeclaringType>(
 	/// <summary>Gets the special unused data property, if present.</summary>
 	public DirectPropertyAccess<TDeclaringType, UnusedDataPacket>? UnusedDataProperty => unusedDataProperty;
 
+	/// <summary>Gets the keyed union discriminator, when the type declares one.</summary>
+	public UnionDiscriminatorBinding? KeyedDiscriminator => keyedDiscriminator;
+
 	/// <inheritdoc/>
 	int IArrayConstructorVisitorInputs.Count => this.Properties.Count;
 
 	/// <inheritdoc/>
-	public string? GetPropertyNameByIndex(int index) => this.Properties[index]?.Accessors.Shape.Name;
+	public string? GetPropertyNameByIndex(int index) => this.Properties[index] is { Accessors: { } accessors } ? accessors.Shape.Name : null;
 
 	/// <summary>
 	/// Constructs an array of just the property accessors (without property names).

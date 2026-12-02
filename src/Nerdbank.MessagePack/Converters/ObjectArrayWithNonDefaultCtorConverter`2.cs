@@ -19,6 +19,7 @@ namespace Nerdbank.MessagePack.Converters;
 /// <param name="parameterShapes">The parameter shapes.</param>
 /// <param name="serializeDefaultValuesPolicy"><inheritdoc cref="ObjectArrayConverter{T}.ObjectArrayConverter" path="/param[@name='defaultValuesPolicy']"/></param>
 /// <param name="deserializeDefaultValuesPolicy">The policy to apply when deserializing properties.</param>
+/// <param name="keyedDiscriminator"><inheritdoc cref="ObjectArrayConverter{T}.ObjectArrayConverter" path="/param[@name='keyedDiscriminator']"/></param>
 internal class ObjectArrayWithNonDefaultCtorConverter<TDeclaringType, TArgumentState>(
 	PropertyAccessors<TDeclaringType>?[] properties,
 	DirectPropertyAccess<TDeclaringType, UnusedDataPacket>? unusedDataProperty,
@@ -27,7 +28,8 @@ internal class ObjectArrayWithNonDefaultCtorConverter<TDeclaringType, TArgumentS
 	DeserializableProperty<TArgumentState>?[] parameters,
 	IReadOnlyList<IParameterShape> parameterShapes,
 	SerializeDefaultValuesPolicy serializeDefaultValuesPolicy,
-	DeserializeDefaultValuesPolicy deserializeDefaultValuesPolicy) : ObjectArrayConverter<TDeclaringType>(properties, unusedDataProperty, null, [], serializeDefaultValuesPolicy)
+	DeserializeDefaultValuesPolicy deserializeDefaultValuesPolicy,
+	UnionDiscriminatorBinding? keyedDiscriminator = null) : ObjectArrayConverter<TDeclaringType>(properties, unusedDataProperty, null, [], serializeDefaultValuesPolicy, keyedDiscriminator)
 	where TArgumentState : IArgumentState
 {
 	/// <inheritdoc/>
@@ -202,11 +204,11 @@ internal class ObjectArrayWithNonDefaultCtorConverter<TDeclaringType, TArgumentS
 						{
 							// The property name has already been buffered.
 							int propertyIndex = syncReader.ReadInt32();
-							if (propertyIndex >= 0 && propertyIndex < properties.Length && properties[propertyIndex] is DiscriminatorPropertyAccessors<TDeclaringType> discriminator)
+							if (this.KeyedDiscriminator is { KeyIndex: int key } discriminator && key == propertyIndex)
 							{
 								if (discriminatorSeen)
 								{
-									throw new MessagePackSerializationException($"The property '{discriminator.Binding.Name}' has already been assigned a value.")
+									throw new MessagePackSerializationException($"The property '{discriminator.Name}' has already been assigned a value.")
 									{
 										Code = MessagePackSerializationException.ErrorCode.DoublePropertyAssignment,
 									};
@@ -347,14 +349,14 @@ internal class ObjectArrayWithNonDefaultCtorConverter<TDeclaringType, TArgumentS
 	/// <returns><see langword="true"/> when <paramref name="index"/> is the discriminator.</returns>
 	private bool TryReadKeyedDiscriminator(int index, ref MessagePackReader reader, SerializationContext context, ref bool seen)
 	{
-		if (index < 0 || index >= properties.Length || properties[index] is not DiscriminatorPropertyAccessors<TDeclaringType> discriminator)
+		if (this.KeyedDiscriminator is not UnionDiscriminatorBinding discriminator || discriminator.KeyIndex != index)
 		{
 			return false;
 		}
 
 		if (seen)
 		{
-			throw new MessagePackSerializationException($"The property '{discriminator.Binding.Name}' has already been assigned a value.")
+			throw new MessagePackSerializationException($"The property '{discriminator.Name}' has already been assigned a value.")
 			{
 				Code = MessagePackSerializationException.ErrorCode.DoublePropertyAssignment,
 			};

@@ -169,28 +169,26 @@ internal class ObjectMapWithNonDefaultCtorConverter<TDeclaringType, TArgumentSta
 						{
 							// The property name has already been buffered.
 							ReadOnlySpan<byte> propertyName = StringEncoding.ReadStringSpan(ref syncReader);
-							if (this.MapDiscriminator?.Matches(propertyName) is true)
+							bool readDiscriminator = this.MapDiscriminator?.Matches(propertyName) is true;
+							DeserializableProperty<TArgumentState>? propertyReader = null;
+							if (!readDiscriminator && parameters.Readers is { } readers)
 							{
-								if (discriminatorSeen)
-								{
-									throw new MessagePackSerializationException($"The property '{this.MapDiscriminator.Name}' has already been assigned a value.")
-									{
-										Code = MessagePackSerializationException.ErrorCode.DoublePropertyAssignment,
-									};
-								}
-
-								reader.ReturnReader(ref syncReader);
-								await reader.BufferNextStructuresAsync(1, 1, context).ConfigureAwait(false);
-								syncReader = reader.CreateBufferedReader();
-								this.MapDiscriminator.Read(ref syncReader, context);
-								discriminatorSeen = true;
-								reader.ReturnReader(ref syncReader);
-								remainingEntries--;
-								continue;
+								readers.TryGetValue(propertyName, out propertyReader);
 							}
-							else if (parameters.Readers?.TryGetValue(propertyName, out DeserializableProperty<TArgumentState>? propertyReader) is true)
+
+							if (readDiscriminator || propertyReader is not null)
 							{
-								if (propertyReader.PreferAsyncSerialization)
+								if (readDiscriminator)
+								{
+									if (discriminatorSeen)
+									{
+										throw new MessagePackSerializationException($"The property '{this.MapDiscriminator!.Name}' has already been assigned a value.")
+										{
+											Code = MessagePackSerializationException.ErrorCode.DoublePropertyAssignment,
+										};
+									}
+								}
+								else if (propertyReader!.PreferAsyncSerialization)
 								{
 									// The next property value is async, so turn in our sync reader and read it asynchronously.
 									reader.ReturnReader(ref syncReader);
@@ -198,17 +196,24 @@ internal class ObjectMapWithNonDefaultCtorConverter<TDeclaringType, TArgumentSta
 									remainingEntries--;
 									continue;
 								}
+
+								// One await covers the discriminator and a synchronous property, so the state machine gains no extra state.
+								reader.ReturnReader(ref syncReader);
+								await reader.BufferNextStructuresAsync(1, 1, context).ConfigureAwait(false);
+								syncReader = reader.CreateBufferedReader();
+								if (readDiscriminator)
+								{
+									this.MapDiscriminator!.Read(ref syncReader, context);
+									discriminatorSeen = true;
+								}
 								else
 								{
-									// Deserialize the value synchronously.
-									reader.ReturnReader(ref syncReader);
-									await reader.BufferNextStructuresAsync(1, 1, context).ConfigureAwait(false);
-									syncReader = reader.CreateBufferedReader();
-									propertyReader.Read(ref argState, ref syncReader, context);
-									reader.ReturnReader(ref syncReader);
-									remainingEntries--;
-									continue;
+									propertyReader!.Read(ref argState, ref syncReader, context);
 								}
+
+								reader.ReturnReader(ref syncReader);
+								remainingEntries--;
+								continue;
 							}
 							else
 							{

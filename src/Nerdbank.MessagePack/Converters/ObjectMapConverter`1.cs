@@ -367,30 +367,29 @@ internal class ObjectMapConverter<T>(
 					{
 						// The property name has already been buffered.
 						ReadOnlySpan<byte> propertyName = StringEncoding.ReadStringSpan(ref syncReader);
-						if (discriminator?.Matches(propertyName) is true)
+						bool readDiscriminator = discriminator?.Matches(propertyName) is true;
+						DeserializableProperty<T>? propertyReader = null;
+						if (!readDiscriminator && deserializable?.Readers is { } readers)
 						{
-							if (discriminatorSeen)
-							{
-								throw new MessagePackSerializationException($"The property '{discriminator.Name}' has already been assigned a value.")
-								{
-									Code = MessagePackSerializationException.ErrorCode.DoublePropertyAssignment,
-								};
-							}
-
-							reader.ReturnReader(ref syncReader);
-							await reader.BufferNextStructuresAsync(1, 1, context).ConfigureAwait(false);
-							syncReader = reader.CreateBufferedReader();
-							discriminator.Read(ref syncReader, context);
-							discriminatorSeen = true;
-							reader.ReturnReader(ref syncReader);
-							remainingEntries--;
-							continue;
+							readers.TryGetValue(propertyName, out propertyReader);
 						}
-						else if (deserializable?.Readers?.TryGetValue(propertyName, out DeserializableProperty<T>? propertyReader) is true)
+
+						if (readDiscriminator || propertyReader is not null)
 						{
-							collisionDetection.MarkAsRead(propertyReader.ShapePosition);
-							if (propertyReader.PreferAsyncSerialization)
+							if (readDiscriminator)
 							{
+								if (discriminatorSeen)
+								{
+									throw new MessagePackSerializationException($"The property '{discriminator!.Name}' has already been assigned a value.")
+									{
+										Code = MessagePackSerializationException.ErrorCode.DoublePropertyAssignment,
+									};
+								}
+							}
+							else if (propertyReader!.PreferAsyncSerialization)
+							{
+								collisionDetection.MarkAsRead(propertyReader.ShapePosition);
+
 								// The next property value is async, so turn in our sync reader and read it asynchronously.
 								reader.ReturnReader(ref syncReader);
 								value = await propertyReader.ReadAsync(value, reader, context).ConfigureAwait(false);
@@ -399,15 +398,26 @@ internal class ObjectMapConverter<T>(
 							}
 							else
 							{
-								// Deserialize the value synchronously.
-								reader.ReturnReader(ref syncReader);
-								await reader.BufferNextStructuresAsync(1, 1, context).ConfigureAwait(false);
-								syncReader = reader.CreateBufferedReader();
-								propertyReader.Read(ref value, ref syncReader, context);
-								reader.ReturnReader(ref syncReader);
-								remainingEntries--;
-								continue;
+								collisionDetection.MarkAsRead(propertyReader.ShapePosition);
 							}
+
+							// One await covers the discriminator and a synchronous property, so the state machine gains no extra state.
+							reader.ReturnReader(ref syncReader);
+							await reader.BufferNextStructuresAsync(1, 1, context).ConfigureAwait(false);
+							syncReader = reader.CreateBufferedReader();
+							if (readDiscriminator)
+							{
+								discriminator!.Read(ref syncReader, context);
+								discriminatorSeen = true;
+							}
+							else
+							{
+								propertyReader!.Read(ref value, ref syncReader, context);
+							}
+
+							reader.ReturnReader(ref syncReader);
+							remainingEntries--;
+							continue;
 						}
 						else
 						{

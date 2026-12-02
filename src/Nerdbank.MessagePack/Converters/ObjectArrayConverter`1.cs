@@ -20,12 +20,14 @@ namespace Nerdbank.MessagePack.Converters;
 /// <param name="constructor">The constructor for the deserialized type.</param>
 /// <param name="propertyShapes">Gets the list of property shapes from the containing object.</param>
 /// <param name="defaultValuesPolicy"><inheritdoc cref="ObjectMapConverter{T}.ObjectMapConverter" path="/param[@name='defaultValuesPolicy']"/></param>
+/// <param name="keyedDiscriminator">The keyed union discriminator. Its array slot is empty so the converter does not close a generic accessor over <typeparamref name="T"/>.</param>
 internal class ObjectArrayConverter<T>(
 	ReadOnlyMemory<PropertyAccessors<T>?> properties,
 	DirectPropertyAccess<T, UnusedDataPacket>? unusedDataProperty,
 	Func<T>? constructor,
 	IReadOnlyList<IPropertyShape> propertyShapes,
-	SerializeDefaultValuesPolicy defaultValuesPolicy) : ObjectConverterBase<T>, IUnknownUnionCaseFallback<T>
+	SerializeDefaultValuesPolicy defaultValuesPolicy,
+	UnionDiscriminatorBinding? keyedDiscriminator = null) : ObjectConverterBase<T>, IUnknownUnionCaseFallback<T>
 {
 	private readonly DeserializeProperty<T>[]? denseReaders = unusedDataProperty is null ? GetDenseReaders(properties.Span) : null;
 	private readonly SerializeProperty<T>[]? denseWriters = unusedDataProperty is null && defaultValuesPolicy == SerializeDefaultValuesPolicy.Always ? GetDenseWriters(properties.Span) : null;
@@ -40,6 +42,9 @@ internal class ObjectArrayConverter<T>(
 	/// Gets the special <see cref="UnusedDataPacket"/> property, if declared.
 	/// </summary>
 	protected DirectPropertyAccess<T, UnusedDataPacket>? UnusedDataProperty => unusedDataProperty;
+
+	/// <summary>Gets the keyed union discriminator, when this object declares one.</summary>
+	private protected UnionDiscriminatorBinding? KeyedDiscriminator => keyedDiscriminator;
 
 	/// <inheritdoc/>
 #pragma warning disable NBMsgPack031 // The core implementation consumes exactly one structure.
@@ -144,7 +149,10 @@ internal class ObjectArrayConverter<T>(
 		for (int i = 0; i < count; i++)
 		{
 			int index = reader.ReadInt32();
-			if (index >= 0 && index < properties.Length && properties.Span[index] is { MsgPackReaders: var (deserialize, _), Shape.Position: int propertyShapePosition })
+			if (keyedDiscriminator is not null && UnionDiscriminatorBinding.TryReadKeyed(keyedDiscriminator, index, ref reader, ref collisionDetection, context))
+			{
+			}
+			else if (index >= 0 && index < properties.Length && properties.Span[index] is { MsgPackReaders: var (deserialize, _), Shape.Position: int propertyShapePosition })
 			{
 				collisionDetection.MarkAsRead(propertyShapePosition);
 				deserialize(ref value, ref reader, in context);
@@ -166,7 +174,10 @@ internal class ObjectArrayConverter<T>(
 	{
 		for (int i = 0; i < count; i++)
 		{
-			if (properties.Length > i && properties.Span[i]?.MsgPackReaders is var (deserialize, _))
+			if (keyedDiscriminator is not null && UnionDiscriminatorBinding.TryReadKeyed(keyedDiscriminator, i, ref reader, context))
+			{
+			}
+			else if (properties.Length > i && properties.Span[i]?.MsgPackReaders is var (deserialize, _))
 			{
 				deserialize(ref value, ref reader, in context);
 			}
@@ -239,7 +250,10 @@ internal class ObjectArrayConverter<T>(
 						// It is faster and more compact that way, and we have the user-assigned indexes to use anyway.
 						writer.Write(index);
 
-						if (properties.Length > index && properties.Span[index] is { } x)
+						if (keyedDiscriminator is not null && UnionDiscriminatorBinding.TryWriteKeyed(keyedDiscriminator, index, ref writer, context))
+						{
+						}
+						else if (properties.Length > index && properties.Span[index] is { } x)
 						{
 							// The null forgiveness operators are safe because our filter would only have included
 							// this index if these values are non-null.
@@ -263,7 +277,7 @@ internal class ObjectArrayConverter<T>(
 				{
 					// Just serialize as an array, but truncate to the last index that *wanted* to be serialized.
 					// We +1 to the last index because the slice has an exclusive end index.
-					WriteArray(ref writer, value, unused, properties.Length > indexesToInclude[^1] ? properties.Span[..(indexesToInclude[^1] + 1)] : properties.Span, context);
+					WriteArray(ref writer, value, unused, properties.Length > indexesToInclude[^1] ? properties.Span[..(indexesToInclude[^1] + 1)] : properties.Span, keyedDiscriminator, context);
 				}
 			}
 			finally
@@ -276,16 +290,19 @@ internal class ObjectArrayConverter<T>(
 		}
 		else
 		{
-			WriteArray(ref writer, value, unused, properties.Span, context);
+			WriteArray(ref writer, value, unused, properties.Span, keyedDiscriminator, context);
 		}
 
-		static void WriteArray(ref MessagePackWriter writer, in T value, UnusedDataPacket.Array? unused, ReadOnlySpan<PropertyAccessors<T>?> properties, in SerializationContext context)
+		static void WriteArray(ref MessagePackWriter writer, in T value, UnusedDataPacket.Array? unused, ReadOnlySpan<PropertyAccessors<T>?> properties, UnionDiscriminatorBinding? keyedDiscriminator, in SerializationContext context)
 		{
 			int maxCount = Math.Max(properties.Length, (unused?.MaxIndex + 1) ?? 0);
 			writer.WriteArrayHeader(maxCount);
 			for (int i = 0; i < maxCount; i++)
 			{
-				if (properties.Length > i && properties[i]?.MsgPackWriters is var (serialize, _))
+				if (keyedDiscriminator is not null && UnionDiscriminatorBinding.TryWriteKeyed(keyedDiscriminator, i, ref writer, context))
+				{
+				}
+				else if (properties.Length > i && properties[i]?.MsgPackWriters is var (serialize, _))
 				{
 					serialize(value, ref writer, context);
 				}
@@ -361,7 +378,7 @@ internal class ObjectArrayConverter<T>(
 			{
 				if (this.ShouldUseMap(value, unused, ref indexesToIncludeArray, out ReadOnlyMemory<int> indexesToInclude, out _))
 				{
-					await WriteAsMapAsync(writer, value, unused, indexesToInclude, properties, context).ConfigureAwait(false);
+					await WriteAsMapAsync(writer, value, unused, indexesToInclude, properties, keyedDiscriminator, context).ConfigureAwait(false);
 				}
 				else if (indexesToInclude.Length == 0)
 				{
@@ -371,7 +388,7 @@ internal class ObjectArrayConverter<T>(
 				{
 					// Just serialize as an array, but truncate to the last index that *wanted* to be serialized.
 					// We +1 to the last index because the slice has an exclusive end index.
-					await WriteAsArrayAsync(writer, value, unused, properties[..(indexesToInclude.Span[^1] + 1)], context).ConfigureAwait(false);
+					await WriteAsArrayAsync(writer, value, unused, properties[..(indexesToInclude.Span[^1] + 1)], keyedDiscriminator, context).ConfigureAwait(false);
 				}
 			}
 			finally
@@ -384,12 +401,12 @@ internal class ObjectArrayConverter<T>(
 		}
 		else
 		{
-			await WriteAsArrayAsync(writer, value, unused, properties, context).ConfigureAwait(false);
+			await WriteAsArrayAsync(writer, value, unused, properties, keyedDiscriminator, context).ConfigureAwait(false);
 		}
 
 		callbacks?.OnAfterSerialize();
 
-		static async ValueTask WriteAsMapAsync(MessagePackAsyncWriter writer, T value, UnusedDataPacket.Array? unused, ReadOnlyMemory<int> properties, ReadOnlyMemory<PropertyAccessors<T>?> allProperties, SerializationContext context)
+		static async ValueTask WriteAsMapAsync(MessagePackAsyncWriter writer, T value, UnusedDataPacket.Array? unused, ReadOnlyMemory<int> properties, ReadOnlyMemory<PropertyAccessors<T>?> allProperties, UnionDiscriminatorBinding? keyedDiscriminator, SerializationContext context)
 		{
 			int maxCount = Math.Max(properties.Length, (unused?.MaxIndex + 1) ?? 0);
 			writer.WriteMapHeader(maxCount);
@@ -408,7 +425,10 @@ internal class ObjectArrayConverter<T>(
 					{
 						syncWriter.Write(properties.Span[i]);
 
-						if (properties.Length > i && allProperties.Span[properties.Span[i]] is { } x)
+						if (keyedDiscriminator is not null && UnionDiscriminatorBinding.TryWriteKeyed(keyedDiscriminator, properties.Span[i], ref syncWriter, context))
+						{
+						}
+						else if (properties.Length > i && allProperties.Span[properties.Span[i]] is { } x)
 						{
 							// The null forgiveness operators are safe because our filter would only have included
 							// this index if these values are non-null.
@@ -469,7 +489,7 @@ internal class ObjectArrayConverter<T>(
 			}
 		}
 
-		static async ValueTask WriteAsArrayAsync(MessagePackAsyncWriter writer, T value, UnusedDataPacket.Array? unused, ReadOnlyMemory<PropertyAccessors<T>?> properties, SerializationContext context)
+		static async ValueTask WriteAsArrayAsync(MessagePackAsyncWriter writer, T value, UnusedDataPacket.Array? unused, ReadOnlyMemory<PropertyAccessors<T>?> properties, UnionDiscriminatorBinding? keyedDiscriminator, SerializationContext context)
 		{
 			int maxCount = Math.Max(properties.Length, (unused?.MaxIndex + 1) ?? 0);
 			writer.WriteArrayHeader(maxCount);
@@ -486,7 +506,10 @@ internal class ObjectArrayConverter<T>(
 					MessagePackWriter syncWriter = writer.CreateWriter();
 					for (; i < syncWriteEndExclusive && !writer.IsTimeToFlush(context, syncWriter); i++)
 					{
-						if (properties.Length > i && properties.Span[i] is { MsgPackWriters: var (serialize, _) })
+						if (keyedDiscriminator is not null && UnionDiscriminatorBinding.TryWriteKeyed(keyedDiscriminator, i, ref syncWriter, context))
+						{
+						}
+						else if (properties.Length > i && properties.Span[i] is { MsgPackWriters: var (serialize, _) })
 						{
 							serialize(value, ref syncWriter, context);
 						}
@@ -597,7 +620,10 @@ internal class ObjectArrayConverter<T>(
 				for (int i = 0; i < bufferedEntries; i++)
 				{
 					int propertyIndex = syncReader.ReadInt32();
-					if (propertyIndex >= 0 && propertyIndex < properties.Length && properties.Span[propertyIndex] is { MsgPackReaders: { Deserialize: { } deserialize }, Shape.Position: int shapePosition })
+					if (keyedDiscriminator is not null && UnionDiscriminatorBinding.TryReadKeyed(keyedDiscriminator, propertyIndex, ref syncReader, ref collisionDetection, context))
+					{
+					}
+					else if (propertyIndex >= 0 && propertyIndex < properties.Length && properties.Span[propertyIndex] is { MsgPackReaders: { Deserialize: { } deserialize }, Shape.Position: int shapePosition })
 					{
 						collisionDetection.MarkAsRead(shapePosition);
 						deserialize(ref value, ref syncReader, context);
@@ -623,13 +649,17 @@ internal class ObjectArrayConverter<T>(
 					{
 						// The property name has already been buffered.
 						int propertyIndex = syncReader.ReadInt32();
-						if (propertyIndex >= 0 && propertyIndex < properties.Length && properties.Span[propertyIndex] is DiscriminatorPropertyAccessors<T> { Shape.Position: int discriminatorPosition } discriminator)
+						if (keyedDiscriminator?.KeyIndex == propertyIndex)
 						{
-							collisionDetection.MarkAsRead(discriminatorPosition);
+							if (keyedDiscriminator.Source is { Position: int discriminatorPosition })
+							{
+								collisionDetection.MarkAsRead(discriminatorPosition);
+							}
+
 							reader.ReturnReader(ref syncReader);
 							await reader.BufferNextStructuresAsync(1, 1, context).ConfigureAwait(false);
 							syncReader = reader.CreateBufferedReader();
-							discriminator.Read(ref syncReader, context);
+							keyedDiscriminator.Read(ref syncReader, context);
 							reader.ReturnReader(ref syncReader);
 							remainingEntries--;
 							continue;
@@ -681,7 +711,10 @@ internal class ObjectArrayConverter<T>(
 					MessagePackReader syncReader = reader.CreateBufferedReader();
 					for (int syncReadEndExclusive = i + syncBatchSize; i < syncReadEndExclusive; i++)
 					{
-						if (properties.Length > i && properties.Span[i]?.MsgPackReaders is var (deserialize, _))
+						if (keyedDiscriminator is not null && UnionDiscriminatorBinding.TryReadKeyed(keyedDiscriminator, i, ref syncReader, context))
+						{
+						}
+						else if (properties.Length > i && properties.Span[i]?.MsgPackReaders is var (deserialize, _))
 						{
 							deserialize(ref value, ref syncReader, context);
 						}
@@ -761,14 +794,9 @@ internal class ObjectArrayConverter<T>(
 			int minItems = 0;
 			for (int i = 0; i < properties.Length; i++)
 			{
-				if (properties.Span[i] is not PropertyAccessors<T> property)
+				if (keyedDiscriminator?.KeyIndex == i)
 				{
-					continue;
-				}
-
-				if (property is DiscriminatorPropertyAccessors<T> discriminatorProperty)
-				{
-					JsonObject discriminatorSchema = discriminatorProperty.CreateSchema(context);
+					JsonObject discriminatorSchema = keyedDiscriminator.CreateSchema(context);
 					string discriminatorName = i.ToString(CultureInfo.InvariantCulture);
 					propertiesObject.Add(discriminatorName, discriminatorSchema);
 					while (items.Count < i)
@@ -781,6 +809,11 @@ internal class ObjectArrayConverter<T>(
 					}
 
 					items.Add(discriminatorSchema.DeepClone());
+					continue;
+				}
+
+				if (properties.Span[i] is not PropertyAccessors<T> property)
+				{
 					continue;
 				}
 
@@ -1029,7 +1062,7 @@ internal class ObjectArrayConverter<T>(
 		int propertyCount = 0;
 		for (int i = 0; i < maxCount; i++)
 		{
-			if (unused?.ContainsKey(i) is true || (propertiesSpan.Length > i && propertiesSpan[i] is { MsgPackWriters: not null } property && property.ShouldSerialize?.Invoke(value) is not false))
+			if (keyedDiscriminator?.KeyIndex == i || unused?.ContainsKey(i) is true || (propertiesSpan.Length > i && propertiesSpan[i] is { MsgPackWriters: not null } property && property.ShouldSerialize?.Invoke(value) is not false))
 			{
 				include[propertyCount++] = i;
 			}

@@ -189,7 +189,8 @@ internal class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc
 					throw new NotSupportedException($"Type '{typeof(T).FullName}' assigns union discriminator index {discriminatorIndex}, which is already used.");
 				}
 
-				propertyAccessors[discriminatorIndex] = (discriminator.Name, new DiscriminatorPropertyAccessors<T>(discriminator));
+				// A null accessor keeps the index without a generic per-T discriminator class.
+				propertyAccessors[discriminatorIndex] = (discriminator.Name, null!);
 			}
 
 			UnionDiscriminatorBinding? mapDiscriminator = discriminator?.KeyIndex is null ? discriminator : null;
@@ -241,10 +242,10 @@ internal class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc
 						}
 					}
 
-					ArrayConstructorVisitorInputs<T> inputs = new(propertyAccessors, parameterMapping, unusedDataPropertyAccess);
+					ArrayConstructorVisitorInputs<T> inputs = new(propertyAccessors, parameterMapping, unusedDataPropertyAccess, discriminator);
 					converter = ctorShape is not null
 						? (ConverterResult)ctorShape.Accept(this, inputs)!
-						: ConverterResult.Ok(new ObjectArrayConverter<T>(inputs.GetJustAccessors(), unusedDataPropertyAccess, null, objectShape.Properties, this.owner.SerializeDefaultValues));
+						: ConverterResult.Ok(new ObjectArrayConverter<T>(inputs.GetJustAccessors(), unusedDataPropertyAccess, null, objectShape.Properties, this.owner.SerializeDefaultValues, discriminator));
 				}
 			}
 			else
@@ -748,7 +749,8 @@ internal class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc
 				parameters,
 				constructorShape.Parameters,
 				this.owner.SerializeDefaultValues,
-				this.owner.DeserializeDefaultValues));
+				this.owner.DeserializeDefaultValues,
+				inputs.KeyedDiscriminator));
 		}
 	}
 
@@ -1217,7 +1219,7 @@ internal class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc
 
 	private object? VisitConstructor_ArrayHelperEmptyCtor<TDeclaringType>(IConstructorShape constructorShape, ArrayConstructorVisitorInputs<TDeclaringType> inputs, Func<TDeclaringType> defaultConstructor)
 	{
-		return ConverterResult.Ok(new ObjectArrayConverter<TDeclaringType>(inputs.GetJustAccessors(), inputs.UnusedDataProperty, defaultConstructor, constructorShape.DeclaringType.Properties, this.owner.SerializeDefaultValues));
+		return ConverterResult.Ok(new ObjectArrayConverter<TDeclaringType>(inputs.GetJustAccessors(), inputs.UnusedDataProperty, defaultConstructor, constructorShape.DeclaringType.Properties, this.owner.SerializeDefaultValues, inputs.KeyedDiscriminator));
 	}
 
 	private ConverterResult? VisitConstructor_TryPerParameterMap(IConstructorShape constructorShape, IMapConstructorVisitorInputs inputs, Action<ReadOnlyMemory<byte>, int, object> handler)

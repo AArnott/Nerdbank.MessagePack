@@ -2,12 +2,14 @@
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 #pragma warning disable SA1402 // The binding and its private readers share one file.
+#pragma warning disable SA1202 // CreateCore sits with the internal entry point it implements.
 #pragma warning disable SA1204 // Static helpers sit next to the checks that use them.
 
 #if NET
 using System.Diagnostics.CodeAnalysis;
 #endif
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Text.Json.Nodes;
 
 namespace Nerdbank.MessagePack.Converters;
@@ -61,7 +63,74 @@ internal sealed class UnionDiscriminatorBinding
 	/// <param name="getConverter">Resolves a converter for a discriminator value type. The second argument is the member's attributes when the discriminator is a member.</param>
 	/// <returns>The binding, or <see langword="null"/>.</returns>
 	internal static UnionDiscriminatorBinding? Create<T>(IObjectTypeShape<T> shape, ConverterCache owner, Func<ITypeShape, IGenericCustomAttributeProvider?, MessagePackConverter> getConverter)
+		=> CreateCore(shape, owner, getConverter);
+
+	/// <summary>Reads a keyed discriminator value when <paramref name="index"/> is its slot.</summary>
+	/// <param name="binding">The binding, or <see langword="null"/>.</param>
+	/// <param name="index">The array index being read.</param>
+	/// <param name="reader">The reader positioned at the value.</param>
+	/// <param name="context">The serialization context.</param>
+	/// <returns><see langword="true"/> when the index belonged to the discriminator.</returns>
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	internal static bool TryReadKeyed(UnionDiscriminatorBinding? binding, int index, ref MessagePackReader reader, SerializationContext context)
 	{
+		if (binding?.KeyIndex != index)
+		{
+			return false;
+		}
+
+		binding.Read(ref reader, context);
+		return true;
+	}
+
+	/// <summary>Reads a keyed discriminator value and records it for collision detection.</summary>
+	/// <param name="binding">The binding, or <see langword="null"/>.</param>
+	/// <param name="index">The array index being read.</param>
+	/// <param name="reader">The reader positioned at the value.</param>
+	/// <param name="collisionDetection">The collision tracker for the object.</param>
+	/// <param name="context">The serialization context.</param>
+	/// <returns><see langword="true"/> when the index belonged to the discriminator.</returns>
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	internal static bool TryReadKeyed(UnionDiscriminatorBinding? binding, int index, ref MessagePackReader reader, ref PropertyCollisionDetection collisionDetection, SerializationContext context)
+	{
+		if (binding?.KeyIndex != index)
+		{
+			return false;
+		}
+
+		if (binding.Source is { Position: int position })
+		{
+			collisionDetection.MarkAsRead(position);
+		}
+
+		binding.Read(ref reader, context);
+		return true;
+	}
+
+	/// <summary>Writes a keyed discriminator value when <paramref name="index"/> is its slot.</summary>
+	/// <param name="binding">The binding, or <see langword="null"/>.</param>
+	/// <param name="index">The array index being written.</param>
+	/// <param name="writer">The writer.</param>
+	/// <param name="context">The serialization context.</param>
+	/// <returns><see langword="true"/> when the index belonged to the discriminator.</returns>
+	[MethodImpl(MethodImplOptions.NoInlining)]
+	internal static bool TryWriteKeyed(UnionDiscriminatorBinding? binding, int index, ref MessagePackWriter writer, SerializationContext context)
+	{
+		if (binding?.KeyIndex != index)
+		{
+			return false;
+		}
+
+		binding.WriteValue(ref writer, context);
+		return true;
+	}
+
+	/// <summary>
+	/// Creates the binding for an object. Not generic, so NativeAOT keeps a single copy instead of one per object type.
+	/// </summary>
+	private static UnionDiscriminatorBinding? CreateCore(IObjectTypeShape shape, ConverterCache owner, Func<ITypeShape, IGenericCustomAttributeProvider?, MessagePackConverter> getConverter)
+	{
+		Type declaringType = shape.Type;
 		UnionDiscriminatorAttribute? typeLevel = FirstAttribute(shape.AttributeProvider);
 		UnionDiscriminatorAttribute? memberLevel = null;
 		IPropertyShape? member = null;
@@ -70,7 +139,7 @@ internal sealed class UnionDiscriminatorBinding
 		bool anyKey = false;
 		foreach (IPropertyShape property in shape.Properties)
 		{
-			if (property is IPropertyShape<T, UnusedDataPacket>)
+			if (property.PropertyType.Type == typeof(UnusedDataPacket))
 			{
 				continue;
 			}
@@ -89,7 +158,7 @@ internal sealed class UnionDiscriminatorBinding
 
 			if (member is not null)
 			{
-				throw new NotSupportedException($"Type '{typeof(T).FullName}' declares more than one union discriminator.");
+				throw new NotSupportedException($"Type '{declaringType.FullName}' declares more than one union discriminator.");
 			}
 
 			member = property;
@@ -99,14 +168,16 @@ internal sealed class UnionDiscriminatorBinding
 
 		if (typeLevel is not null && memberLevel is not null)
 		{
-			throw new NotSupportedException($"Type '{typeof(T).FullName}' declares both a type-level union discriminator and one on '{member!.Name}'.");
+			throw new NotSupportedException($"Type '{declaringType.FullName}' declares both a type-level union discriminator and one on '{member!.Name}'.");
 		}
 
 		bool arrayLayout = shape.IsTupleType || owner.PerfOverSchemaStability || anyKey;
 		if (member is not null)
 		{
-			UnionDiscriminatorBinding binding = MemberBinding<T>.Create(member, memberLevel!, owner, getConverter, shape, checkUniqueName: !arrayLayout);
-			int? keyIndex = arrayLayout ? ArrayIndex(typeof(T), binding.Name, KeyOf(member, owner), memberDeclarationIndex, owner, shape.IsTupleType) : null;
+			// One non-generic visitor. A visitor closed over T would be copied for every object type and explode NativeAOT.
+			UnionDiscriminatorBinding binding = member.Accept(new BindingVisitor(memberLevel, owner, getConverter, checkUniqueName: !arrayLayout)) as UnionDiscriminatorBinding
+				?? throw new NotSupportedException($"Union discriminator '{member.Name}' on '{declaringType.FullName}' must be an object property.");
+			int? keyIndex = arrayLayout ? ArrayIndex(declaringType, binding.Name, KeyOf(member, owner), memberDeclarationIndex, owner, shape.IsTupleType) : null;
 			return binding.WithKeyIndex(keyIndex);
 		}
 
@@ -117,16 +188,16 @@ internal sealed class UnionDiscriminatorBinding
 
 		if (arrayLayout)
 		{
-			throw new NotSupportedException($"Type '{typeof(T).FullName}' uses a keyed layout, so its union discriminator must be a member with {nameof(KeyAttribute)}.");
+			throw new NotSupportedException($"Type '{declaringType.FullName}' uses a keyed layout, so its union discriminator must be a member with {nameof(KeyAttribute)}.");
 		}
 
 		if (string.IsNullOrEmpty(typeLevel.PropertyName))
 		{
-			throw new NotSupportedException($"Type '{typeof(T).FullName}' declares a union discriminator without a property name.");
+			throw new NotSupportedException($"Type '{declaringType.FullName}' declares a union discriminator without a property name.");
 		}
 
-		EnsureUniqueName(shape, typeLevel.PropertyName!, source: null, owner);
-		return CreateTypeLevel(typeof(T), typeLevel, owner);
+		EnsureUniqueName(shape.Properties, declaringType, typeLevel.PropertyName!, source: null, owner);
+		return CreateTypeLevel(declaringType, typeLevel, owner);
 	}
 
 	/// <summary>
@@ -297,7 +368,14 @@ internal sealed class UnionDiscriminatorBinding
 	private static UnionDiscriminatorBinding? TryCreate(ITypeShape shape, ConverterCache owner, Func<ITypeShape, IGenericCustomAttributeProvider?, MessagePackConverter> getConverter)
 	{
 		ITypeShape bare = shape is IUnionTypeShape union ? union.BaseType : shape;
-		return bare.Accept(new ObjectFactory(owner, getConverter)) as UnionDiscriminatorBinding;
+
+		// Only objects declare a discriminator. Accepting any other shape would require a visitor override, and each override is compiled for every type.
+		if (bare is not IObjectTypeShape)
+		{
+			return null;
+		}
+
+		return bare.Accept(new BindingVisitor(attribute: null, owner, getConverter, checkUniqueName: false)) as UnionDiscriminatorBinding;
 	}
 
 	private static int? ArrayIndex(Type declaringType, string name, int? key, int declarationIndex, ConverterCache owner, bool tuple)
@@ -375,11 +453,11 @@ internal sealed class UnionDiscriminatorBinding
 		_ => JsonValue.Create(Convert.ToInt64(value, CultureInfo.InvariantCulture))!,
 	};
 
-	private static void EnsureUniqueName<T>(IObjectTypeShape<T> shape, string name, IPropertyShape? source, ConverterCache owner)
+	private static void EnsureUniqueName(IEnumerable<IPropertyShape> properties, Type declaringType, string name, IPropertyShape? source, ConverterCache owner)
 	{
-		foreach (IPropertyShape property in shape.Properties)
+		foreach (IPropertyShape property in properties)
 		{
-			if (property is IPropertyShape<T, UnusedDataPacket> || (source is not null && ReferenceEquals(property, source)))
+			if (property.PropertyType.Type == typeof(UnusedDataPacket) || (source is not null && ReferenceEquals(property, source)))
 			{
 				continue;
 			}
@@ -387,7 +465,7 @@ internal sealed class UnionDiscriminatorBinding
 			string serialized = owner.GetSerializedPropertyName(property.Name, property.AttributeProvider);
 			if (string.Equals(serialized, name, StringComparison.Ordinal))
 			{
-				throw new NotSupportedException($"Type '{typeof(T).FullName}' already has a property serialized as '{name}'.");
+				throw new NotSupportedException($"Type '{declaringType.FullName}' already has a property serialized as '{name}'.");
 			}
 		}
 	}
@@ -523,208 +601,267 @@ internal sealed class UnionDiscriminatorBinding
 		return reader.ReadInt64() == Convert.ToInt64(this.expected, CultureInfo.InvariantCulture);
 	}
 
-	private static class MemberBinding<TDeclaring>
+	/// <summary>
+	/// One visitor for every object and member discriminator.
+	/// It is not generic, so NativeAOT does not copy its methods for every declaring type.
+	/// </summary>
+	private sealed class BindingVisitor(
+		UnionDiscriminatorAttribute? attribute,
+		ConverterCache owner,
+		Func<ITypeShape, IGenericCustomAttributeProvider?, MessagePackConverter> getConverter,
+		bool checkUniqueName) : TypeShapeVisitor
 	{
-		internal static UnionDiscriminatorBinding Create(IPropertyShape property, UnionDiscriminatorAttribute attribute, ConverterCache owner, Func<ITypeShape, IGenericCustomAttributeProvider?, MessagePackConverter> getConverter, IObjectTypeShape<TDeclaring> shape, bool checkUniqueName)
-			=> property.Accept(new Factory(attribute, owner, getConverter, shape, checkUniqueName)) as UnionDiscriminatorBinding ?? throw new NotSupportedException($"Union discriminator '{property.Name}' on '{typeof(TDeclaring).FullName}' must be an object property.");
-
-		private sealed class Factory(UnionDiscriminatorAttribute attribute, ConverterCache owner, Func<ITypeShape, IGenericCustomAttributeProvider?, MessagePackConverter> getConverter, IObjectTypeShape<TDeclaring> shape, bool checkUniqueName) : TypeShapeVisitor
-		{
-			public override object? VisitProperty<TDeclaringType, TPropertyType>(IPropertyShape<TDeclaringType, TPropertyType> propertyShape, object? state = null)
-				=> this.CreateProperty(propertyShape);
-
-			public override object? VisitObject<T>(IObjectTypeShape<T> objectShape, object? state = null) => null;
-
-			public override object? VisitConstructor<TDeclaringType, TArgumentState>(IConstructorShape<TDeclaringType, TArgumentState> constructorShape, object? state = null) => null;
-
-			public override object? VisitEnumerable<TEnumerable, TElement>(IEnumerableTypeShape<TEnumerable, TElement> enumerableShape, object? state = null) => null;
-
-			public override object? VisitDictionary<TDictionary, TKey, TValue>(IDictionaryTypeShape<TDictionary, TKey, TValue> dictionaryShape, object? state = null) => null;
-
-			public override object? VisitEnum<TEnum, TUnderlying>(IEnumTypeShape<TEnum, TUnderlying> enumShape, object? state = null) => null;
-
-			public override object? VisitOptional<TOptional, TElement>(IOptionalTypeShape<TOptional, TElement> optionalShape, object? state = null) => null;
-
-			public override object? VisitFunction<TFunction, TArgumentState, TResult>(IFunctionTypeShape<TFunction, TArgumentState, TResult> functionShape, object? state = null) => null;
-
-			public override object? VisitSurrogate<T, TSurrogate>(ISurrogateTypeShape<T, TSurrogate> surrogateShape, object? state = null) => null;
-
-			public override object? VisitUnion<TUnion>(IUnionTypeShape<TUnion> unionShape, object? state = null) => null;
-
-			public override object? VisitUnionCase<TUnionCase, TUnion>(IUnionCaseShape<TUnionCase, TUnion> unionCaseShape, object? state = null) => null;
-
-			public override object? VisitParameter<TArgumentState, TParameterType>(IParameterShape<TArgumentState, TParameterType> parameterShape, object? state = null) => null;
-
-			private UnionDiscriminatorBinding CreateProperty<TDeclaringType, TProperty>(IPropertyShape<TDeclaringType, TProperty> property)
-			{
-				if (attribute.PropertyName is not null)
-				{
-					throw new NotSupportedException($"Union discriminator '{property.Name}' on '{typeof(TDeclaringType).FullName}' does not take a property name. Apply the name and value to the type, or the value to the member.");
-				}
-
-				if (!IsSupported(typeof(TProperty)))
-				{
-					throw new NotSupportedException($"Union discriminator '{property.Name}' on '{typeof(TDeclaringType).FullName}' has unsupported type '{typeof(TProperty).FullName}'.");
-				}
-
-				if (!property.HasGetter)
-				{
-					throw new NotSupportedException($"Union discriminator '{property.Name}' on '{typeof(TDeclaringType).FullName}' must be readable.");
-				}
-
-				if (property.HasSetter)
-				{
-					throw new NotSupportedException($"Union discriminator '{property.Name}' on '{typeof(TDeclaringType).FullName}' must not have a setter.");
-				}
-
-				if (shape.Constructor is { } constructor)
-				{
-					foreach (IParameterShape parameter in constructor.Parameters)
-					{
-						if (string.Equals(parameter.Name, property.Name, StringComparison.OrdinalIgnoreCase))
-						{
-							throw new NotSupportedException($"Union discriminator '{property.Name}' on '{typeof(TDeclaringType).FullName}' must not be bound to a constructor parameter.");
-						}
-					}
-				}
-
-				string name = owner.GetSerializedPropertyName(property.Name, property.AttributeProvider);
-				RejectReservedName(typeof(TDeclaringType), name);
-				if (checkUniqueName)
-				{
-					EnsureUniqueName(shape, name, property, owner);
-				}
-
-				bool canProbe = !typeof(TDeclaringType).IsAbstract;
-				TProperty expected;
-				if (attribute.HasValue)
-				{
-					expected = ConvertValue<TProperty>(property.Name, attribute.Value);
-				}
-				else if (canProbe)
-				{
-					expected = ReadConstant(property);
-				}
-				else
-				{
-					throw new NotSupportedException($"Union discriminator '{property.Name}' on abstract type '{typeof(TDeclaringType).FullName}' must include its constant value.");
-				}
-
-				if (expected is null)
-				{
-					throw new NotSupportedException($"Union discriminator '{property.Name}' on '{typeof(TDeclaringType).FullName}' cannot be null.");
-				}
-
-				if (canProbe)
-				{
-					TProperty actual = ReadConstant(property);
-					if (!EqualityComparer<TProperty>.Default.Equals(actual, expected))
-					{
-						throw new NotSupportedException($"Union discriminator '{property.Name}' on '{typeof(TDeclaringType).FullName}' returns '{actual}' instead of '{expected}'.");
-					}
-				}
-
-				MessagePackConverter converter = getConverter(property.PropertyType, property.AttributeProvider);
-				MessagePackConverter bare = ((IMessagePackConverterInternal)converter).UnwrapReferencePreservation();
-				bool byName = expected is Enum && bare.GetType().Name.StartsWith("EnumAsStringConverter", StringComparison.Ordinal);
-				SerializationContext captureContext = SerializationContext.ForConstruction(owner, property.PropertyType.Provider);
-				return ForScalar(name, property, keyIndex: null, expected, converter, byName, captureContext);
-			}
-
-			private static bool IsSupported(Type type)
-				=> type == typeof(string) || type == typeof(bool) || type.IsEnum || IsInteger(type);
-
-			private static TProperty ReadConstant<TDeclaringType, TProperty>(IPropertyShape<TDeclaringType, TProperty> property)
-			{
-				try
-				{
-					TDeclaringType instance = CreateUninitialized<TDeclaringType>();
-					return property.GetGetter()(ref instance);
-				}
-				catch (Exception ex) when (ex is not NotSupportedException)
-				{
-					throw new NotSupportedException($"Union discriminator '{property.Name}' on '{typeof(TDeclaringType).FullName}' must be a constant.", ex);
-				}
-			}
-
-#if NET
-			[UnconditionalSuppressMessage("Trimming", "IL2087", Justification = "The uninitialized instance is only used to read a constant getter.")]
-#endif
-			private static TDeclaringType CreateUninitialized<TDeclaringType>()
-			{
-				if (typeof(TDeclaringType).IsValueType)
-				{
-					return default!;
-				}
-
-#if NET
-				TDeclaringType instance = (TDeclaringType)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(TDeclaringType));
-#else
-				TDeclaringType instance = (TDeclaringType)System.Runtime.Serialization.FormatterServices.GetUninitializedObject(typeof(TDeclaringType));
-#endif
-				GC.SuppressFinalize(instance);
-				return instance;
-			}
-
-			private static TProperty ConvertValue<TProperty>(string propertyName, object? value)
-			{
-				if (value is null)
-				{
-					throw new NotSupportedException($"Union discriminator '{propertyName}' on '{typeof(TDeclaring).FullName}' cannot be null.");
-				}
-
-				if (value is TProperty typed)
-				{
-					return typed;
-				}
-
-				if (typeof(TProperty).IsEnum && IsInteger(value.GetType()))
-				{
-					return (TProperty)Enum.ToObject(typeof(TProperty), value);
-				}
-
-				if (IsInteger(value.GetType()) && IsInteger(typeof(TProperty)))
-				{
-					try
-					{
-						return (TProperty)Convert.ChangeType(value, typeof(TProperty), CultureInfo.InvariantCulture);
-					}
-					catch (Exception ex) when (ex is OverflowException or InvalidCastException or FormatException)
-					{
-						throw new NotSupportedException($"Union discriminator '{propertyName}' on '{typeof(TDeclaring).FullName}' value '{value}' does not fit '{typeof(TProperty).FullName}'.", ex);
-					}
-				}
-
-				throw new NotSupportedException($"Union discriminator '{propertyName}' on '{typeof(TDeclaring).FullName}' value '{value}' is not a '{typeof(TProperty).FullName}'.");
-			}
-		}
-	}
-
-	private sealed class ObjectFactory(ConverterCache owner, Func<ITypeShape, IGenericCustomAttributeProvider?, MessagePackConverter> getConverter) : TypeShapeVisitor
-	{
+		/// <inheritdoc/>
 		public override object? VisitObject<T>(IObjectTypeShape<T> objectShape, object? state = null)
 			=> Create(objectShape, owner, getConverter);
 
-		public override object? VisitProperty<TDeclaringType, TPropertyType>(IPropertyShape<TDeclaringType, TPropertyType> propertyShape, object? state = null) => null;
+		/// <inheritdoc/>
+		public override object? VisitProperty<TDeclaringType, TPropertyType>(IPropertyShape<TDeclaringType, TPropertyType> propertyShape, object? state = null)
+		{
+			// Keep this method tiny. It is compiled once per property type because it is a generic virtual method.
+			if (attribute is null)
+			{
+				return null;
+			}
 
-		public override object? VisitConstructor<TDeclaringType, TArgumentState>(IConstructorShape<TDeclaringType, TArgumentState> constructorShape, object? state = null) => null;
+			bool canProbe = !typeof(TDeclaringType).IsAbstract && propertyShape.HasGetter;
+			object? probed = canProbe ? ReadBoxed(propertyShape) : null;
+			return this.Finish(propertyShape, propertyShape.DeclaringType.Properties, propertyShape.DeclaringType.Constructor, typeof(TPropertyType), typeof(TDeclaringType), canProbe, probed);
+		}
 
-		public override object? VisitEnumerable<TEnumerable, TElement>(IEnumerableTypeShape<TEnumerable, TElement> enumerableShape, object? state = null) => null;
+		private static bool IsSupported(Type type)
+			=> type == typeof(string) || type == typeof(bool) || type.IsEnum || IsInteger(type);
 
-		public override object? VisitDictionary<TDictionary, TKey, TValue>(IDictionaryTypeShape<TDictionary, TKey, TValue> dictionaryShape, object? state = null) => null;
+		private UnionDiscriminatorBinding Finish(IPropertyShape property, IEnumerable<IPropertyShape> properties, IConstructorShape? constructor, Type propertyType, Type declaringType, bool canProbe, object? probed)
+		{
+			if (attribute!.PropertyName is not null)
+			{
+				throw new NotSupportedException($"Union discriminator '{property.Name}' on '{declaringType.FullName}' does not take a property name. Apply the name and value to the type, or the value to the member.");
+			}
 
-		public override object? VisitEnum<TEnum, TUnderlying>(IEnumTypeShape<TEnum, TUnderlying> enumShape, object? state = null) => null;
+			if (!IsSupported(propertyType))
+			{
+				throw new NotSupportedException($"Union discriminator '{property.Name}' on '{declaringType.FullName}' has unsupported type '{propertyType.FullName}'.");
+			}
 
-		public override object? VisitOptional<TOptional, TElement>(IOptionalTypeShape<TOptional, TElement> optionalShape, object? state = null) => null;
+			if (!property.HasGetter)
+			{
+				throw new NotSupportedException($"Union discriminator '{property.Name}' on '{declaringType.FullName}' must be readable.");
+			}
 
-		public override object? VisitFunction<TFunction, TArgumentState, TResult>(IFunctionTypeShape<TFunction, TArgumentState, TResult> functionShape, object? state = null) => null;
+			if (property.HasSetter)
+			{
+				throw new NotSupportedException($"Union discriminator '{property.Name}' on '{declaringType.FullName}' must not have a setter.");
+			}
 
-		public override object? VisitSurrogate<T, TSurrogate>(ISurrogateTypeShape<T, TSurrogate> surrogateShape, object? state = null) => null;
+			if (constructor is not null)
+			{
+				foreach (IParameterShape parameter in constructor.Parameters)
+				{
+					if (string.Equals(parameter.Name, property.Name, StringComparison.OrdinalIgnoreCase))
+					{
+						throw new NotSupportedException($"Union discriminator '{property.Name}' on '{declaringType.FullName}' must not be bound to a constructor parameter.");
+					}
+				}
+			}
 
-		public override object? VisitUnion<TUnion>(IUnionTypeShape<TUnion> unionShape, object? state = null) => null;
+			string name = owner.GetSerializedPropertyName(property.Name, property.AttributeProvider);
+			RejectReservedName(declaringType, name);
+			if (checkUniqueName)
+			{
+				EnsureUniqueName(properties, declaringType, name, property, owner);
+			}
 
-		public override object? VisitUnionCase<TUnionCase, TUnion>(IUnionCaseShape<TUnionCase, TUnion> unionCaseShape, object? state = null) => null;
+			object expected;
+			if (attribute.HasValue)
+			{
+				expected = ConvertValue(propertyType, property.Name, declaringType, attribute.Value);
+			}
+			else if (canProbe)
+			{
+				expected = probed ?? throw new NotSupportedException($"Union discriminator '{property.Name}' on '{declaringType.FullName}' cannot be null.");
+			}
+			else
+			{
+				throw new NotSupportedException($"Union discriminator '{property.Name}' on abstract type '{declaringType.FullName}' must include its constant value.");
+			}
 
-		public override object? VisitParameter<TArgumentState, TParameterType>(IParameterShape<TArgumentState, TParameterType> parameterShape, object? state = null) => null;
+			if (canProbe && attribute.HasValue && !Equals(probed, expected))
+			{
+				throw new NotSupportedException($"Union discriminator '{property.Name}' on '{declaringType.FullName}' returns '{probed}' instead of '{expected}'.");
+			}
+
+			MessagePackConverter converter = getConverter(property.PropertyType, property.AttributeProvider);
+			MessagePackConverter bare = ((IMessagePackConverterInternal)converter).UnwrapReferencePreservation();
+			bool byName = expected is Enum && bare.GetType().Name.StartsWith("EnumAsStringConverter", StringComparison.Ordinal);
+			SerializationContext captureContext = SerializationContext.ForConstruction(owner, property.PropertyType.Provider);
+			return ForScalar(name, property, keyIndex: null, expected, converter, byName, captureContext);
+		}
+
+		private static object? ReadBoxed<TDeclaringType, TProperty>(IPropertyShape<TDeclaringType, TProperty> property)
+		{
+			try
+			{
+				TDeclaringType instance = CreateUninitialized<TDeclaringType>();
+				return property.GetGetter()(ref instance);
+			}
+			catch (Exception ex) when (ex is not NotSupportedException)
+			{
+				throw new NotSupportedException($"Union discriminator '{property.Name}' on '{typeof(TDeclaringType).FullName}' must be a constant.", ex);
+			}
+		}
+
+#if NET
+		[UnconditionalSuppressMessage("Trimming", "IL2087", Justification = "The uninitialized instance is only used to read a constant getter.")]
+#endif
+		private static TDeclaringType CreateUninitialized<TDeclaringType>()
+		{
+			if (typeof(TDeclaringType).IsValueType)
+			{
+				return default!;
+			}
+
+#if NET
+			TDeclaringType instance = (TDeclaringType)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(TDeclaringType));
+#else
+			TDeclaringType instance = (TDeclaringType)System.Runtime.Serialization.FormatterServices.GetUninitializedObject(typeof(TDeclaringType));
+#endif
+			GC.SuppressFinalize(instance);
+			return instance;
+		}
+
+		private static object ConvertValue(Type propertyType, string propertyName, Type declaringType, object? value)
+		{
+			if (value is null)
+			{
+				throw new NotSupportedException($"Union discriminator '{propertyName}' on '{declaringType.FullName}' cannot be null.");
+			}
+
+			if (propertyType.IsInstanceOfType(value))
+			{
+				return value;
+			}
+
+			if (propertyType.IsEnum && IsInteger(value.GetType()))
+			{
+				return Enum.ToObject(propertyType, value);
+			}
+
+			if (IsInteger(value.GetType()) && IsInteger(propertyType))
+			{
+				try
+				{
+					return ChangeInteger(value, propertyType);
+				}
+				catch (Exception ex) when (ex is OverflowException or InvalidCastException)
+				{
+					throw new NotSupportedException($"Union discriminator '{propertyName}' on '{declaringType.FullName}' value '{value}' does not fit '{propertyType.FullName}'.", ex);
+				}
+			}
+
+			throw new NotSupportedException($"Union discriminator '{propertyName}' on '{declaringType.FullName}' value '{value}' is not a '{propertyType.FullName}'.");
+		}
+
+		private static object ChangeInteger(object value, Type target)
+		{
+			if (value is ulong unsigned)
+			{
+				if (target == typeof(ulong))
+				{
+					return unsigned;
+				}
+
+				if (target == typeof(long))
+				{
+					return checked((long)unsigned);
+				}
+
+				if (target == typeof(uint))
+				{
+					return checked((uint)unsigned);
+				}
+
+				if (target == typeof(int))
+				{
+					return checked((int)unsigned);
+				}
+
+				if (target == typeof(ushort))
+				{
+					return checked((ushort)unsigned);
+				}
+
+				if (target == typeof(short))
+				{
+					return checked((short)unsigned);
+				}
+
+				if (target == typeof(byte))
+				{
+					return checked((byte)unsigned);
+				}
+
+				if (target == typeof(sbyte))
+				{
+					return checked((sbyte)unsigned);
+				}
+
+				throw new InvalidCastException();
+			}
+
+			long signed = value switch
+			{
+				byte v => v,
+				sbyte v => v,
+				short v => v,
+				ushort v => v,
+				int v => v,
+				uint v => v,
+				long v => v,
+				_ => throw new InvalidCastException(),
+			};
+
+			if (target == typeof(long))
+			{
+				return signed;
+			}
+
+			if (target == typeof(ulong))
+			{
+				return checked((ulong)signed);
+			}
+
+			if (target == typeof(int))
+			{
+				return checked((int)signed);
+			}
+
+			if (target == typeof(uint))
+			{
+				return checked((uint)signed);
+			}
+
+			if (target == typeof(short))
+			{
+				return checked((short)signed);
+			}
+
+			if (target == typeof(ushort))
+			{
+				return checked((ushort)signed);
+			}
+
+			if (target == typeof(byte))
+			{
+				return checked((byte)signed);
+			}
+
+			if (target == typeof(sbyte))
+			{
+				return checked((sbyte)signed);
+			}
+
+			throw new InvalidCastException();
+		}
 	}
 }
