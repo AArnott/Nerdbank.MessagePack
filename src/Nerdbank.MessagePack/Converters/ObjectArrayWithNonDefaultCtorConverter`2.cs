@@ -19,7 +19,6 @@ namespace Nerdbank.MessagePack.Converters;
 /// <param name="parameterShapes">The parameter shapes.</param>
 /// <param name="serializeDefaultValuesPolicy"><inheritdoc cref="ObjectArrayConverter{T}.ObjectArrayConverter" path="/param[@name='defaultValuesPolicy']"/></param>
 /// <param name="deserializeDefaultValuesPolicy">The policy to apply when deserializing properties.</param>
-/// <param name="keyedDiscriminator"><inheritdoc cref="ObjectArrayConverter{T}.ObjectArrayConverter" path="/param[@name='keyedDiscriminator']"/></param>
 internal class ObjectArrayWithNonDefaultCtorConverter<TDeclaringType, TArgumentState>(
 	PropertyAccessors<TDeclaringType>?[] properties,
 	DirectPropertyAccess<TDeclaringType, UnusedDataPacket>? unusedDataProperty,
@@ -28,8 +27,7 @@ internal class ObjectArrayWithNonDefaultCtorConverter<TDeclaringType, TArgumentS
 	DeserializableProperty<TArgumentState>?[] parameters,
 	IReadOnlyList<IParameterShape> parameterShapes,
 	SerializeDefaultValuesPolicy serializeDefaultValuesPolicy,
-	DeserializeDefaultValuesPolicy deserializeDefaultValuesPolicy,
-	UnionDiscriminatorBinding? keyedDiscriminator = null) : ObjectArrayConverter<TDeclaringType>(properties, unusedDataProperty, null, [], serializeDefaultValuesPolicy, keyedDiscriminator)
+	DeserializeDefaultValuesPolicy deserializeDefaultValuesPolicy) : ObjectArrayConverter<TDeclaringType>(properties, unusedDataProperty, null, [], serializeDefaultValuesPolicy)
 	where TArgumentState : IArgumentState
 {
 	/// <inheritdoc/>
@@ -49,7 +47,6 @@ internal class ObjectArrayWithNonDefaultCtorConverter<TDeclaringType, TArgumentS
 		TArgumentState argState = argStateCtor();
 		UnusedDataPacket.Array? unused = null;
 		TDeclaringType value;
-		bool discriminatorSeen = false;
 
 		try
 		{
@@ -63,9 +60,6 @@ internal class ObjectArrayWithNonDefaultCtorConverter<TDeclaringType, TArgumentS
 					if (index >= 0 && index < properties.Length && parameters[index] is { } deserialize)
 					{
 						deserialize.Read(ref argState, ref reader, context);
-					}
-					else if (this.TryReadKeyedDiscriminator(index, ref reader, context, ref discriminatorSeen))
-					{
 					}
 					else
 					{
@@ -89,9 +83,6 @@ internal class ObjectArrayWithNonDefaultCtorConverter<TDeclaringType, TArgumentS
 					if (parameters.Length > i && parameters[i] is { } deserialize)
 					{
 						deserialize.Read(ref argState, ref reader, context);
-					}
-					else if (this.TryReadKeyedDiscriminator(i, ref reader, context, ref discriminatorSeen))
-					{
 					}
 					else if (this.UnusedDataProperty?.Setter is not null)
 					{
@@ -146,7 +137,6 @@ internal class ObjectArrayWithNonDefaultCtorConverter<TDeclaringType, TArgumentS
 		TArgumentState argState = argStateCtor();
 		UnusedDataPacket.Array? unused = null;
 		TDeclaringType value;
-		bool discriminatorSeen = false;
 
 		try
 		{
@@ -180,9 +170,6 @@ internal class ObjectArrayWithNonDefaultCtorConverter<TDeclaringType, TArgumentS
 						{
 							deserialize(ref argState, ref syncReader, context);
 						}
-						else if (this.TryReadKeyedDiscriminator(propertyIndex, ref syncReader, context, ref discriminatorSeen))
-						{
-						}
 						else if (this.UnusedDataProperty?.Setter is not null)
 						{
 							unused ??= new();
@@ -204,26 +191,6 @@ internal class ObjectArrayWithNonDefaultCtorConverter<TDeclaringType, TArgumentS
 						{
 							// The property name has already been buffered.
 							int propertyIndex = syncReader.ReadInt32();
-							if (this.KeyedDiscriminator is { KeyIndex: int key } discriminator && key == propertyIndex)
-							{
-								if (discriminatorSeen)
-								{
-									throw new MessagePackSerializationException($"The property '{discriminator.Name}' has already been assigned a value.")
-									{
-										Code = MessagePackSerializationException.ErrorCode.DoublePropertyAssignment,
-									};
-								}
-
-								reader.ReturnReader(ref syncReader);
-								await reader.BufferNextStructuresAsync(1, 1, context).ConfigureAwait(false);
-								syncReader = reader.CreateBufferedReader();
-								discriminator.Read(ref syncReader, context);
-								discriminatorSeen = true;
-								reader.ReturnReader(ref syncReader);
-								remainingEntries--;
-								continue;
-							}
-
 							if (propertyIndex >= 0 && propertyIndex < parameters.Length && parameters[propertyIndex] is { PreferAsyncSerialization: true, ReadAsync: { } deserializeAsync })
 							{
 								// The next property value is async, so turn in our sync reader and read it asynchronously.
@@ -270,9 +237,6 @@ internal class ObjectArrayWithNonDefaultCtorConverter<TDeclaringType, TArgumentS
 							if (parameters.Length > i && parameters[i] is { Read: { } deserialize })
 							{
 								deserialize(ref argState, ref syncReader, context);
-							}
-							else if (this.TryReadKeyedDiscriminator(i, ref syncReader, context, ref discriminatorSeen))
-							{
 							}
 							else if (this.UnusedDataProperty?.Setter is not null)
 							{
@@ -339,31 +303,5 @@ internal class ObjectArrayWithNonDefaultCtorConverter<TDeclaringType, TArgumentS
 		}
 
 		return value;
-	}
-
-	/// <summary>Reads a keyed union discriminator at <paramref name="index"/>.</summary>
-	/// <param name="index">The array or int-map index.</param>
-	/// <param name="reader">The reader positioned at the value.</param>
-	/// <param name="context">The serialization context.</param>
-	/// <param name="seen">Whether this discriminator has already been read.</param>
-	/// <returns><see langword="true"/> when <paramref name="index"/> is the discriminator.</returns>
-	private bool TryReadKeyedDiscriminator(int index, ref MessagePackReader reader, SerializationContext context, ref bool seen)
-	{
-		if (this.KeyedDiscriminator is not UnionDiscriminatorBinding discriminator || discriminator.KeyIndex != index)
-		{
-			return false;
-		}
-
-		if (seen)
-		{
-			throw new MessagePackSerializationException($"The property '{discriminator.Name}' has already been assigned a value.")
-			{
-				Code = MessagePackSerializationException.ErrorCode.DoublePropertyAssignment,
-			};
-		}
-
-		seen = true;
-		discriminator.Read(ref reader, context);
-		return true;
 	}
 }

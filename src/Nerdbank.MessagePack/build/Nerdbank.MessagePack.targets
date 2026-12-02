@@ -1,0 +1,10 @@
+<Project>
+  <!-- NativeAOT and trimmed apps drop union discriminators unless they opt in.
+       JIT apps leave the feature available. -->
+  <PropertyGroup Condition="'$(EnableMessagePackUnionDiscriminators)' == ''">
+    <EnableMessagePackUnionDiscriminators>false</EnableMessagePackUnionDiscriminators>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(PublishAot)' == 'true' or '$(PublishTrimmed)' == 'true'">
+    <RuntimeHostConfigurationOption Include="Feature.MessagePack.UnionDiscriminators" Value="$(EnableMessagePackUnionDiscriminators)" Trim="true" />
+  </ItemGroup>
+</Project>

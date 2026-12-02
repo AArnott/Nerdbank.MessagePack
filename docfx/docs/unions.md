@@ -135,6 +135,7 @@ The object converter always writes it, whether or not the value is serialized th
 On read it is optional. A present value that does not match throws <xref:Nerdbank.MessagePack.MessagePackSerializationException>.
 In a name-keyed map the member is written ahead of the other properties.
 A keyed layout writes it at its <xref:Nerdbank.MessagePack.KeyAttribute> index. That member must also have <xref:Nerdbank.MessagePack.KeyAttribute>. `Key(0)` is recommended and is not required.
+NativeAOT and trimmed apps omit this behavior unless the project sets `EnableMessagePackUnionDiscriminators` to `true`.
 
 [!code-csharp[](../../samples/cs/Unions.cs#DocumentChange)]
 

@@ -2,6 +2,7 @@
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 #pragma warning disable DuckTyping // Experimental API
+#pragma warning disable SA1202 // Members shared with UnionDiscriminatorVisitor stay beside the helpers they belong with.
 
 using System.Collections.Frozen;
 using System.ComponentModel;
@@ -27,14 +28,11 @@ internal class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc
 	private static readonly InterningStringConverter InterningStringConverter = new();
 	private static readonly MessagePackConverter<string> ReferencePreservingInterningStringConverter = InterningStringConverter.WrapWithReferencePreservation();
 
-	private readonly ConverterCache owner;
+#pragma warning disable SA1304, SA1401 // UnionDiscriminatorVisitor reads this field by its existing name.
+	/// <summary>The cache that owns this visitor.</summary>
+	private protected readonly ConverterCache owner;
+#pragma warning restore SA1304, SA1401
 	private readonly TypeGenerationContext context;
-
-	/// <summary>
-	/// The shape of the visit that is building a runtime union, so a concrete base joins the discriminator check.
-	/// Nested visits save and restore this.
-	/// </summary>
-	private ITypeShape? runtimeUnionBaseShape;
 
 	/// <summary>
 	/// Initializes a new instance of the <see cref="StandardVisitor"/> class.
@@ -68,7 +66,6 @@ internal class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc
 	/// <inheritdoc/>
 	public override object? VisitObject<T>(IObjectTypeShape<T> objectShape, object? state = null)
 	{
-		using RuntimeUnionBaseScope unionBaseScope = new(this, objectShape);
 		if (this.TryGetCustomOrPrimitiveConverter(objectShape, objectShape.AttributeProvider, out ConverterResult? customConverter))
 		{
 			return customConverter;
@@ -79,7 +76,6 @@ internal class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc
 		return NonPrimitiveObjectHelper();
 		ConverterResult NonPrimitiveObjectHelper()
 		{
-			UnionDiscriminatorBinding? discriminator = UnionDiscriminatorBinding.Create(objectShape, this.owner, this.GetMemberConverterOrThrow);
 			IConstructorShape? ctorShape = objectShape.Constructor;
 
 			// Lambdas in this method must not capture `this`, lest converters that retain them keep this visitor and its serializer alive.
@@ -110,11 +106,6 @@ internal class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc
 				}
 
 				propertyIndex++;
-				if (discriminator?.Source is not null && ReferenceEquals(property, discriminator.Source))
-				{
-					continue;
-				}
-
 				string propertyName = this.owner.GetSerializedPropertyName(property.Name, property.AttributeProvider);
 
 				IParameterShape? matchingConstructorParameter = parameterMapping?.GetParameter(property);
@@ -176,24 +167,6 @@ internal class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc
 				}
 			}
 
-			if (discriminator?.KeyIndex is int discriminatorIndex)
-			{
-				propertyAccessors ??= new();
-				while (propertyAccessors.Count <= discriminatorIndex)
-				{
-					propertyAccessors.Add(null);
-				}
-
-				if (propertyAccessors[discriminatorIndex] is not null)
-				{
-					throw new NotSupportedException($"Type '{typeof(T).FullName}' assigns union discriminator index {discriminatorIndex}, which is already used.");
-				}
-
-				// A null accessor keeps the index without a generic per-T discriminator class.
-				propertyAccessors[discriminatorIndex] = (discriminator.Name, null!);
-			}
-
-			UnionDiscriminatorBinding? mapDiscriminator = discriminator?.KeyIndex is null ? discriminator : null;
 			ConverterResult converter;
 			if (propertyAccessors is not null)
 			{
@@ -242,10 +215,10 @@ internal class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc
 						}
 					}
 
-					ArrayConstructorVisitorInputs<T> inputs = new(propertyAccessors, parameterMapping, unusedDataPropertyAccess, discriminator);
+					ArrayConstructorVisitorInputs<T> inputs = new(propertyAccessors, parameterMapping, unusedDataPropertyAccess);
 					converter = ctorShape is not null
 						? (ConverterResult)ctorShape.Accept(this, inputs)!
-						: ConverterResult.Ok(new ObjectArrayConverter<T>(inputs.GetJustAccessors(), unusedDataPropertyAccess, null, objectShape.Properties, this.owner.SerializeDefaultValues, discriminator));
+						: ConverterResult.Ok(new ObjectArrayConverter<T>(inputs.GetJustAccessors(), unusedDataPropertyAccess, null, objectShape.Properties, this.owner.SerializeDefaultValues));
 				}
 			}
 			else
@@ -262,7 +235,7 @@ internal class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc
 					MapDeserializableProperties<T> deserializableMap = new(propertyReaders);
 					if (ctorShape is not null)
 					{
-						MapConstructorVisitorInputs<T> inputs = new(serializableMap, deserializableMap, parameterMapping!, unusedDataPropertyAccess, mapDiscriminator);
+						MapConstructorVisitorInputs<T> inputs = new(serializableMap, deserializableMap, parameterMapping!, unusedDataPropertyAccess);
 						converter = (ConverterResult)ctorShape.Accept(this, inputs)!;
 					}
 					else
@@ -274,8 +247,7 @@ internal class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc
 							unusedDataPropertyAccess,
 							ctor,
 							objectShape.Properties,
-							this.owner.SerializeDefaultValues,
-							mapDiscriminator));
+							this.owner.SerializeDefaultValues));
 					}
 				}
 			}
@@ -302,7 +274,6 @@ internal class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc
 	/// <inheritdoc/>
 	public override object? VisitUnion<TUnion>(IUnionTypeShape<TUnion> unionShape, object? state = null)
 	{
-		using RuntimeUnionBaseScope unionBaseScope = new(this, unionShape.BaseType);
 		if (unionShape.UnionKind == UnionTypeShapeKind.CSharpUnion &&
 			this.TryGetCustomOrPrimitiveConverter(unionShape, unionShape.AttributeProvider, out ConverterResult? customConverter))
 		{
@@ -336,7 +307,6 @@ internal class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc
 			};
 		}
 
-		UnionDiscriminatorBinding.ValidateUnion(UnionCaseShapes(unionShape), this.owner, this.GetMemberConverterOrThrow);
 		IUnionTypeAliasProvider? aliasProvider = unionShape.UnionKind == UnionTypeShapeKind.CSharpUnion ? this.owner.UnionTypeAliasProvider : null;
 		if (aliasProvider is UnionCaseMappingCollection mappings && mappings.ValidateUnionCases(unionShape) is VisitorError mappingError)
 		{
@@ -729,8 +699,7 @@ internal class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc
 				new MapDeserializableProperties<TArgumentState>(parameters),
 				constructorShape.Parameters,
 				this.owner.SerializeDefaultValues,
-				this.owner.DeserializeDefaultValues,
-				inputs.Discriminator));
+				this.owner.DeserializeDefaultValues));
 		}
 
 		object? ArrayHelperNonEmptyCtor(ArrayConstructorVisitorInputs<TDeclaringType> inputs)
@@ -749,8 +718,7 @@ internal class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc
 				parameters,
 				constructorShape.Parameters,
 				this.owner.SerializeDefaultValues,
-				this.owner.DeserializeDefaultValues,
-				inputs.KeyedDiscriminator));
+				this.owner.DeserializeDefaultValues));
 		}
 	}
 
@@ -1151,78 +1119,26 @@ internal class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc
 
 	private static string CreateWriteFailMessage(IPropertyShape propertyShape) => $"Failed to serialize '{propertyShape.Name}' property on {propertyShape.DeclaringType.Type.FullName}.";
 
-	/// <summary>
-	/// Gets the case shapes whose discriminators must agree.
-	/// A concrete <see cref="UnionTypeShapeKind.TypeHierarchy"/> base is serialized with a nil alias and is not one of the declared cases.
-	/// </summary>
-	/// <param name="unionShape">The union shape.</param>
-	/// <returns>The case shapes, including a concrete hierarchy base exactly once.</returns>
-	private static List<ITypeShape> UnionCaseShapes(IUnionTypeShape unionShape)
-	{
-		bool includeBase = unionShape.UnionKind == UnionTypeShapeKind.TypeHierarchy
-			&& unionShape.BaseType.Type is { IsAbstract: false, IsInterface: false };
-		List<ITypeShape> cases = new(unionShape.UnionCases.Count + 1);
-		if (includeBase)
-		{
-			cases.Add(unionShape.BaseType);
-		}
-
-		foreach (IUnionCaseShape unionCase in unionShape.UnionCases)
-		{
-			if (includeBase && unionCase.UnionCaseType.Type == unionShape.BaseType.Type)
-			{
-				continue;
-			}
-
-			cases.Add(unionCase.UnionCaseType);
-		}
-
-		return cases;
-	}
-
-	/// <summary>
-	/// Adds a concrete base shape when the mapping does not already contain that type.
-	/// An unregistered concrete base is still written with a nil alias.
-	/// </summary>
-	/// <param name="baseShape">The base type shape.</param>
-	/// <param name="cases">The registered case shapes.</param>
-	/// <returns>The shapes whose discriminators must agree.</returns>
-	private static List<ITypeShape> CasesIncludingBase(ITypeShape baseShape, IEnumerable<ITypeShape> cases)
-	{
-		bool includeBase = baseShape.Type is { IsAbstract: false, IsInterface: false };
-		if (includeBase)
-		{
-			foreach (ITypeShape shape in cases)
-			{
-				if (shape.Type == baseShape.Type)
-				{
-					includeBase = false;
-					break;
-				}
-			}
-		}
-
-		List<ITypeShape> shapes = [];
-		if (includeBase)
-		{
-			shapes.Add(baseShape);
-		}
-
-		shapes.AddRange(cases);
-		return shapes;
-	}
-
-	private bool ShouldAlwaysSerializeParameter(Type propertyType, IParameterShape? constructorParameterShape)
+	/// <summary>Gets a value indicating whether a parameter is serialized even when it has the default value.</summary>
+	/// <param name="propertyType">The parameter type.</param>
+	/// <param name="constructorParameterShape">The constructor parameter, when this value is one.</param>
+	/// <returns><see langword="true"/> when the parameter is always serialized.</returns>
+	private protected bool ShouldAlwaysSerializeParameter(Type propertyType, IParameterShape? constructorParameterShape)
 		=> ((this.owner.SerializeDefaultValues & SerializeDefaultValuesPolicy.ValueTypes) == SerializeDefaultValuesPolicy.ValueTypes && propertyType.IsValueType) ||
 			((this.owner.SerializeDefaultValues & SerializeDefaultValuesPolicy.ReferenceTypes) == SerializeDefaultValuesPolicy.ReferenceTypes && !propertyType.IsValueType) ||
 			((this.owner.SerializeDefaultValues & SerializeDefaultValuesPolicy.Required) == SerializeDefaultValuesPolicy.Required && constructorParameterShape is { IsRequired: true });
 
 	private object? VisitConstructor_ArrayHelperEmptyCtor<TDeclaringType>(IConstructorShape constructorShape, ArrayConstructorVisitorInputs<TDeclaringType> inputs, Func<TDeclaringType> defaultConstructor)
 	{
-		return ConverterResult.Ok(new ObjectArrayConverter<TDeclaringType>(inputs.GetJustAccessors(), inputs.UnusedDataProperty, defaultConstructor, constructorShape.DeclaringType.Properties, this.owner.SerializeDefaultValues, inputs.KeyedDiscriminator));
+		return ConverterResult.Ok(new ObjectArrayConverter<TDeclaringType>(inputs.GetJustAccessors(), inputs.UnusedDataProperty, defaultConstructor, constructorShape.DeclaringType.Properties, this.owner.SerializeDefaultValues));
 	}
 
-	private ConverterResult? VisitConstructor_TryPerParameterMap(IConstructorShape constructorShape, IMapConstructorVisitorInputs inputs, Action<ReadOnlyMemory<byte>, int, object> handler)
+	/// <summary>Deserializes each constructor parameter into <paramref name="handler"/>.</summary>
+	/// <param name="constructorShape">The constructor being visited.</param>
+	/// <param name="inputs">The map-constructor inputs.</param>
+	/// <param name="handler">Receives each parameter name, index, and converter.</param>
+	/// <returns>A failed <see cref="ConverterResult"/>, or <see langword="null"/> when every parameter was accepted.</returns>
+	private protected ConverterResult? VisitConstructor_TryPerParameterMap(IConstructorShape constructorShape, IMapConstructorVisitorInputs inputs, Action<ReadOnlyMemory<byte>, int, object> handler)
 	{
 		int i = 0;
 		Dictionary<string, IParameterShape> parametersByKey = new(StringComparer.Ordinal);
@@ -1249,7 +1165,12 @@ internal class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc
 		return null;
 	}
 
-	private ConverterResult? VisitConstructor_TryPerParameterArray(IConstructorShape constructorShape, IArrayConstructorVisitorInputs inputs, object?[] results)
+	/// <summary>Deserializes each constructor parameter into <paramref name="results"/>.</summary>
+	/// <param name="constructorShape">The constructor being visited.</param>
+	/// <param name="inputs">The array-constructor inputs.</param>
+	/// <param name="results">Receives each parameter converter, indexed by its array position.</param>
+	/// <returns>A failed <see cref="ConverterResult"/>, or <see langword="null"/> when every parameter was accepted.</returns>
+	private protected ConverterResult? VisitConstructor_TryPerParameterArray(IConstructorShape constructorShape, IArrayConstructorVisitorInputs inputs, object?[] results)
 	{
 		Dictionary<string, int> propertyIndexesByName = new(inputs.Count, StringComparer.Ordinal);
 		for (int i = 0; i < inputs.Count; i++)
@@ -1292,8 +1213,7 @@ internal class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc
 			inputs.UnusedDataProperty,
 			defaultConstructor,
 			constructorShape.DeclaringType.Properties,
-			this.owner.SerializeDefaultValues,
-			inputs.Discriminator));
+			this.owner.SerializeDefaultValues));
 	}
 
 	private Result<SubTypes<TBaseType>, VisitorError> CreateSubTypes<TBaseType>(Type baseType, MessagePackConverter<TBaseType> baseTypeConverter, IDerivedTypeMapping mapping)
@@ -1303,18 +1223,10 @@ internal class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc
 			return SubTypes<TBaseType>.DisabledInstance;
 		}
 
-		IReadOnlyDictionary<DerivedTypeIdentifier, ITypeShape> derived = mapping.GetDerivedTypesMapping();
-
-		// The concrete base is the shape being visited. The lambda that calls this method must not capture this visitor.
-		if (this.runtimeUnionBaseShape is ITypeShape baseShape)
-		{
-			UnionDiscriminatorBinding.ValidateUnion(CasesIncludingBase(baseShape, derived.Values), this.owner, this.GetMemberConverterOrThrow);
-		}
-
 		Dictionary<int, MessagePackConverter> deserializeByIntData = new();
 		Dictionary<ReadOnlyMemory<byte>, MessagePackConverter> deserializeByUtf8Data = new();
 		Dictionary<Type, (DerivedTypeIdentifier Alias, MessagePackConverter Converter, ITypeShape Shape)> serializerData = new();
-		foreach (KeyValuePair<DerivedTypeIdentifier, ITypeShape> pair in derived)
+		foreach (KeyValuePair<DerivedTypeIdentifier, ITypeShape> pair in mapping.GetDerivedTypesMapping())
 		{
 			DerivedTypeIdentifier alias = pair.Key;
 			ITypeShape shape = pair.Value;
@@ -1395,19 +1307,6 @@ internal class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc
 			return ConverterResult.Err(new NotSupportedException("Duck typing requires name-keyed maps, but PerfOverSchemaStability serializes objects as arrays."));
 		}
 
-		List<ITypeShape> discriminatorCases = new(duckTyping.DerivedShapes.Length + 1);
-		if (duckTyping.BaseType is { IsAbstract: false, IsInterface: false })
-		{
-			discriminatorCases.Add(duckTyping.BaseShape);
-		}
-
-		foreach (ITypeShape derivedShape in duckTyping.DerivedShapes.Span)
-		{
-			discriminatorCases.Add(DuckTypingRequiredMembers.ObjectView(derivedShape));
-		}
-
-		UnionDiscriminatorBinding.ValidateUnion(discriminatorCases, this.owner, this.GetMemberConverterOrThrow);
-
 		// The concrete base uses the object converter already built for this visit. Accepting the base shape again would re-enter the union.
 		Dictionary<Type, MessagePackConverter> convertersByType = new(duckTyping.DerivedShapes.Length + 1);
 		if (duckTyping.BaseType is { IsAbstract: false, IsInterface: false })
@@ -1443,13 +1342,37 @@ internal class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc
 	}
 
 #if NET
-	private bool TryGetCustomOrPrimitiveConverter<T>(ITypeShape<T> typeShape, IGenericCustomAttributeProvider attributeProvider, [NotNullWhen(true)] out ConverterResult? converter)
+	/// <summary>Retrieves a converter for the given type shape.</summary>
+	/// <typeparam name="T">The type to convert.</typeparam>
+	/// <param name="typeShape">The shape for the type to be converted.</param>
+	/// <param name="attributeProvider">The attributes that may specify a converter.</param>
+	/// <param name="converter">Receives the converter if one is found.</param>
+	/// <returns>A value indicating whether a match was found.</returns>
+	private protected bool TryGetCustomOrPrimitiveConverter<T>(ITypeShape<T> typeShape, IGenericCustomAttributeProvider attributeProvider, [NotNullWhen(true)] out ConverterResult? converter)
 		=> this.TryGetCustomOrPrimitiveConverter(typeShape.Type, typeShape, typeShape.Provider, attributeProvider, out converter);
 #else
-	private bool TryGetCustomOrPrimitiveConverter(ITypeShape typeShape, IGenericCustomAttributeProvider attributeProvider, [NotNullWhen(true)] out ConverterResult? converter)
+	/// <summary>Retrieves a converter for the given type shape.</summary>
+	/// <param name="typeShape">The shape for the type to be converted.</param>
+	/// <param name="attributeProvider">The attributes that may specify a converter.</param>
+	/// <param name="converter">Receives the converter if one is found.</param>
+	/// <returns>A value indicating whether a match was found.</returns>
+	private protected bool TryGetCustomOrPrimitiveConverter(ITypeShape typeShape, IGenericCustomAttributeProvider attributeProvider, [NotNullWhen(true)] out ConverterResult? converter)
 		=> this.TryGetCustomOrPrimitiveConverter(typeShape.Type, typeShape, typeShape.Provider, attributeProvider, out converter);
 #endif
 
+#if NET
+	/// <summary>
+	/// Retrieves a converter for the given type shape from runtime-supplied user sources, primitive converters, or attribute-specified converters.
+	/// </summary>
+	/// <typeparam name="T">The type to convert.</typeparam>
+	/// <param name="type">The type to be converted.</param>
+	/// <param name="typeShape">The shape for the type to be converted.</param>
+	/// <param name="shapeProvider">The shape provider used for this conversion overall (which may not have a shape available if <paramref name="typeShape" /> is <see langword="null" />).</param>
+	/// <param name="attributeProvider"><inheritdoc cref="TryGetConverterFromAttribute" path="/param[@name='attributeProvider']"/></param>
+	/// <param name="converter">Receives the converter if one is found.</param>
+	/// <returns>A value indicating whether a match was found.</returns>
+	private protected bool TryGetCustomOrPrimitiveConverter<T>(Type type, ITypeShape<T>? typeShape, ITypeShapeProvider shapeProvider, IGenericCustomAttributeProvider attributeProvider, [NotNullWhen(true)] out ConverterResult? converter)
+#else
 	/// <summary>
 	/// Retrieves a converter for the given type shape from runtime-supplied user sources, primitive converters, or attribute-specified converters.
 	/// </summary>
@@ -1459,10 +1382,7 @@ internal class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc
 	/// <param name="attributeProvider"><inheritdoc cref="TryGetConverterFromAttribute" path="/param[@name='attributeProvider']"/></param>
 	/// <param name="converter">Receives the converter if one is found.</param>
 	/// <returns>A value indicating whether a match was found.</returns>
-#if NET
-	private bool TryGetCustomOrPrimitiveConverter<T>(Type type, ITypeShape<T>? typeShape, ITypeShapeProvider shapeProvider, IGenericCustomAttributeProvider attributeProvider, [NotNullWhen(true)] out ConverterResult? converter)
-#else
-	private bool TryGetCustomOrPrimitiveConverter(Type type, ITypeShape? typeShape, ITypeShapeProvider shapeProvider, IGenericCustomAttributeProvider attributeProvider, [NotNullWhen(true)] out ConverterResult? converter)
+	private protected bool TryGetCustomOrPrimitiveConverter(Type type, ITypeShape? typeShape, ITypeShapeProvider shapeProvider, IGenericCustomAttributeProvider attributeProvider, [NotNullWhen(true)] out ConverterResult? converter)
 #endif
 	{
 		// Check if the type has a custom converter.
@@ -1493,16 +1413,11 @@ internal class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc
 		return this.TryGetConverterFromAttribute(type, typeShape, attributeProvider, out converter);
 	}
 
-	/// <summary>Gets a discriminator converter, honoring <see cref="MessagePackConverterAttribute"/> on the member.</summary>
-	/// <param name="shape">The discriminator value type.</param>
-	/// <param name="memberAttributes">The member attributes, or <see langword="null"/> when the discriminator is declared on the type.</param>
-	/// <returns>The converter.</returns>
-	private MessagePackConverter GetMemberConverterOrThrow(ITypeShape shape, IGenericCustomAttributeProvider? memberAttributes)
-		=> memberAttributes is null
-			? this.GetConverterOrThrow(shape)
-			: this.GetConverterForMemberOrParameter(shape, memberAttributes).ValueOrThrow;
-
-	private ConverterResult GetConverterForMemberOrParameter(ITypeShape typeShape, IGenericCustomAttributeProvider attributeProvider)
+	/// <summary>Gets the converter for a property or constructor parameter.</summary>
+	/// <param name="typeShape">The member type.</param>
+	/// <param name="attributeProvider">The attributes that may specify a converter.</param>
+	/// <returns>The converter result.</returns>
+	private protected ConverterResult GetConverterForMemberOrParameter(ITypeShape typeShape, IGenericCustomAttributeProvider attributeProvider)
 	{
 		try
 		{
@@ -1588,25 +1503,6 @@ internal class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc
 		}
 	}
 
-	/// <summary>
-	/// Saves <see cref="runtimeUnionBaseShape"/> for a visit and restores it afterwards.
-	/// </summary>
-	private readonly struct RuntimeUnionBaseScope : IDisposable
-	{
-		private readonly StandardVisitor visitor;
-		private readonly ITypeShape? previous;
-
-		internal RuntimeUnionBaseScope(StandardVisitor visitor, ITypeShape baseShape)
-		{
-			this.visitor = visitor;
-			this.previous = visitor.runtimeUnionBaseShape;
-			visitor.runtimeUnionBaseShape = baseShape;
-		}
-
-		/// <inheritdoc/>
-		public void Dispose() => this.visitor.runtimeUnionBaseShape = this.previous;
-	}
-
 	private static class DirectPrimitiveConverter<T>
 	{
 		internal static bool IsSupported(MessagePackConverter<T> converter)
@@ -1651,14 +1547,16 @@ internal class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc
 	/// <summary>
 	/// A comparer that sorts types by their inheritance hierarchy, with the most derived types first.
 	/// </summary>
-	private class DerivedTypeComparer : IComparer<Type>
+	private protected class DerivedTypeComparer : IComparer<Type>
 	{
+		/// <summary>Gets the default comparer.</summary>
 		internal static readonly DerivedTypeComparer Default = new();
 
 		private DerivedTypeComparer()
 		{
 		}
 
+		/// <inheritdoc/>
 		public int Compare(Type? x, Type? y)
 		{
 			// This proprietary implementation does not expect null values.

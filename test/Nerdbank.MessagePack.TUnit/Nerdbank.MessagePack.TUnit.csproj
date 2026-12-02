@@ -13,6 +13,7 @@
     <InvariantGlobalization>false</InvariantGlobalization>
     <DefineConstants>$(DefineConstants);TUnit</DefineConstants>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <EnableMessagePackUnionDiscriminators>true</EnableMessagePackUnionDiscriminators>
 
     <!--
       Several third-party dependencies used only by tests (Newtonsoft.Json(.Schema), System.Data (via

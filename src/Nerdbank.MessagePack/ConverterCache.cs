@@ -113,7 +113,9 @@ internal class ConverterCache(SerializerConfiguration configuration)
 					DelayedValueFactory = new DelayedConverterFactory(),
 					ValueBuilderFactory = ctx =>
 					{
-						StandardVisitor standardVisitor = new StandardVisitor(this, ctx);
+						StandardVisitor standardVisitor = Features.UnionDiscriminators
+							? new UnionDiscriminatorVisitor(this, ctx)
+							: new StandardVisitor(this, ctx);
 						if (this.PreserveReferences == ReferencePreservationMode.Off)
 						{
 							return standardVisitor;
