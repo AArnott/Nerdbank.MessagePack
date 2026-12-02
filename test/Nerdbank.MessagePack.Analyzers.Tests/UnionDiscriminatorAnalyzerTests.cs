@@ -93,6 +93,96 @@ public class UnionDiscriminatorAnalyzerTests
 	}
 
 	[Test]
+	public async Task ThisExpression_CodeFixUsesTheEvaluatedConstant()
+	{
+		string source = """
+			using Nerdbank.MessagePack;
+
+			public class Create
+			{
+				[UnionDiscriminator("delete")]
+				public string {|NBMsgPack130:Kind|} => nameof(this.Kind);
+			}
+			""";
+
+		string fixedSource = """
+			using Nerdbank.MessagePack;
+
+			public class Create
+			{
+				[UnionDiscriminator("Kind")]
+				public string Kind => nameof(this.Kind);
+			}
+			""";
+
+		await VerifyCS.VerifyCodeFixAsync(source, fixedSource);
+	}
+
+	[Test]
+	public async Task StaticProperty_DoesNotCollideWithATypeLevelDiscriminator()
+	{
+		string source = """
+			using Nerdbank.MessagePack;
+
+			[UnionDiscriminator("Kind", "create")]
+			public class Create
+			{
+				public static string Kind => "metadata";
+
+				public string Uri { get; set; }
+			}
+			""";
+
+		await VerifyCS.VerifyAnalyzerAsync(source);
+	}
+
+	[Test]
+	public async Task FloatingPointArgument_IsAnUnsupportedType()
+	{
+		string source = """
+			using Nerdbank.MessagePack;
+
+			public class Create
+			{
+				[UnionDiscriminator(1.0)]
+				public int {|NBMsgPack132:Kind|} => 1;
+			}
+			""";
+
+		await VerifyCS.VerifyAnalyzerAsync(source);
+	}
+
+	[Test]
+	public async Task PartialFiles_ValidConstantIsNotReportedBecauseAnIgnoredMemberIsFirst()
+	{
+		VerifyCS.Test test = new()
+		{
+			TestBehaviors = TestBehaviors.SkipGeneratedSourcesCheck,
+		};
+		test.TestState.Sources.Add("""
+			using PolyType;
+			using Nerdbank.MessagePack;
+
+			public partial class Create
+			{
+				[PropertyShape(Ignore = true), UnionDiscriminator("ignored")]
+				public string Hidden => "ignored";
+			}
+			""");
+		test.TestState.Sources.Add("""
+			using Nerdbank.MessagePack;
+
+			public partial class Create
+			{
+				[UnionDiscriminator("create")]
+				public string Kind => "create";
+			}
+			""");
+
+		await test.RunAsync();
+	}
+
+	[Test]
 	public async Task MissingKeyOnKeyedType_IsAnError()
 	{
 		string source = """

@@ -237,6 +237,28 @@ internal sealed class ObjectArrayDiscriminatorWithNonDefaultCtorConverter<TDecla
 								// Now loop around to see what else we can do with the next buffer.
 								continue;
 							}
+
+							// The value is synchronous or unknown. Consume it before the reader position is committed.
+							reader.ReturnReader(ref syncReader);
+							await reader.BufferNextStructuresAsync(1, 1, context).ConfigureAwait(false);
+							syncReader = reader.CreateBufferedReader();
+							if (propertyIndex >= 0 && propertyIndex < parameters.Length && parameters[propertyIndex] is { Read: { } deserialize })
+							{
+								deserialize(ref argState, ref syncReader, context);
+							}
+							else if (this.UnusedDataProperty?.Setter is not null)
+							{
+								unused ??= new();
+								unused.Add(propertyIndex, syncReader.ReadRaw(context));
+							}
+							else
+							{
+								syncReader.Skip(context);
+							}
+
+							reader.ReturnReader(ref syncReader);
+							remainingEntries--;
+							continue;
 						}
 						else
 						{

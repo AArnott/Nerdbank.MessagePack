@@ -49,7 +49,7 @@ public sealed class UnionDiscriminatorCodeFix : CodeFixProvider
 		}
 
 		ExpressionSyntax argument = constant;
-		if (ContainsTargetTypedDefault(constant))
+		if (MustMaterialize(constant))
 		{
 			ITypeSymbol? constantType = semanticModel.GetTypeInfo(constant, context.CancellationToken).Type;
 			if (LiteralFor(constantValue.Value, constantType) is not { } literal)
@@ -97,6 +97,10 @@ public sealed class UnionDiscriminatorCodeFix : CodeFixProvider
 
 		return null;
 	}
+
+	private static bool MustMaterialize(ExpressionSyntax expression)
+		=> ContainsTargetTypedDefault(expression) ||
+			expression.DescendantNodesAndSelf().Any(node => node is ThisExpressionSyntax or BaseExpressionSyntax);
 
 	private static bool ContainsTargetTypedDefault(ExpressionSyntax expression)
 		=> expression.DescendantNodesAndSelf().OfType<LiteralExpressionSyntax>().Any(literal => literal.IsKind(SyntaxKind.DefaultLiteralExpression));

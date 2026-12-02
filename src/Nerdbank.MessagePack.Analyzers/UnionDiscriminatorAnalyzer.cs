@@ -281,7 +281,7 @@ public sealed class UnionDiscriminatorAnalyzer : DiagnosticAnalyzer
 		if (attribute.ConstructorArguments.Length > 0)
 		{
 			TypedConstant argument = attribute.ConstructorArguments[0];
-			if (!TryGetScalar(argument, out _, out object? expected))
+			if (!TryGetScalar(argument, out ITypeSymbol? argumentType, out object? expected) || argumentType is null || !IsSupported(argumentType))
 			{
 				diagnostics.Add(Diagnostic.Create(UnsupportedType, location, member.Name, argument.Type?.ToDisplayString() ?? argument.Kind.ToString()));
 				return null;
@@ -535,18 +535,26 @@ public sealed class UnionDiscriminatorAnalyzer : DiagnosticAnalyzer
 
 	private static bool DiscriminatorIsDeclaredElsewhere(INamedTypeSymbol type, INamedTypeSymbol discriminatorAttribute, SemanticModel model)
 	{
+		bool declaredHere = false;
+		bool declaredElsewhere = false;
 		foreach (ISymbol member in type.GetMembers())
 		{
-			if (member.IsImplicitlyDeclared || !HasAttribute(member, discriminatorAttribute))
+			if (member.IsImplicitlyDeclared || IsIgnored(member) || !HasAttribute(member, discriminatorAttribute))
 			{
 				continue;
 			}
 
-			return member.DeclaringSyntaxReferences.Length > 0 &&
-				member.DeclaringSyntaxReferences.All(reference => reference.SyntaxTree != model.SyntaxTree);
+			if (member.DeclaringSyntaxReferences.Any(reference => reference.SyntaxTree == model.SyntaxTree))
+			{
+				declaredHere = true;
+			}
+			else if (member.DeclaringSyntaxReferences.Length > 0)
+			{
+				declaredElsewhere = true;
+			}
 		}
 
-		return false;
+		return declaredElsewhere && !declaredHere;
 	}
 
 	private static bool IsIncludedInShape(ISymbol member, ReferenceSymbols? symbols)
@@ -556,14 +564,15 @@ public sealed class UnionDiscriminatorAnalyzer : DiagnosticAnalyzer
 			return false;
 		}
 
-		if (symbols is not null)
-		{
-			return AnalyzerUtilities.HasPropertyShape(member, symbols);
-		}
-
+		// Static members are outside the object shape. Check them before the PolyType helper, which does not.
 		if (member.IsStatic || member.IsImplicitlyDeclared || IsIgnored(member))
 		{
 			return false;
+		}
+
+		if (symbols is not null)
+		{
+			return AnalyzerUtilities.HasPropertyShape(member, symbols);
 		}
 
 		bool explicitShape = HasPropertyShape(member);

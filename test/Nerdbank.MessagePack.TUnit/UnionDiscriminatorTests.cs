@@ -354,6 +354,20 @@ public partial class UnionDiscriminatorTests : MessagePackSerializerTestBase
 		MessagePackSerializationException mismatch = await Assert.ThrowsAsync<MessagePackSerializationException>(
 			() => this.ReadSplitAsync<KeyedLater>(this.IntMap((1, "delete"), (0, "file:///a.cs")), splitAt: 2));
 		Assert.Equal(MessagePackSerializationException.ErrorCode.DiscriminatorMismatch, mismatch.Code);
+
+		// The first chunk ends after a synchronous key, so its value must not be read as the next key.
+		KeyedLater? uriFirst = await this.ReadSplitAsync<KeyedLater>(this.IntMap((0, "file:///a.cs"), (1, "create")), splitAt: 2);
+		Assert.Equal("file:///a.cs", uriFirst!.Uri);
+		Assert.Equal("create", uriFirst.Kind);
+	}
+
+	[Test]
+	public void KeyedDiscriminator_IsReachableByPath()
+	{
+		byte[] msgpack = this.IntMap((0, "create"), (1, "file:///a.cs"));
+		MessagePackReader reader = new(msgpack);
+		string? kind = this.Serializer.DeserializePath(ref reader, new MessagePackSerializer.DeserializePathOptions<KeyedCreate, string>(value => value.Kind), this.TimeoutToken);
+		Assert.Equal("create", kind);
 	}
 
 	[Test]

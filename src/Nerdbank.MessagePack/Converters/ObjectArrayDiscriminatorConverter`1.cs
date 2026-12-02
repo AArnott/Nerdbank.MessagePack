@@ -594,6 +594,29 @@ internal class ObjectArrayDiscriminatorConverter<T>(
 							// Now loop around to see what else we can do with the next buffer.
 							continue;
 						}
+
+						// The value is synchronous or unknown. Consume it before the reader position is committed.
+						reader.ReturnReader(ref syncReader);
+						await reader.BufferNextStructuresAsync(1, 1, context).ConfigureAwait(false);
+						syncReader = reader.CreateBufferedReader();
+						if (propertyIndex >= 0 && propertyIndex < properties.Length && properties.Span[propertyIndex] is { MsgPackReaders: { Deserialize: { } deserialize }, Shape.Position: int syncPosition })
+						{
+							collisionDetection.MarkAsRead(syncPosition);
+							deserialize(ref value, ref syncReader, context);
+						}
+						else if (unusedDataProperty?.Setter is not null)
+						{
+							unused ??= new();
+							unused.Add(propertyIndex, syncReader.ReadRaw(context));
+						}
+						else
+						{
+							syncReader.Skip(context);
+						}
+
+						reader.ReturnReader(ref syncReader);
+						remainingEntries--;
+						continue;
 					}
 					else
 					{
@@ -789,20 +812,27 @@ internal class ObjectArrayDiscriminatorConverter<T>(
 		return schema;
 	}
 
-	/// <inheritdoc/>
-	public override async ValueTask<bool> SkipToPropertyValueAsync(MessagePackAsyncReader reader, IPropertyShape propertyShape, SerializationContext context)
+	/// <summary>Gets the array index of <paramref name="propertyShape"/>, including a keyed discriminator whose slot has no accessor.</summary>
+	/// <param name="propertyShape">The property to find.</param>
+	/// <returns>The index, or -1 when the property is not serialized by this converter.</returns>
+	private int IndexOf(IPropertyShape propertyShape)
 	{
-		int index = -1;
 		for (int i = 0; i < properties.Length; i++)
 		{
-			PropertyAccessors<T>? property = properties.Span[i];
-			if (propertyShape.Equals(property?.Shape))
+			if (propertyShape.Equals(properties.Span[i]?.Shape) ||
+				(keyedDiscriminator?.KeyIndex == i && propertyShape.Equals(keyedDiscriminator.Source)))
 			{
-				index = i;
-				break;
+				return i;
 			}
 		}
 
+		return -1;
+	}
+
+	/// <inheritdoc/>
+	public override async ValueTask<bool> SkipToPropertyValueAsync(MessagePackAsyncReader reader, IPropertyShape propertyShape, SerializationContext context)
+	{
+		int index = this.IndexOf(propertyShape);
 		if (index == -1)
 		{
 			return false;
@@ -891,17 +921,7 @@ internal class ObjectArrayDiscriminatorConverter<T>(
 	/// <inheritdoc/>
 	public override bool SkipToPropertyValue(ref MessagePackReader reader, IPropertyShape propertyShape, SerializationContext context)
 	{
-		int index = -1;
-		for (int i = 0; i < properties.Length; i++)
-		{
-			PropertyAccessors<T>? property = properties.Span[i];
-			if (propertyShape.Equals(property?.Shape))
-			{
-				index = i;
-				break;
-			}
-		}
-
+		int index = this.IndexOf(propertyShape);
 		if (index == -1)
 		{
 			return false;
