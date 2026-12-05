@@ -27,7 +27,7 @@ In many cases, the ✅ or ❌ in the table below are hyperlinks to the relevant 
 
 Feature                   | Nerdbank.MessagePack | MessagePack-CSharp  | Serde.NET
 --------------------------|:--------------------:|:-------------------:|:-----------:|
-Optimized for high performance | [🌗](performance.md) | [✅](https://github.com/Cysharp/MessagePack-CSharp?tab=readme-ov-file#performance) | ✅
+Optimized for high performance | [✅](performance.md) | [✅](https://github.com/Cysharp/MessagePack-CSharp?tab=readme-ov-file#performance) | ✅
 Contractless data types   | [✅](getting-started.md)[^1] | [✅](https://github.com/Cysharp/MessagePack-CSharp?tab=readme-ov-file#without-attributes-contractless) | ❌ |
 Attributed data types     | [✅](customizing-serialization.md) | [✅](https://github.com/Cysharp/MessagePack-CSharp?tab=readme-ov-file#object-serialization) | [✅](https://serdedotnet.github.io/generator/options.html)
 Polymorphic serialization | [✅](unions.md) | [✅](https://github.com/Cysharp/MessagePack-CSharp?tab=readme-ov-file#union)[^3] | [✅](https://serdedotnet.github.io/data-model.html)
@@ -35,7 +35,7 @@ Duck-typed polymorphic serialization | [✅](unions.md#duck-typing) | ❌ | ❌ 
 F# union type support     | [✅](fsharp.md) | ❌ | ❌ |
 C# union type support     | [✅](unions.md#c-union-types) | [✅](https://github.com/Cysharp/MessagePack-CSharp?tab=readme-ov-file#union) | ❌ |
 Typeless serialization    | [✅](xref:Nerdbank.MessagePack.OptionalConverters.WithObjectConverter*) | [✅](https://github.com/Cysharp/MessagePack-CSharp?tab=readme-ov-file#typeless) | ❌ |
-`dynamic` serialization    | [✅](getting-started.md#untyped-deserialization) | [✅](https://github.com/Cysharp/MessagePack-CSharp?tab=readme-ov-file#untyped-deserialization) | ❌ |
+`dynamic` serialization    | [✅](getting-started.md#untyped-deserialization) | [✅](https://github.com/Cysharp/MessagePack-CSharp?tab=readme-ov-file#security) (opt-in) | ❌ |
 Forward compatible data retention | [✅](customizing-serialization.md#retaining-unrecognized-data) | [✅](https://github.com/Cysharp/MessagePack-CSharp?tab=readme-ov-file#unknown-members) | ❌ |
 Property name transformations | [✅](xref:Nerdbank.MessagePack.MessagePackSerializer.PropertyNamingPolicy) | [✅](https://github.com/Cysharp/MessagePack-CSharp?tab=readme-ov-file#object-serialization) | ❌ |
 Skip serializing default values | [✅](xref:Nerdbank.MessagePack.MessagePackSerializer.SerializeDefaultValues) | [❌](https://github.com/Cysharp/MessagePack-CSharp/issues/678) | 🌗 |
