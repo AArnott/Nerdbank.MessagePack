@@ -27,7 +27,7 @@ public partial class SimplePoco
 	[BenchmarkCategory("map-init", "Deserialize")]
 	public void DeserializeMapInit_MsgPackCSharp()
 	{
-		MsgPackCSharp.MessagePackSerializer.Deserialize<PocoMapInit>(Data.PocoMapInit.SingleMsgpack, MsgPackCSharp.MessagePackSerializerOptions.Standard);
+		MsgPackCSharp.MessagePackSerializer.Deserialize<PocoMapInit>(Data.PocoMapInit.SingleMsgpack, MsgPackCSharp.MessagePackSerializerOptions.Default);
 	}
 
 	[Benchmark]
@@ -58,7 +58,7 @@ public partial class SimplePoco
 	[BenchmarkCategory("map", "Serialize")]
 	public void SerializeMap_MsgPackCSharp()
 	{
-		MsgPackCSharp.MessagePackSerializer.Serialize(this.buffer, Data.PocoMap.Single, MsgPackCSharp.MessagePackSerializerOptions.Standard);
+		MsgPackCSharp.MessagePackSerializer.Serialize(this.buffer, Data.PocoMap.Single, MsgPackCSharp.MessagePackSerializerOptions.Default);
 		this.buffer.Clear();
 	}
 
@@ -88,7 +88,7 @@ public partial class SimplePoco
 	[BenchmarkCategory("map", "Deserialize")]
 	public void DeserializeMap_MsgPackCSharp()
 	{
-		MsgPackCSharp.MessagePackSerializer.Deserialize<PocoMap>(Data.PocoMap.SingleMsgpack, MsgPackCSharp.MessagePackSerializerOptions.Standard);
+		MsgPackCSharp.MessagePackSerializer.Deserialize<PocoMap>(Data.PocoMap.SingleMsgpack, MsgPackCSharp.MessagePackSerializerOptions.Default);
 	}
 
 	[Benchmark]
@@ -119,7 +119,7 @@ public partial class SimplePoco
 	[BenchmarkCategory("array", "Serialize")]
 	public void SerializeAsArray_MsgPackCSharp()
 	{
-		MsgPackCSharp.MessagePackSerializer.Serialize(this.buffer, Data.PocoAsArray.Single, MsgPackCSharp.MessagePackSerializerOptions.Standard);
+		MsgPackCSharp.MessagePackSerializer.Serialize(this.buffer, Data.PocoAsArray.Single, MsgPackCSharp.MessagePackSerializerOptions.Default);
 		this.buffer.Clear();
 	}
 
@@ -141,7 +141,7 @@ public partial class SimplePoco
 	[BenchmarkCategory("array", "Deserialize")]
 	public void DeserializeAsArray_MsgPackCSharp()
 	{
-		MsgPackCSharp.MessagePackSerializer.Deserialize<PocoAsArray>(Data.PocoAsArray.SingleMsgpack, MsgPackCSharp.MessagePackSerializerOptions.Standard);
+		MsgPackCSharp.MessagePackSerializer.Deserialize<PocoAsArray>(Data.PocoAsArray.SingleMsgpack, MsgPackCSharp.MessagePackSerializerOptions.Default);
 	}
 
 	[Benchmark]
@@ -159,7 +159,7 @@ public partial class SimplePoco
 	[BenchmarkCategory("array-init", "Deserialize")]
 	public void DeserializeAsArrayInit_MsgPackCSharp()
 	{
-		MsgPackCSharp.MessagePackSerializer.Deserialize<PocoAsArrayInit>(Data.PocoAsArrayInit.SingleMsgpack, MsgPackCSharp.MessagePackSerializerOptions.Standard);
+		MsgPackCSharp.MessagePackSerializer.Deserialize<PocoAsArrayInit>(Data.PocoAsArrayInit.SingleMsgpack, MsgPackCSharp.MessagePackSerializerOptions.Default);
 	}
 
 	[Benchmark]
