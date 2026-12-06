@@ -25,7 +25,7 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.SignalR.Protocols.MessagePack" />
     <!-- The framework SignalR protocol library is compiled against the MessagePack 2.x API. -->
-    <PackageReference Include="MessagePack" VersionOverride="2.5.303" />
+    <PackageReference Include="MessagePack" VersionOverride="2.5.307" />
     <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" />
     <PackageReference Include="Microsoft.AspNetCore.TestHost" Condition="'$(TargetFrameworkIdentifier)'=='.NETCoreApp'" />
     <PackageReference Include="TUnit.Engine" />
