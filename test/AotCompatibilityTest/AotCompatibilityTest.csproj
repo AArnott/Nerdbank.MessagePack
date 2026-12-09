@@ -1,14 +1,13 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <IsTestProject>false</IsTestProject>
-  </PropertyGroup>
-  <Import Project="..\AOT.props" />
-  <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFrameworks>net11.0;net10.0</TargetFrameworks>
     <OutputType>Exe</OutputType>
     <IsTestProject>false</IsTestProject>
+    <RuntimeIdentifier>$(DefaultRuntimeIdentifier)</RuntimeIdentifier>
     <UseAppHost>true</UseAppHost>
   </PropertyGroup>
+
+  <Import Project="..\AOT.props" />
 
   <ItemGroup>
     <TrimmerRootAssembly Include="Nerdbank.MessagePack" />
@@ -23,4 +22,13 @@
     <ProjectReference Include="..\..\src\Nerdbank.MessagePack.Godot\Nerdbank.MessagePack.Godot.csproj" />
     <ProjectReference Include="..\..\src\Nerdbank.MessagePack.SignalR\Nerdbank.MessagePack.SignalR.csproj" />
   </ItemGroup>
+
+  <!-- The SDK's Publish target doesn't support multi-targeting, so publish each target framework separately. -->
+  <Target Name="PublishAllTargetFrameworks">
+    <ItemGroup>
+      <_PublishTargetFramework Include="$(TargetFrameworks)" />
+    </ItemGroup>
+    <MSBuild Projects="$(MSBuildProjectFullPath)" Targets="Publish"
+             Properties="TargetFramework=%(_PublishTargetFramework.Identity)" BuildInParallel="true" />
+  </Target>
 </Project>

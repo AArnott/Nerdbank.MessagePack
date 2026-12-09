@@ -59,6 +59,8 @@ if (Test-Path -LiteralPath $testLogs) {
 
 $globalJson = Get-Content $PSScriptRoot/../global.json | ConvertFrom-Json
 $isMTP = $globalJson.test.runner -eq 'Microsoft.Testing.Platform'
+# Consumers can append MSBuild properties here, e.g. '-p:Platform=NonWindows'.
+$msbuildArgs = @()
 $extraArgs = @()
 $failedTests = 0
 
@@ -103,6 +105,7 @@ if ($isMTP) {
         --no-build `
         -c $Configuration `
         -bl:"$testBinLog" `
+        @msbuildArgs `
         -- `
         @mtpArgs `
         @dumpSwitches `
@@ -132,7 +135,7 @@ if ($isMTP) {
                 $nativeAotArgs += @('--coverage', '--coverage-output-format', 'cobertura',
                     '--coverage-output', "$($nativeAotTest.ProjectName)_$($nativeAotTest.TargetFramework)_NativeAOT.cobertura.xml")
             }
-            if ($IsWindows) {
+            if (-not ($IsMacOS -or $IsLinux)) { # i.e. $IsWindows, which is not defined on Windows PowerShell
                 $nativeAotArgs += $dumpSwitches
             }
 
@@ -159,6 +162,7 @@ if ($isMTP) {
         --blame-hang-timeout 120s `
         --blame-crash `
         -bl:"$testBinLog" `
+        @msbuildArgs `
         --diag "$testDiagLog;TraceLevel=info" `
         --logger trx `
         @coverageArgs `
