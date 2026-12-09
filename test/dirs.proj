@@ -1,9 +1,14 @@
 <Project Sdk="Microsoft.Build.Traversal">
   <ItemGroup>
     <ProjectReference Include="**\*.csproj" Publish="false" />
-    <!-- Publish both the shipping-assembly compatibility check and the image-size baseline. -->
-    <ProjectReference Update="AotCompatibilityTest\AotCompatibilityTest.csproj;AotNativeConsole\AotNativeConsole.csproj" Publish="true" />
+    <!-- Image-size baseline. AotCompatibilityTest is multi-targeted and published below. -->
+    <ProjectReference Update="AotNativeConsole\AotNativeConsole.csproj" Publish="true" />
   </ItemGroup>
+
+  <!-- This project validates the shipping assembly by running the NativeAOT compiler, so CI must publish it for each target framework. -->
+  <Target Name="PublishAotCompatibilityTest" AfterTargets="Publish">
+    <MSBuild Projects="AotCompatibilityTest\AotCompatibilityTest.csproj" Targets="PublishAllTargetFrameworks" />
+  </Target>
 
   <Target Name="GetNativeAOTTests" Returns="@(_NativeAOTTest)">
     <MSBuild Projects="@(ProjectReference)" Targets="GetNativeAOTTestVariants" BuildInParallel="true">
