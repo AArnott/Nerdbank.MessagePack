@@ -8,6 +8,11 @@
 	"labels": ["dependencies"],
 	"packageRules": [
 		{
+			"matchPackageNames": ["MessagePack"],
+			"matchFileNames": ["test/Nerdbank.MessagePack.SignalR.Tests/Nerdbank.MessagePack.SignalR.Tests.csproj"],
+			"enabled": false
+		},
+		{
 			"matchPackageNames": ["nbgv", "nerdbank.gitversioning"],
 			"groupName": "nbgv and nerdbank.gitversioning updates"
 		},
