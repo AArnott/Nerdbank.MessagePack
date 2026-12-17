@@ -220,7 +220,7 @@ internal class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc
 					ArrayConstructorVisitorInputs<T> inputs = new(propertyAccessors, parameterMapping, unusedDataPropertyAccess, optionalParameters);
 					converter = ctorShape is not null
 						? (ConverterResult)ctorShape.Accept(this, inputs)!
-						: ConverterResult.Ok(new ObjectArrayConverter<T>(inputs.GetJustAccessors(), unusedDataPropertyAccess, null, objectShape.Properties));
+						: ConverterResult.Ok(new ObjectArrayConverter<T>(inputs.GetJustAccessors(), unusedDataPropertyAccess, null, objectShape.Properties, this.owner.SerializeDefaultValues));
 				}
 			}
 			else
@@ -759,6 +759,7 @@ internal class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc
 				constructorShape.GetParameterizedConstructor(),
 				parameters,
 				GetRequiredParameters(constructorShape.Parameters, inputs.OptionalParameters),
+				this.owner.SerializeDefaultValues,
 				this.owner.DeserializeDefaultValues));
 		}
 	}
@@ -1181,7 +1182,7 @@ internal class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc
 
 	private object? VisitConstructor_ArrayHelperEmptyCtor<TDeclaringType>(IConstructorShape constructorShape, ArrayConstructorVisitorInputs<TDeclaringType> inputs, Func<TDeclaringType> defaultConstructor)
 	{
-		return ConverterResult.Ok(new ObjectArrayConverter<TDeclaringType>(inputs.GetJustAccessors(), inputs.UnusedDataProperty, defaultConstructor, constructorShape.DeclaringType.Properties));
+		return ConverterResult.Ok(new ObjectArrayConverter<TDeclaringType>(inputs.GetJustAccessors(), inputs.UnusedDataProperty, defaultConstructor, constructorShape.DeclaringType.Properties, this.owner.SerializeDefaultValues));
 	}
 
 	private ConverterResult? VisitConstructor_TryPerParameterMap(IConstructorShape constructorShape, IMapConstructorVisitorInputs inputs, Action<ReadOnlyMemory<byte>, int, object> handler)

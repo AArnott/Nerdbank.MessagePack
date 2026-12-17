@@ -19,13 +19,15 @@ namespace Nerdbank.MessagePack.Converters;
 /// <param name="unusedDataProperty">The special <see cref="UnusedDataPacket"/> property, if declared.</param>
 /// <param name="constructor">The constructor for the deserialized type.</param>
 /// <param name="propertyShapes">Gets the list of property shapes from the containing object.</param>
+/// <param name="defaultValuesPolicy">The policy for whether to serialize properties. When not <see cref="SerializeDefaultValuesPolicy.Always"/>, sparse-key map compaction and default-value omission may be applied.</param>
 internal class ObjectArrayConverter<T>(
 	ReadOnlyMemory<PropertyAccessors<T>?> properties,
 	DirectPropertyAccess<T, UnusedDataPacket>? unusedDataProperty,
 	Func<T>? constructor,
-	IReadOnlyList<IPropertyShape> propertyShapes) : ObjectConverterBase<T>, IUnknownUnionCaseFallback<T>
+	IReadOnlyList<IPropertyShape> propertyShapes,
+	SerializeDefaultValuesPolicy defaultValuesPolicy) : ObjectConverterBase<T>, IUnknownUnionCaseFallback<T>
 {
-	private readonly bool hasConditionalProperties = HasConditionalProperties(properties.Span);
+	private readonly bool canSelectPropertiesOrCompact = properties.Length > 0 && (defaultValuesPolicy != SerializeDefaultValuesPolicy.Always || HasConditionalProperties(properties.Span));
 	private readonly DeserializeProperty<T>[]? denseReaders = unusedDataProperty is null ? GetDenseReaders(properties.Span) : null;
 	private readonly SerializeProperty<T>[]? denseWriters = unusedDataProperty is null ? GetDenseWriters(properties.Span) : null;
 
@@ -222,7 +224,7 @@ internal class ObjectArrayConverter<T>(
 	{
 		UnusedDataPacket.Array? unused = unusedDataProperty?.Getter?.Invoke(ref Unsafe.AsRef(in value)) as UnusedDataPacket.Array;
 
-		if (this.hasConditionalProperties)
+		if (this.canSelectPropertiesOrCompact)
 		{
 			int[]? indexesToIncludeArray = null;
 			try
@@ -238,11 +240,9 @@ internal class ObjectArrayConverter<T>(
 						// It is faster and more compact that way, and we have the user-assigned indexes to use anyway.
 						writer.Write(index);
 
-						if (properties.Length > index && properties.Span[index] is { } x)
+						if (properties.Length > index && properties.Span[index] is { MsgPackWriters: var (serialize, _) })
 						{
-							// The null forgiveness operators are safe because our filter would only have included
-							// this index if these values are non-null.
-							x.MsgPackWriters!.Value.Serialize(value, ref writer, context);
+							serialize(value, ref writer, context);
 						}
 						else if (unused?.TryGetValue(index, out RawMessagePack unusedValue) is true)
 						{
@@ -366,7 +366,7 @@ internal class ObjectArrayConverter<T>(
 		context.DepthStep();
 		UnusedDataPacket.Array? unused = unusedDataProperty?.Getter?.Invoke(ref Unsafe.AsRef(in value)) as UnusedDataPacket.Array;
 
-		if (this.hasConditionalProperties)
+		if (this.canSelectPropertiesOrCompact)
 		{
 			int[]? indexesToIncludeArray = null;
 			try
@@ -383,7 +383,8 @@ internal class ObjectArrayConverter<T>(
 				{
 					// Just serialize as an array, but truncate to the last index that *wanted* to be serialized.
 					// We +1 to the last index because the slice has an exclusive end index.
-					await WriteAsArrayAsync(writer, value, unused, properties[..(indexesToInclude.Span[^1] + 1)], context).ConfigureAwait(false);
+					ReadOnlyMemory<PropertyAccessors<T>?> truncatedProperties = properties.Length > indexesToInclude.Span[^1] ? properties[..(indexesToInclude.Span[^1] + 1)] : properties;
+					await WriteAsArrayAsync(writer, value, unused, truncatedProperties, context).ConfigureAwait(false);
 				}
 			}
 			finally
@@ -403,8 +404,7 @@ internal class ObjectArrayConverter<T>(
 
 		static async ValueTask WriteAsMapAsync(MessagePackAsyncWriter writer, T value, UnusedDataPacket.Array? unused, ReadOnlyMemory<int> properties, ReadOnlyMemory<PropertyAccessors<T>?> allProperties, SerializationContext context)
 		{
-			int maxCount = Math.Max(properties.Length, (unused?.MaxIndex + 1) ?? 0);
-			writer.WriteMapHeader(maxCount);
+			writer.WriteMapHeader(properties.Length);
 			int i = 0;
 			while (i < properties.Length)
 			{
@@ -418,15 +418,14 @@ internal class ObjectArrayConverter<T>(
 					MessagePackWriter syncWriter = writer.CreateWriter();
 					for (; i < syncWriteEndExclusive && !writer.IsTimeToFlush(context, syncWriter); i++)
 					{
-						syncWriter.Write(properties.Span[i]);
+						int index = properties.Span[i];
+						syncWriter.Write(index);
 
-						if (properties.Length > i && allProperties.Span[properties.Span[i]] is { } x)
+						if (allProperties.Length > index && allProperties.Span[index] is { MsgPackWriters: var (serialize, _) })
 						{
-							// The null forgiveness operators are safe because our filter would only have included
-							// this index if these values are non-null.
-							x.MsgPackWriters!.Value.Serialize(value, ref syncWriter, context);
+							serialize(value, ref syncWriter, context);
 						}
-						else if (unused?.TryGetValue(i, out RawMessagePack unusedValue) is true)
+						else if (unused?.TryGetValue(index, out RawMessagePack unusedValue) is true)
 						{
 							syncWriter.WriteRaw(unusedValue);
 						}
@@ -443,23 +442,25 @@ internal class ObjectArrayConverter<T>(
 				// Write all consecutive async properties.
 				for (; i < properties.Length; i++)
 				{
-					if (allProperties.Span[properties.Span[i]] is not PropertyAccessors<T> { PreferAsyncSerialization: true, MsgPackWriters: var (_, serializeAsync) })
+					int index = properties.Span[i];
+					if (allProperties.Length <= index || allProperties.Span[index] is not PropertyAccessors<T> { PreferAsyncSerialization: true, MsgPackWriters: var (_, serializeAsync) })
 					{
 						break;
 					}
 
-					writer.Write(static (ref MessagePackWriter w, int i) => w.Write(i), properties.Span[i]);
+					writer.Write(static (ref MessagePackWriter w, int key) => w.Write(key), index);
 					await serializeAsync(value, writer, context).ConfigureAwait(false);
 				}
 
 				int NextSyncBatchSize()
 				{
-					// We want to count the number of array elements need to be written up to the next async property.
+					// We want to count the number of map entries that need to be written up to the next async property.
 					for (int j = i; j < properties.Length; j++)
 					{
-						if (properties.Length > j)
+						int index = properties.Span[j];
+						if (allProperties.Length > index)
 						{
-							PropertyAccessors<T>? property = allProperties.Span[properties.Span[j]];
+							PropertyAccessors<T>? property = allProperties.Span[index];
 							if (property?.PreferAsyncSerialization is true && property.MsgPackWriters is not null)
 							{
 								return j - i;
@@ -467,17 +468,9 @@ internal class ObjectArrayConverter<T>(
 						}
 					}
 
-					// We didn't encounter any more async property readers.
+					// We didn't encounter any more async property writers.
 					return properties.Length - i;
 				}
-			}
-
-			if (unused is not null)
-			{
-				MessagePackWriter syncWriter = writer.CreateWriter();
-				unused.WriteMapTo(ref syncWriter);
-				writer.ReturnWriter(ref syncWriter);
-				await writer.FlushIfAppropriateAsync(context).ConfigureAwait(false);
 			}
 		}
 

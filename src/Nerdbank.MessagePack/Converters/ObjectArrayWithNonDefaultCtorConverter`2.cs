@@ -17,6 +17,7 @@ namespace Nerdbank.MessagePack.Converters;
 /// <param name="ctor">The data type's constructor helper.</param>
 /// <param name="parameters">Constructor parameter initializers, in array positions matching serialization indexes.</param>
 /// <param name="requiredParameters">The parameter shapes that must be present unless allowed by <paramref name="deserializeDefaultValuesPolicy"/>.</param>
+/// <param name="serializeDefaultValuesPolicy"><inheritdoc cref="ObjectArrayConverter{T}.ObjectArrayConverter" path="/param[@name='defaultValuesPolicy']"/></param>
 /// <param name="deserializeDefaultValuesPolicy">The policy to apply when deserializing properties.</param>
 internal class ObjectArrayWithNonDefaultCtorConverter<TDeclaringType, TArgumentState>(
 	PropertyAccessors<TDeclaringType>?[] properties,
@@ -25,7 +26,8 @@ internal class ObjectArrayWithNonDefaultCtorConverter<TDeclaringType, TArgumentS
 	Constructor<TArgumentState, TDeclaringType> ctor,
 	DeserializableProperty<TArgumentState>?[] parameters,
 	IReadOnlyList<IParameterShape> requiredParameters,
-	DeserializeDefaultValuesPolicy deserializeDefaultValuesPolicy) : ObjectArrayConverter<TDeclaringType>(properties, unusedDataProperty, null, [])
+	SerializeDefaultValuesPolicy serializeDefaultValuesPolicy,
+	DeserializeDefaultValuesPolicy deserializeDefaultValuesPolicy) : ObjectArrayConverter<TDeclaringType>(properties, unusedDataProperty, null, [], serializeDefaultValuesPolicy)
 	where TArgumentState : IArgumentState
 {
 	/// <inheritdoc/>

@@ -134,6 +134,101 @@ public partial class PropertySerializationPolicyTests : MessagePackSerializerTes
 	}
 
 	[Test, MatrixDataSource]
+	public async Task SparseRequiredKeys_WithoutPolicy_PreserveMapCompaction(bool async)
+	{
+		this.Serializer = this.Serializer with
+		{
+			SerializeDefaultValues = SerializeDefaultValuesPolicy.Required,
+		};
+
+		SparseRequiredKeyed value = new() { First = 1, Last = 2 };
+		SparseRequiredKeyed? roundtripped = async ? await this.RoundtripAsync(value) : this.Roundtrip(value);
+		Assert.Equal(value, roundtripped);
+		Assert.Equal("{0:1,1000:2}", this.Serializer.ConvertToJson(this.lastRoundtrippedMsgpack));
+	}
+
+	[Test, MatrixDataSource]
+	public async Task KeyedObjectWithUnusedData_ArrayAndMapEncoding_WithPolicy(bool async)
+	{
+		this.Serializer = this.Serializer with
+		{
+			PropertySerializationPolicy = new DelegatePropertySerializationPolicy((property, _) =>
+				typeof(IOmissible).IsAssignableFrom(property.PropertyType.Type)
+					? PropertySerializationBehavior.OmitDefaultValue
+					: PropertySerializationBehavior.Default),
+		};
+
+		// Array encoding with a true per-property predicate and preserved trailing unknown key > known property count.
+		Sequence<byte> singleInput = new();
+		MessagePackWriter singleWriter = new(singleInput);
+		singleWriter.WriteArrayHeader(2);
+		singleWriter.Write("hello");
+		singleWriter.Write(99);
+		singleWriter.Flush();
+
+		SingleKeyedWithUnused? single = async
+			? await this.Serializer.DeserializeAsync<SingleKeyedWithUnused>(new MemoryStream(singleInput.AsReadOnlySequence.ToArray()), this.TimeoutToken)
+			: this.Serializer.Deserialize<SingleKeyedWithUnused>(singleInput.AsReadOnlySequence, this.TimeoutToken);
+		Assert.NotNull(single);
+		Assert.Equal(new Omissible<string?>("hello"), single.First);
+
+		SingleKeyedWithUnused? singleRoundtripped = async ? await this.RoundtripAsync(single) : this.Roundtrip(single);
+		Assert.NotNull(singleRoundtripped);
+		Assert.Equal(single.First, singleRoundtripped.First);
+		Assert.Equal("""["hello",99]""", this.Serializer.ConvertToJson(this.lastRoundtrippedMsgpack));
+
+		// Map encoding forced by skipping known key 0 while retaining known key 1 and preserved unknown key 2.
+		Sequence<byte> mapInput = new();
+		MessagePackWriter mapWriter = new(mapInput);
+		mapWriter.WriteArrayHeader(3);
+		mapWriter.Write("drop");
+		mapWriter.Write(42);
+		mapWriter.Write("extra");
+		mapWriter.Flush();
+
+		KeyedWithUnused? keyed = async
+			? await this.Serializer.DeserializeAsync<KeyedWithUnused>(new MemoryStream(mapInput.AsReadOnlySequence.ToArray()), this.TimeoutToken)
+			: this.Serializer.Deserialize<KeyedWithUnused>(mapInput.AsReadOnlySequence, this.TimeoutToken);
+		Assert.NotNull(keyed);
+		keyed.First = Omissible<string?>.Unset;
+
+		KeyedWithUnused? keyedRoundtripped = async ? await this.RoundtripAsync(keyed) : this.Roundtrip(keyed);
+		Assert.NotNull(keyedRoundtripped);
+		Assert.False(keyedRoundtripped.First.IsSet);
+		Assert.Equal(42, keyedRoundtripped.Second);
+		Assert.Equal("""{1:42,2:"extra"}""", this.Serializer.ConvertToJson(this.lastRoundtrippedMsgpack));
+
+		// Re-serializing the round-tripped object confirms the preserved unknown entry survived map round-tripping once.
+		_ = async ? await this.RoundtripAsync(keyedRoundtripped) : this.Roundtrip(keyedRoundtripped);
+		Assert.Equal("""{1:42,2:"extra"}""", this.Serializer.ConvertToJson(this.lastRoundtrippedMsgpack));
+
+		// Map encoding with an async-preferring known property at key 1 followed by preserved unknown key 2.
+		Sequence<byte> asyncPropInput = new();
+		MessagePackWriter asyncPropWriter = new(asyncPropInput);
+		asyncPropWriter.WriteArrayHeader(3);
+		asyncPropWriter.Write("drop");
+		asyncPropWriter.WriteMapHeader(2);
+		asyncPropWriter.Write(nameof(NonEmptyStringsRecord.Id));
+		asyncPropWriter.Write(7);
+		asyncPropWriter.Write(nameof(NonEmptyStringsRecord.Label));
+		asyncPropWriter.Write("tag");
+		asyncPropWriter.Write("extra");
+		asyncPropWriter.Flush();
+
+		KeyedWithAsyncPropertyAndUnused? keyedAsync = async
+			? await this.Serializer.DeserializeAsync<KeyedWithAsyncPropertyAndUnused>(new MemoryStream(asyncPropInput.AsReadOnlySequence.ToArray()), this.TimeoutToken)
+			: this.Serializer.Deserialize<KeyedWithAsyncPropertyAndUnused>(asyncPropInput.AsReadOnlySequence, this.TimeoutToken);
+		Assert.NotNull(keyedAsync);
+		keyedAsync.First = Omissible<string?>.Unset;
+
+		KeyedWithAsyncPropertyAndUnused? keyedAsyncRoundtripped = async ? await this.RoundtripAsync(keyedAsync) : this.Roundtrip(keyedAsync);
+		Assert.NotNull(keyedAsyncRoundtripped);
+		Assert.False(keyedAsyncRoundtripped.First.IsSet);
+		Assert.Equal(new NonEmptyStringsRecord(7, "tag"), keyedAsyncRoundtripped.Nested);
+		Assert.Equal("""{1:{"Id":7,"Label":"tag"},2:"extra"}""", this.Serializer.ConvertToJson(this.lastRoundtrippedMsgpack));
+	}
+
+	[Test, MatrixDataSource]
 	public async Task UntypedPredicate_ConditionallyOmitsProperties(bool async)
 	{
 		this.Serializer = this.Serializer with
@@ -602,6 +697,52 @@ public partial class PropertySerializationPolicyTests : MessagePackSerializerTes
 		public Omissible<string?> Title { get; set; }
 
 		public Omissible<int> Count { get; set; }
+	}
+
+	[GenerateShape]
+	public partial record SparseRequiredKeyed
+	{
+		[Key(0)]
+		public required int First { get; init; }
+
+		[Key(1000)]
+		public required int Last { get; init; }
+	}
+
+	[GenerateShape]
+	public partial class SingleKeyedWithUnused
+	{
+		[Key(0)]
+		public Omissible<string?> First { get; set; }
+
+		[PropertyShape]
+		private UnusedDataPacket? UnusedData { get; set; }
+	}
+
+	[GenerateShape]
+	public partial class KeyedWithUnused
+	{
+		[Key(0)]
+		public Omissible<string?> First { get; set; }
+
+		[Key(1)]
+		public int Second { get; set; }
+
+		[PropertyShape]
+		private UnusedDataPacket? UnusedData { get; set; }
+	}
+
+	[GenerateShape]
+	public partial class KeyedWithAsyncPropertyAndUnused
+	{
+		[Key(0)]
+		public Omissible<string?> First { get; set; }
+
+		[Key(1)]
+		public NonEmptyStringsRecord? Nested { get; set; }
+
+		[PropertyShape]
+		private UnusedDataPacket? UnusedData { get; set; }
 	}
 
 	private sealed class TypedPredicatePolicy : TypeShapeVisitor, IPropertySerializationPolicy
