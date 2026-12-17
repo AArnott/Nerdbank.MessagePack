@@ -301,6 +301,17 @@ public partial class PropertySerializationPolicyTests : MessagePackSerializerTes
 		Assert.Equal(withAudit, auditResult);
 		Assert.Equal("""{"Id":5,"IncludeAudit":true,"AuditNote":"approved"}""", this.Serializer.ConvertToJson(this.lastRoundtrippedMsgpack));
 
+		// Interface predicate on value type (struct implementing IAuditable)
+		StructAuditedDocument structWithoutAudit = new(6, false, "secret");
+		StructAuditedDocument structAuditResult = async ? await this.RoundtripAsync(structWithoutAudit) : this.Roundtrip(structWithoutAudit);
+		Assert.Equal(new StructAuditedDocument(6, false, null), structAuditResult);
+		Assert.Equal("""{"Id":6,"IncludeAudit":false}""", this.Serializer.ConvertToJson(this.lastRoundtrippedMsgpack));
+
+		StructAuditedDocument structWithAudit = new(6, true, "approved");
+		structAuditResult = async ? await this.RoundtripAsync(structWithAudit) : this.Roundtrip(structWithAudit);
+		Assert.Equal(structWithAudit, structAuditResult);
+		Assert.Equal("""{"Id":6,"IncludeAudit":true,"AuditNote":"approved"}""", this.Serializer.ConvertToJson(this.lastRoundtrippedMsgpack));
+
 		// TypeShapeVisitor-built zero-boxing property getter predicate (non-empty strings only on NonEmptyStringsRecord)
 		NonEmptyStringsRecord emptyLabel = new(1, string.Empty);
 		NonEmptyStringsRecord? labelResult = async ? await this.RoundtripAsync(emptyLabel) : this.Roundtrip(emptyLabel);
@@ -384,6 +395,81 @@ public partial class PropertySerializationPolicyTests : MessagePackSerializerTes
 			: this.Serializer.Deserialize<TypeWithThrowingGetter>(withSecret.AsReadOnlySequence, this.TimeoutToken);
 		Assert.NotNull(deserialized);
 		Assert.Equal("from-wire", deserialized.ReadSecret());
+	}
+
+	[Test, MatrixDataSource]
+	public async Task KeyedNeverSerializeGetter_WithUnusedDataAtSameIndex_DoesNotInvokeGetter(bool async)
+	{
+		this.Serializer = this.Serializer with
+		{
+			PropertySerializationPolicy = new DelegatePropertySerializationPolicy((property, _) =>
+				property.Name == nameof(KeyedThrowingGetterWithUnused.SecretItems)
+					? PropertySerializationBehavior.NeverSerialize
+					: PropertySerializationBehavior.Default),
+		};
+
+		Sequence<byte> input = new();
+		MessagePackWriter writer = new(input);
+		writer.WriteArrayHeader(3);
+		writer.WriteArrayHeader(1);
+		writer.Write("from-wire");
+		writer.Write(42);
+		writer.Write("extra");
+		writer.Flush();
+
+		KeyedThrowingGetterWithUnused? deserialized = async
+			? await this.Serializer.DeserializeAsync<KeyedThrowingGetterWithUnused>(new MemoryStream(input.AsReadOnlySequence.ToArray()), this.TimeoutToken)
+			: this.Serializer.Deserialize<KeyedThrowingGetterWithUnused>(input.AsReadOnlySequence, this.TimeoutToken);
+		Assert.NotNull(deserialized);
+		Assert.Equal(42, deserialized.Value);
+
+		KeyedThrowingGetterWithUnused? roundtripped = async ? await this.RoundtripAsync(deserialized) : this.Roundtrip(deserialized);
+		Assert.NotNull(roundtripped);
+		Assert.Equal(42, roundtripped.Value);
+		Assert.Equal("""{1:42,2:"extra"}""", this.Serializer.ConvertToJson(this.lastRoundtrippedMsgpack));
+	}
+
+	[Test, MatrixDataSource]
+	public async Task RequiredInitProperties_WithOmitDefaultValue_RoundtripsAndUpdatesSchema(bool async, bool perfOverSchemaStability)
+	{
+		this.Serializer = this.Serializer with
+		{
+			PerfOverSchemaStability = perfOverSchemaStability,
+			PropertySerializationPolicy = new DelegatePropertySerializationPolicy((property, _) =>
+				typeof(IOmissible).IsAssignableFrom(property.PropertyType.Type)
+					? PropertySerializationBehavior.OmitDefaultValue
+					: PropertySerializationBehavior.Default),
+		};
+
+		RequiredInitPatch unset = new() { Id = 7, Title = Omissible<string?>.Unset };
+		RequiredInitPatch? roundtripped = async ? await this.RoundtripAsync(unset) : this.Roundtrip(unset);
+		Assert.Equal(unset, roundtripped);
+		Assert.Equal(
+			perfOverSchemaStability ? "[7]" : """{"Id":7}""",
+			this.Serializer.ConvertToJson(this.lastRoundtrippedMsgpack));
+
+		JsonObject schema = this.Serializer.GetJsonSchema(GetShape<RequiredInitPatch>());
+		JsonArray required = GetRequiredSchemaProperties<RequiredInitPatch>(schema);
+		Assert.Equal(perfOverSchemaStability ? "0" : nameof(RequiredInitPatch.Id), Assert.Single(required)!.GetValue<string>());
+	}
+
+	[Test]
+	public void IgnoredComputedProperty_DoesNotInvokePolicy()
+	{
+		List<string> observedProperties = [];
+		this.Serializer = this.Serializer with
+		{
+			PropertySerializationPolicy = new DelegatePropertySerializationPolicy((property, _) =>
+			{
+				observedProperties.Add(property.Name);
+				return PropertySerializationBehavior.Default;
+			}),
+		};
+
+		TypeWithComputedProperty? roundtripped = this.Roundtrip(new TypeWithComputedProperty { Value = 5 });
+		Assert.NotNull(roundtripped);
+		Assert.Equal(5, roundtripped.Value);
+		Assert.Equal([nameof(TypeWithComputedProperty.Value)], observedProperties);
 	}
 
 	[Test, MatrixDataSource]
@@ -634,6 +720,9 @@ public partial class PropertySerializationPolicyTests : MessagePackSerializerTes
 	public partial record struct StructOrder(int Id, decimal Discount, string? DiscountReason);
 
 	[GenerateShape]
+	public partial record struct StructAuditedDocument(int Id, bool IncludeAudit, string? AuditNote) : IAuditable;
+
+	[GenerateShape]
 	public partial record UpdateMetadataRequest(
 		int Id,
 		Omissible<string?> NewTitle,
@@ -743,6 +832,40 @@ public partial class PropertySerializationPolicyTests : MessagePackSerializerTes
 
 		[PropertyShape]
 		private UnusedDataPacket? UnusedData { get; set; }
+	}
+
+	[GenerateShape]
+	public partial class KeyedThrowingGetterWithUnused
+	{
+		public KeyedThrowingGetterWithUnused(int value)
+		{
+			this.Value = value;
+		}
+
+		[Key(0)]
+		public List<string> SecretItems => throw new InvalidOperationException("Getter should not be invoked when NeverSerialize is configured.");
+
+		[Key(1)]
+		public int Value { get; }
+
+		[PropertyShape]
+		private UnusedDataPacket? UnusedData { get; set; }
+	}
+
+	[GenerateShape]
+	public partial record RequiredInitPatch
+	{
+		public required int Id { get; init; }
+
+		public required Omissible<string?> Title { get; init; }
+	}
+
+	[GenerateShape]
+	public partial class TypeWithComputedProperty
+	{
+		public int Value { get; set; }
+
+		public int Computed => this.Value * 2;
 	}
 
 	private sealed class TypedPredicatePolicy : TypeShapeVisitor, IPropertySerializationPolicy

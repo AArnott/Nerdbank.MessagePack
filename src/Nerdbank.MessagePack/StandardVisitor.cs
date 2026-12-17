@@ -437,6 +437,11 @@ internal class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc
 		ConverterResult converter = this.GetConverterForMemberOrParameter(propertyShape.PropertyType, propertyShape.AttributeProvider);
 		MessagePackConverter<TPropertyType>? typedConverter = (MessagePackConverter<TPropertyType>?)converter.Value;
 
+		if (constructorParameterShape is null && !propertyShape.HasSetter && !(propertyShape.HasGetter && converter.Value is IDeserializeInto<TPropertyType>))
+		{
+			return null;
+		}
+
 		(SerializeProperty<TDeclaringType>, SerializePropertyAsync<TDeclaringType>)? msgpackWriters = null;
 		Func<TDeclaringType, bool>? shouldSerialize = null;
 
@@ -451,7 +456,7 @@ internal class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc
 			PropertySerializationBehavior.SerializationMode.OmitDefaultValue => true,
 			_ => false,
 		};
-		bool mustOmitWhenSkipped = behavior.Mode is not PropertySerializationBehavior.SerializationMode.Default;
+		bool mustOmitWhenSkipped = behavior.Mode is not (PropertySerializationBehavior.SerializationMode.Default or PropertySerializationBehavior.SerializationMode.AlwaysSerialize);
 		bool neverSerialize = behavior.Mode == PropertySerializationBehavior.SerializationMode.NeverSerialize;
 		Func<object, object?, bool>? untypedPredicate = behavior.Mode == PropertySerializationBehavior.SerializationMode.UntypedPredicate
 			? (Func<object, object?, bool>)behavior.Predicate!
@@ -460,12 +465,20 @@ internal class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc
 		Func<TDeclaringType, bool>? customTypedPredicate = null;
 		if (behavior.Mode == PropertySerializationBehavior.SerializationMode.TypedPredicate)
 		{
-			if (behavior.Predicate is not Func<TDeclaringType, bool> typedPredicate)
+			if (behavior.Predicate is Func<TDeclaringType, bool> typedPredicate)
+			{
+				customTypedPredicate = typedPredicate;
+			}
+			else if (typeof(TDeclaringType).IsValueType &&
+				behavior.PredicateDeclaringType?.IsAssignableFrom(typeof(TDeclaringType)) is true &&
+				behavior.BoxedPredicate is { } boxedPredicate)
+			{
+				customTypedPredicate = obj => boxedPredicate(obj!);
+			}
+			else
 			{
 				throw new MessagePackSerializationException($"The predicate returned by {nameof(IPropertySerializationPolicy)} for property '{propertyShape.DeclaringType.Type.FullName}.{propertyShape.Name}' expects declaring type '{behavior.PredicateDeclaringType?.FullName}', which is not compatible with '{typeof(TDeclaringType).FullName}'.");
 			}
-
-			customTypedPredicate = typedPredicate;
 		}
 
 		// We'll break up the significant conditioned blocks into local functions to reduce the amount of time spent JITting whole code blocks that won't run.
@@ -567,7 +580,6 @@ internal class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc
 			}
 		}
 
-		bool suppressIfNoConstructorParameter = true;
 		(DeserializeProperty<TDeclaringType>, DeserializePropertyAsync<TDeclaringType>)? msgpackReaders = null;
 		if (propertyShape.HasSetter)
 		{
@@ -628,7 +640,6 @@ internal class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc
 							}
 						};
 				msgpackReaders = (deserialize, deserializeAsync);
-				suppressIfNoConstructorParameter = false;
 			}
 		}
 		else if (propertyShape.HasGetter && converter.Value is IDeserializeInto<TPropertyType> inflater)
@@ -639,7 +650,6 @@ internal class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc
 				// The property has no setter, but it has a getter and the property type is a collection.
 				// So we'll assume the declaring type initializes the collection in its constructor,
 				// and we'll just deserialize into it.
-				suppressIfNoConstructorParameter = false;
 				Getter<TDeclaringType, TPropertyType> getter = propertyShape.GetGetter();
 				DeserializeProperty<TDeclaringType> deserialize = (ref TDeclaringType container, ref MessagePackReader reader, in SerializationContext context) =>
 				{
@@ -685,11 +695,6 @@ internal class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc
 				};
 				msgpackReaders = (deserialize, deserializeAsync);
 			}
-		}
-
-		if (suppressIfNoConstructorParameter && constructorParameterShape is null)
-		{
-			return null;
 		}
 
 		if (!converter.Success)

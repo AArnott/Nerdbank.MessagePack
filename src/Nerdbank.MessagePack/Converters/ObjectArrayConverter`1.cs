@@ -1004,11 +1004,7 @@ internal class ObjectArrayConverter<T>(
 		int firstSkippedMandatoryIndex = -1;
 		for (int i = 0; i < maxCount; i++)
 		{
-			if (unused?.ContainsKey(i) is true)
-			{
-				include[propertyCount++] = i;
-			}
-			else if (propertiesSpan.Length > i && propertiesSpan[i] is { MsgPackWriters: not null } property)
+			if (propertiesSpan.Length > i && propertiesSpan[i] is { MsgPackWriters: not null } property)
 			{
 				if (property.ShouldSerialize?.Invoke(value) is not false)
 				{
@@ -1018,6 +1014,10 @@ internal class ObjectArrayConverter<T>(
 				{
 					firstSkippedMandatoryIndex = i;
 				}
+			}
+			else if (unused?.ContainsKey(i) is true)
+			{
+				include[propertyCount++] = i;
 			}
 		}
 

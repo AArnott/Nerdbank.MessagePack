@@ -26,17 +26,20 @@ public readonly struct PropertySerializationBehavior
 	private readonly SerializationMode mode;
 	private readonly Delegate? predicate;
 	private readonly Type? predicateDeclaringType;
+	private readonly Func<object, bool>? boxedPredicate;
 
 	private PropertySerializationBehavior(
 		SerializationMode mode,
 		bool allowMissingOnDeserialize,
 		Delegate? predicate = null,
-		Type? predicateDeclaringType = null)
+		Type? predicateDeclaringType = null,
+		Func<object, bool>? boxedPredicate = null)
 	{
 		this.mode = mode;
 		this.AllowMissingOnDeserialize = allowMissingOnDeserialize;
 		this.predicate = predicate;
 		this.predicateDeclaringType = predicateDeclaringType;
+		this.boxedPredicate = boxedPredicate;
 	}
 
 	/// <summary>
@@ -147,6 +150,11 @@ public readonly struct PropertySerializationBehavior
 	internal Type? PredicateDeclaringType => this.predicateDeclaringType;
 
 	/// <summary>
+	/// Gets an adapter that invokes <see cref="Predicate"/> through a boxed instance when a value-type declaring object implements a reference-type <see cref="PredicateDeclaringType"/> (such as an interface).
+	/// </summary>
+	internal Func<object, bool>? BoxedPredicate => this.boxedPredicate;
+
+	/// <summary>
 	/// Creates a behavior that serializes the property only when <paramref name="shouldSerialize"/> returns <see langword="true"/>.
 	/// </summary>
 	/// <param name="shouldSerialize">
@@ -162,10 +170,10 @@ public readonly struct PropertySerializationBehavior
 
 	/// <summary>
 	/// Creates a behavior that serializes the property only when <paramref name="shouldSerialize"/> returns <see langword="true"/>,
-	/// avoiding boxing of value-type declaring objects and property values.
+	/// avoiding boxing of value-type declaring objects and property values when <typeparamref name="TDeclaringType"/> matches the declaring type.
 	/// </summary>
 	/// <typeparam name="TDeclaringType">
-	/// The declaring type of the property (or a base class or interface of a reference-type declaring type).
+	/// The declaring type of the property, or a base class or interface that it derives from or implements.
 	/// </typeparam>
 	/// <param name="shouldSerialize">
 	/// A thread-safe predicate receiving the containing object instance,
@@ -175,6 +183,9 @@ public readonly struct PropertySerializationBehavior
 	public static PropertySerializationBehavior When<TDeclaringType>(Func<TDeclaringType, bool> shouldSerialize)
 	{
 		Requires.NotNull(shouldSerialize);
-		return new(SerializationMode.TypedPredicate, allowMissingOnDeserialize: true, shouldSerialize, typeof(TDeclaringType));
+		Func<object, bool>? boxedPredicate = typeof(TDeclaringType).IsValueType
+			? null
+			: obj => shouldSerialize((TDeclaringType)obj);
+		return new(SerializationMode.TypedPredicate, allowMissingOnDeserialize: true, shouldSerialize, typeof(TDeclaringType), boxedPredicate);
 	}
 }

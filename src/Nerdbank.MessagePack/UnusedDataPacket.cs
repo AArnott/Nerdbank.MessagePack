@@ -159,18 +159,5 @@ public abstract class UnusedDataPacket
 		/// <param name="index">The index.</param>
 		/// <returns><see langword="true"/> if a value is defined at the index; <see langword="false" /> otherwise.</returns>
 		internal bool ContainsKey(int index) => this.values.ContainsKey(index);
-
-		/// <summary>
-		/// Writes the index/value pairs to the writer (for map mode).
-		/// </summary>
-		/// <param name="writer">The writer to use.</param>
-		internal void WriteMapTo(ref MessagePackWriter writer)
-		{
-			foreach (KeyValuePair<int, RawMessagePack> kvp in this.values)
-			{
-				writer.Write(kvp.Key);
-				writer.WriteRaw(kvp.Value);
-			}
-		}
 	}
 }
