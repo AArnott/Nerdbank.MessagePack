@@ -1,4 +1,4 @@
-// Copyright (c) Andrew Arnott. All rights reserved.
+﻿// Copyright (c) Andrew Arnott. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 #pragma warning disable DuckTyping // Experimental API
@@ -142,7 +142,7 @@ internal class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc
 								StringEncoding.GetEncodedStringBytes(propertyName, out ReadOnlyMemory<byte> utf8Bytes, out ReadOnlyMemory<byte> msgpackEncoded);
 								if (accessors.MsgPackWriters is var (serialize, serializeAsync))
 								{
-									serializable.Add(new(propertyName, msgpackEncoded, serialize, serializeAsync, accessors.Converter, accessors.ShouldSerialize, property));
+									serializable.Add(new(propertyName, msgpackEncoded.ToArray(), serialize, serializeAsync, accessors.Converter, accessors.ShouldSerialize, property));
 								}
 
 								if (accessors.MsgPackReaders is var (deserialize, deserializeAsync))
@@ -476,20 +476,7 @@ internal class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc
 				}
 				else if (DirectPrimitiveConverter<TPropertyType>.IsSupported(typedConverter))
 				{
-					// Inlining primitive codecs here expands each containing object converter enough to make its hot loop slower.
-					serialize =
-						[MethodImpl(MethodImplOptions.NoInlining)]
-					(in TDeclaringType container, ref MessagePackWriter writer, in SerializationContext context) =>
-						{
-							try
-							{
-								DirectPrimitiveConverter<TPropertyType>.Write(ref writer, getter(ref Unsafe.AsRef(in container)));
-							}
-							catch (Exception ex) when (MessagePackConverter.ShouldWrapSerializationException(ex, context.CancellationToken))
-							{
-								throw new MessagePackSerializationException(CreateWriteFailMessage(propertyShape), ex);
-							}
-						};
+					serialize = DirectPrimitiveConverter<TPropertyType>.CreateSerializer(getter, propertyShape);
 				}
 				else
 				{
@@ -542,20 +529,7 @@ internal class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc
 				}
 				else if (DirectPrimitiveConverter<TPropertyType>.IsSupported(typedConverter))
 				{
-					// Inlining primitive codecs here expands each containing object converter enough to make its hot loop slower.
-					deserialize =
-						[MethodImpl(MethodImplOptions.NoInlining)]
-					(ref TDeclaringType container, ref MessagePackReader reader, in SerializationContext context) =>
-						{
-							try
-							{
-								setter(ref container, DirectPrimitiveConverter<TPropertyType>.Read(ref reader)!);
-							}
-							catch (Exception ex) when (MessagePackConverter.ShouldWrapSerializationException(ex, context.CancellationToken))
-							{
-								throw new MessagePackSerializationException(CreateReadFailMessage(propertyShape), ex);
-							}
-						};
+					deserialize = DirectPrimitiveConverter<TPropertyType>.CreateDeserializer(setter, propertyShape);
 				}
 				else
 				{
@@ -1450,39 +1424,112 @@ internal class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc
 			=> (typeof(T) == typeof(int) && converter.GetType() == typeof(Int32Converter))
 				|| (typeof(T) == typeof(string) && converter.GetType() == typeof(Converters.StringConverter));
 
-		internal static T? Read(ref MessagePackReader reader)
+		/// <summary>
+		/// Creates a property serializer that encodes the primitive directly rather than through its converter.
+		/// </summary>
+		/// <remarks>
+		/// The returned delegate is produced by a method that is generic only over <typeparamref name="TDeclaringType"/>,
+		/// so that its body contains no <typeparamref name="T"/>-dependent code requiring runtime generic dictionary lookups
+		/// when it runs as shared generic code.
+		/// </remarks>
+		internal static SerializeProperty<TDeclaringType> CreateSerializer<TDeclaringType>(Getter<TDeclaringType, T> getter, IPropertyShape propertyShape)
 		{
 			if (typeof(T) == typeof(int))
 			{
-				int value = reader.ReadInt32();
-				return Unsafe.As<int, T>(ref value);
+				return DirectPrimitiveDelegates<TDeclaringType>.CreateInt32Serializer((Getter<TDeclaringType, int>)(object)getter, propertyShape);
 			}
 
 			if (typeof(T) == typeof(string))
 			{
-				string? value = reader.ReadString();
-				return Unsafe.As<string?, T?>(ref value);
+				return DirectPrimitiveDelegates<TDeclaringType>.CreateStringSerializer((Getter<TDeclaringType, string>)(object)getter, propertyShape);
 			}
 
 			throw new UnreachableException();
 		}
 
-		internal static void Write(ref MessagePackWriter writer, in T? value)
+		/// <inheritdoc cref="CreateSerializer{TDeclaringType}(Getter{TDeclaringType, T}, IPropertyShape)" path="/remarks"/>
+		/// <summary>
+		/// Creates a property deserializer that decodes the primitive directly rather than through its converter.
+		/// </summary>
+		internal static DeserializeProperty<TDeclaringType> CreateDeserializer<TDeclaringType>(Setter<TDeclaringType, T> setter, IPropertyShape propertyShape)
 		{
 			if (typeof(T) == typeof(int))
 			{
-				writer.Write(Unsafe.As<T?, int>(ref Unsafe.AsRef(in value)));
-				return;
+				return DirectPrimitiveDelegates<TDeclaringType>.CreateInt32Deserializer((Setter<TDeclaringType, int>)(object)setter, propertyShape);
 			}
 
 			if (typeof(T) == typeof(string))
 			{
-				writer.Write(Unsafe.As<T?, string?>(ref Unsafe.AsRef(in value)));
-				return;
+				return DirectPrimitiveDelegates<TDeclaringType>.CreateStringDeserializer((Setter<TDeclaringType, string?>)(object)setter, propertyShape);
 			}
 
 			throw new UnreachableException();
 		}
+	}
+
+	/// <summary>
+	/// Creates property delegates for directly encoded primitives, closing only over the declaring type.
+	/// </summary>
+	/// <typeparam name="TDeclaringType">The type that declares the property.</typeparam>
+	private static class DirectPrimitiveDelegates<TDeclaringType>
+	{
+		// Inlining primitive codecs here expands each containing object converter enough to make its hot loop slower,
+		// so each delegate body is marked NoInlining.
+		internal static SerializeProperty<TDeclaringType> CreateInt32Serializer(Getter<TDeclaringType, int> getter, IPropertyShape propertyShape)
+			=> [MethodImpl(MethodImplOptions.NoInlining)]
+		(in TDeclaringType container, ref MessagePackWriter writer, in SerializationContext context) =>
+			{
+				try
+				{
+					writer.Write(getter(ref Unsafe.AsRef(in container)));
+				}
+				catch (Exception ex) when (MessagePackConverter.ShouldWrapSerializationException(ex, context.CancellationToken))
+				{
+					throw new MessagePackSerializationException(CreateWriteFailMessage(propertyShape), ex);
+				}
+			};
+
+		internal static SerializeProperty<TDeclaringType> CreateStringSerializer(Getter<TDeclaringType, string> getter, IPropertyShape propertyShape)
+			=> [MethodImpl(MethodImplOptions.NoInlining)]
+		(in TDeclaringType container, ref MessagePackWriter writer, in SerializationContext context) =>
+			{
+				try
+				{
+					writer.Write(getter(ref Unsafe.AsRef(in container)));
+				}
+				catch (Exception ex) when (MessagePackConverter.ShouldWrapSerializationException(ex, context.CancellationToken))
+				{
+					throw new MessagePackSerializationException(CreateWriteFailMessage(propertyShape), ex);
+				}
+			};
+
+		internal static DeserializeProperty<TDeclaringType> CreateInt32Deserializer(Setter<TDeclaringType, int> setter, IPropertyShape propertyShape)
+			=> [MethodImpl(MethodImplOptions.NoInlining)]
+		(ref TDeclaringType container, ref MessagePackReader reader, in SerializationContext context) =>
+			{
+				try
+				{
+					setter(ref container, reader.ReadInt32());
+				}
+				catch (Exception ex) when (MessagePackConverter.ShouldWrapSerializationException(ex, context.CancellationToken))
+				{
+					throw new MessagePackSerializationException(CreateReadFailMessage(propertyShape), ex);
+				}
+			};
+
+		internal static DeserializeProperty<TDeclaringType> CreateStringDeserializer(Setter<TDeclaringType, string?> setter, IPropertyShape propertyShape)
+			=> [MethodImpl(MethodImplOptions.NoInlining)]
+		(ref TDeclaringType container, ref MessagePackReader reader, in SerializationContext context) =>
+			{
+				try
+				{
+					setter(ref container, reader.ReadString());
+				}
+				catch (Exception ex) when (MessagePackConverter.ShouldWrapSerializationException(ex, context.CancellationToken))
+				{
+					throw new MessagePackSerializationException(CreateReadFailMessage(propertyShape), ex);
+				}
+			};
 	}
 
 	/// <summary>
