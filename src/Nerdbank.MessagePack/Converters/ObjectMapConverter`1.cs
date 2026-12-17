@@ -16,15 +16,15 @@ namespace Nerdbank.MessagePack.Converters;
 /// <param name="unusedDataProperty">The special <see cref="UnusedDataPacket"/> property, if declared.</param>
 /// <param name="constructor">The default constructor, if present.</param>
 /// <param name="propertyShapes">The property shapes.</param>
-/// <param name="defaultValuesPolicy">The policy for whether to serialize properties. When not <see cref="SerializeDefaultValuesPolicy.Always"/>, the <see cref="SerializableProperty{TDeclaringType}.ShouldSerialize"/> property will be consulted prior to serialization.</param>
 internal class ObjectMapConverter<T>(
 	MapSerializableProperties<T> serializable,
 	MapDeserializableProperties<T>? deserializable,
 	DirectPropertyAccess<T, UnusedDataPacket>? unusedDataProperty,
 	Func<T>? constructor,
-	IReadOnlyList<IPropertyShape> propertyShapes,
-	SerializeDefaultValuesPolicy defaultValuesPolicy) : ObjectConverterBase<T>, IUnknownUnionCaseFallback<T>
+	IReadOnlyList<IPropertyShape> propertyShapes) : ObjectConverterBase<T>, IUnknownUnionCaseFallback<T>
 {
+	private readonly bool hasConditionalProperties = HasConditionalProperties(serializable.Properties.Span);
+
 	/// <inheritdoc/>
 	public override bool PreferAsyncSerialization => true;
 
@@ -78,7 +78,7 @@ internal class ObjectMapConverter<T>(
 
 		context.DepthStep();
 
-		if (defaultValuesPolicy != SerializeDefaultValuesPolicy.Always && serializable.Properties.Length > 0)
+		if (this.hasConditionalProperties)
 		{
 			SerializableProperty<T>[] include = ArrayPool<SerializableProperty<T>>.Shared.Rent(serializable.Properties.Length);
 			try
@@ -129,7 +129,7 @@ internal class ObjectMapConverter<T>(
 		SerializableProperty<T>[]? borrowedArray = null;
 		try
 		{
-			if (defaultValuesPolicy != SerializeDefaultValuesPolicy.Always && serializable.Properties.Length > 0)
+			if (this.hasConditionalProperties)
 			{
 				borrowedArray = ArrayPool<SerializableProperty<T>>.Shared.Rent(serializable.Properties.Length);
 				propertiesToSerialize = this.GetPropertiesToSerialize(value, borrowedArray.AsMemory());
@@ -445,7 +445,8 @@ internal class ObjectMapConverter<T>(
 
 				properties.Add(property.Name, propertySchema);
 
-				if (associatedParameter?.IsRequired is true)
+				// Only describe a property as required if it is required on deserialization and guaranteed to be written.
+				if (associatedParameter?.IsRequired is true && !property.AllowMissingOnDeserialize && property.ShouldSerialize is null)
 				{
 					(required ??= []).Add((JsonNode)property.Name);
 				}
@@ -453,13 +454,9 @@ internal class ObjectMapConverter<T>(
 
 			schema["properties"] = properties;
 
-			// Only describe the properties as required if we guarantee that we'll write them.
-			if ((defaultValuesPolicy & SerializeDefaultValuesPolicy.Required) == SerializeDefaultValuesPolicy.Required)
+			if (required is not null)
 			{
-				if (required is not null)
-				{
-					schema["required"] = required;
-				}
+				schema["required"] = required;
 			}
 		}
 
@@ -576,6 +573,19 @@ internal class ObjectMapConverter<T>(
 	private protected virtual bool TryMatchPropertyName(ReadOnlySpan<byte> propertyName, string expectedName)
 	{
 		return deserializable?.Readers?.TryGetValue(propertyName, out DeserializableProperty<T>? propertyReader) is true && propertyReader.Name == expectedName;
+	}
+
+	private static bool HasConditionalProperties(ReadOnlySpan<SerializableProperty<T>> properties)
+	{
+		for (int i = 0; i < properties.Length; i++)
+		{
+			if (properties[i].ShouldSerialize is not null)
+			{
+				return true;
+			}
+		}
+
+		return false;
 	}
 
 	private Memory<SerializableProperty<T>> GetPropertiesToSerialize(in T value, Memory<SerializableProperty<T>> include)

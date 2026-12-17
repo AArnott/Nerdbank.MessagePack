@@ -100,9 +100,9 @@ internal abstract class ObjectConverterBase<T> : MessagePackConverter<T>
 	/// </summary>
 	/// <typeparam name="TArgumentState">The argument state type.</typeparam>
 	/// <param name="argumentState">The argument state.</param>
-	/// <param name="parameters">The parameter shapes.</param>
+	/// <param name="requiredParameters">The parameter shapes that must be present unless allowed by <paramref name="defaultValuesPolicy"/>.</param>
 	/// <param name="defaultValuesPolicy">The policy applied to this deserialization.</param>
-	protected static void ThrowIfMissingRequiredProperties<TArgumentState>(in TArgumentState argumentState, IReadOnlyList<IParameterShape> parameters, DeserializeDefaultValuesPolicy defaultValuesPolicy)
+	protected static void ThrowIfMissingRequiredProperties<TArgumentState>(in TArgumentState argumentState, IReadOnlyList<IParameterShape> requiredParameters, DeserializeDefaultValuesPolicy defaultValuesPolicy)
 		where TArgumentState : IArgumentState
 	{
 		if ((defaultValuesPolicy & DeserializeDefaultValuesPolicy.AllowMissingValuesForRequiredProperties) == DeserializeDefaultValuesPolicy.AllowMissingValuesForRequiredProperties)
@@ -111,22 +111,25 @@ internal abstract class ObjectConverterBase<T> : MessagePackConverter<T>
 			return;
 		}
 
-		if (argumentState.AreRequiredArgumentsSet)
+		if (argumentState.AreRequiredArgumentsSet || requiredParameters.Count == 0)
 		{
 			// No missing required properties.
 			return;
 		}
 
-		List<string> missingRequiredParams = [];
-		foreach (IParameterShape parameter in parameters)
+		List<string>? missingRequiredParams = null;
+		foreach (IParameterShape parameter in requiredParameters)
 		{
 			if (parameter.IsRequired && !argumentState.IsArgumentSet(parameter.Position))
 			{
-				missingRequiredParams.Add(parameter.Name);
+				(missingRequiredParams ??= []).Add(parameter.Name);
 			}
 		}
 
-		Throw($"Missing required properties: {string.Join(", ", missingRequiredParams)}");
+		if (missingRequiredParams is not null)
+		{
+			Throw($"Missing required properties: {string.Join(", ", missingRequiredParams)}");
+		}
 
 		[DoesNotReturn]
 		static void Throw(string message)

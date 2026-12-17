@@ -156,3 +156,57 @@ namespace CustomComparerOnParameter
         [UseComparer(typeof(StringComparer), nameof(StringComparer.OrdinalIgnoreCase))] Dictionary<string, Person> ChildrenByName);
     #endregion
 }
+
+namespace PropertySerializationPolicySample
+{
+    #region PropertySerializationPolicy
+    public interface IOmissible
+    {
+        bool IsSet { get; }
+    }
+
+    public readonly struct Omissible<T> : IOmissible
+    {
+        public Omissible(T? value)
+        {
+            this.Value = value;
+            this.IsSet = true;
+        }
+
+        public static Omissible<T> Unset => default;
+
+        public bool IsSet { get; }
+
+        public T? Value { get; }
+    }
+
+    public record Order(int Id, decimal Discount, string? DiscountReason);
+
+    class Example
+    {
+        void ConfigureSerializer()
+        {
+            var serializer = new MessagePackSerializer
+            {
+                PropertySerializationPolicy = new DelegatePropertySerializationPolicy((property, _) =>
+                {
+                    // Omit any Omissible<T> property when left at its default (Unset) state,
+                    // while allowing it to be absent when deserializing positional records.
+                    if (typeof(IOmissible).IsAssignableFrom(property.PropertyType.Type))
+                    {
+                        return PropertySerializationBehavior.OmitDefaultValue;
+                    }
+
+                    // Conditionally serialize a specific property with a strongly typed predicate.
+                    if (property.DeclaringType.Type == typeof(Order) && property.Name == nameof(Order.DiscountReason))
+                    {
+                        return PropertySerializationBehavior.When<Order>(order => order.Discount > 0);
+                    }
+
+                    return PropertySerializationBehavior.Default;
+                }),
+            };
+        }
+    }
+    #endregion
+}
