@@ -93,7 +93,7 @@ internal class ObjectMapConverter<T>(
 		}
 		else
 		{
-			WriteProperties(ref writer, value, serializable.Properties.Span, unusedDataProperty, this.conditionalPropertyNames, context);
+			WriteProperties(ref writer, value, serializable.Properties.Span, unusedDataProperty, null, context);
 		}
 
 		callbacks?.OnAfterSerialize();
@@ -596,7 +596,7 @@ internal class ObjectMapConverter<T>(
 		{
 			if (properties[i].ShouldSerialize is not null)
 			{
-				(names ??= new(ByteMemoryEqualityComparer.Ordinal)).Add(properties[i].PropertyNameUtf8);
+				(names ??= new(ByteMemoryEqualityComparer.Ordinal)).Add(StringEncoding.UTF8.GetBytes(properties[i].Name));
 			}
 		}
 

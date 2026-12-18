@@ -10,24 +10,17 @@ namespace Nerdbank.MessagePack;
 /// </summary>
 /// <remarks>
 /// <para>
-/// When a property is configured with an omitting behavior (<see cref="NeverSerialize"/>, <see cref="OmitDefaultValue"/>, or <see cref="When(Func{object, object?, bool})"/> / <see cref="When{TDeclaringType}(Func{TDeclaringType, bool})"/>),
-/// <see cref="AllowMissingOnDeserialize"/> defaults to <see langword="true"/> so that omitted properties can round-trip
-/// without failing required-property validation on deserialization.
-/// Use a <see langword="with"/> expression to override <see cref="AllowMissingOnDeserialize"/> independently for any behavior.
+/// Omitting behaviors (<see cref="NeverSerialize"/>, <see cref="OmitDefaultValue"/>, and <see cref="When(Func{object, object?, bool})"/> / <see cref="When{TDeclaringType}(Func{TDeclaringType, bool})"/>)
+/// default <see cref="AllowMissingOnDeserialize"/> to <see langword="true"/> so omitted properties can round-trip on types with required members or positional constructors.
+/// Use a <see langword="with"/> expression to override <see cref="AllowMissingOnDeserialize"/> independently.
 /// </para>
 /// <para>
-/// For objects serialized as arrays (via <see cref="KeyAttribute"/> or <see cref="MessagePackSerializer.PerfOverSchemaStability"/>),
-/// when a property configured with a non-default omitting behavior is skipped before a later serialized property,
-/// the object is encoded as an integer-keyed map so that the skipped property is omitted rather than serialized into an array slot.
+/// For array-encoded objects, skipping a property configured with a non-default omitting behavior before a later serialized property
+/// switches the object to integer-keyed map encoding so the skipped property is omitted rather than written into an array slot.
 /// </para>
 /// </remarks>
 public readonly struct PropertySerializationBehavior
 {
-	private readonly SerializationMode mode;
-	private readonly Delegate? predicate;
-	private readonly Type? predicateDeclaringType;
-	private readonly Func<object, bool>? boxedPredicate;
-
 	private PropertySerializationBehavior(
 		SerializationMode mode,
 		bool allowMissingOnDeserialize,
@@ -35,51 +28,37 @@ public readonly struct PropertySerializationBehavior
 		Type? predicateDeclaringType = null,
 		Func<object, bool>? boxedPredicate = null)
 	{
-		this.mode = mode;
+		this.Mode = mode;
 		this.AllowMissingOnDeserialize = allowMissingOnDeserialize;
-		this.predicate = predicate;
-		this.predicateDeclaringType = predicateDeclaringType;
-		this.boxedPredicate = boxedPredicate;
+		this.Predicate = predicate;
+		this.PredicateDeclaringType = predicateDeclaringType;
+		this.BoxedPredicate = boxedPredicate;
 	}
 
-	/// <summary>
-	/// Enumerates the serialization modes represented by <see cref="PropertySerializationBehavior"/>.
-	/// </summary>
+	/// <summary>Enumerates the serialization modes represented by <see cref="PropertySerializationBehavior"/>.</summary>
 	internal enum SerializationMode : byte
 	{
-		/// <summary>
-		/// Defer serialization behavior to <see cref="MessagePackSerializer.SerializeDefaultValues"/>.
-		/// </summary>
+		/// <summary>Defer to <see cref="MessagePackSerializer.SerializeDefaultValues"/>.</summary>
 		Default = 0,
 
-		/// <summary>
-		/// Always serialize the property, overriding <see cref="MessagePackSerializer.SerializeDefaultValues"/>.
-		/// </summary>
+		/// <summary>Always serialize the property.</summary>
 		AlwaysSerialize = 1,
 
-		/// <summary>
-		/// Never serialize the property.
-		/// </summary>
+		/// <summary>Never serialize the property.</summary>
 		NeverSerialize = 2,
 
-		/// <summary>
-		/// Omit the property when its value equals its default value.
-		/// </summary>
+		/// <summary>Omit the property when its value equals its default value.</summary>
 		OmitDefaultValue = 3,
 
-		/// <summary>
-		/// Evaluate an untyped <see cref="Func{T1, T2, TResult}"/> predicate to decide whether to serialize the property.
-		/// </summary>
+		/// <summary>Evaluate an untyped <see cref="Func{T1, T2, TResult}"/> predicate.</summary>
 		UntypedPredicate = 4,
 
-		/// <summary>
-		/// Evaluate a strongly typed <see cref="Func{T, TResult}"/> predicate to decide whether to serialize the property.
-		/// </summary>
+		/// <summary>Evaluate a typed <see cref="Func{T, TResult}"/> predicate.</summary>
 		TypedPredicate = 5,
 	}
 
 	/// <summary>
-	/// Gets the default behavior, which defers to <see cref="MessagePackSerializer.SerializeDefaultValues"/>
+	/// Gets the default behavior, deferring to <see cref="MessagePackSerializer.SerializeDefaultValues"/>
 	/// and <see cref="MessagePackSerializer.DeserializeDefaultValues"/>.
 	/// </summary>
 	public static PropertySerializationBehavior Default => default;
@@ -87,22 +66,13 @@ public readonly struct PropertySerializationBehavior
 	/// <summary>
 	/// Gets a behavior that always serializes the property, overriding <see cref="MessagePackSerializer.SerializeDefaultValues"/>.
 	/// </summary>
-	/// <remarks>
-	/// <see cref="AllowMissingOnDeserialize"/> defaults to <see langword="false"/>.
-	/// </remarks>
 	public static PropertySerializationBehavior AlwaysSerialize => new(SerializationMode.AlwaysSerialize, allowMissingOnDeserialize: false);
 
 	/// <summary>
-	/// Gets a behavior that always omits the property during serialization.
+	/// Gets a behavior that always omits the property during serialization while still deserializing it if present.
 	/// </summary>
 	/// <remarks>
-	/// <para>
-	/// The property is still deserialized if present in the MessagePack stream.
 	/// To exclude a member from both serialization and deserialization, apply <see cref="PropertyShapeAttribute.Ignore"/> instead.
-	/// </para>
-	/// <para>
-	/// <see cref="AllowMissingOnDeserialize"/> defaults to <see langword="true"/>.
-	/// </para>
 	/// </remarks>
 	public static PropertySerializationBehavior NeverSerialize => new(SerializationMode.NeverSerialize, allowMissingOnDeserialize: true);
 
@@ -110,16 +80,6 @@ public readonly struct PropertySerializationBehavior
 	/// Gets a behavior that omits the property when its value equals its default value,
 	/// overriding <see cref="MessagePackSerializer.SerializeDefaultValues"/> for this property.
 	/// </summary>
-	/// <remarks>
-	/// <para>
-	/// Default values are determined in the same manner as <see cref="MessagePackSerializer.SerializeDefaultValues"/>:
-	/// primary constructor default parameter values, <see cref="System.ComponentModel.DefaultValueAttribute"/>, or <see langword="default"/> for the property type,
-	/// compared using <see cref="EqualityComparer{T}.Default"/> without boxing value types.
-	/// </para>
-	/// <para>
-	/// <see cref="AllowMissingOnDeserialize"/> defaults to <see langword="true"/>.
-	/// </para>
-	/// </remarks>
 	public static PropertySerializationBehavior OmitDefaultValue => new(SerializationMode.OmitDefaultValue, allowMissingOnDeserialize: true);
 
 	/// <summary>
@@ -127,39 +87,29 @@ public readonly struct PropertySerializationBehavior
 	/// even when the property or its associated constructor parameter is otherwise required.
 	/// </summary>
 	/// <remarks>
-	/// When <see langword="true"/>, the property is also omitted from the <c>required</c> list in generated JSON schemas.
 	/// Unlike <see cref="DeserializeDefaultValuesPolicy.AllowMissingValuesForRequiredProperties"/>,
-	/// this setting only relaxes missing-value checks for the targeted property and does not allow explicit <c>nil</c> values
-	/// for non-nullable reference properties.
+	/// this only relaxes missing-value checks for the targeted property (and excludes it from JSON schema <c>required</c>),
+	/// without permitting explicit <c>nil</c> values for non-nullable reference properties.
 	/// </remarks>
 	public bool AllowMissingOnDeserialize { get; init; }
 
-	/// <summary>
-	/// Gets the serialization mode.
-	/// </summary>
-	internal SerializationMode Mode => this.mode;
+	/// <summary>Gets the serialization mode.</summary>
+	internal SerializationMode Mode { get; }
 
-	/// <summary>
-	/// Gets the predicate delegate when <see cref="Mode"/> is <see cref="SerializationMode.UntypedPredicate"/> or <see cref="SerializationMode.TypedPredicate"/>.
-	/// </summary>
-	internal Delegate? Predicate => this.predicate;
+	/// <summary>Gets the predicate delegate for predicate modes.</summary>
+	internal Delegate? Predicate { get; }
 
-	/// <summary>
-	/// Gets the declaring type expected by <see cref="Predicate"/> when <see cref="Mode"/> is <see cref="SerializationMode.TypedPredicate"/>.
-	/// </summary>
-	internal Type? PredicateDeclaringType => this.predicateDeclaringType;
+	/// <summary>Gets the declaring type expected by <see cref="Predicate"/> for typed predicate mode.</summary>
+	internal Type? PredicateDeclaringType { get; }
 
-	/// <summary>
-	/// Gets an adapter that invokes <see cref="Predicate"/> through a boxed instance when a value-type declaring object implements a reference-type <see cref="PredicateDeclaringType"/> (such as an interface).
-	/// </summary>
-	internal Func<object, bool>? BoxedPredicate => this.boxedPredicate;
+	/// <summary>Gets a boxed invoker for invoking a reference-type <see cref="Predicate"/> on a value-type declaring object.</summary>
+	internal Func<object, bool>? BoxedPredicate { get; }
 
 	/// <summary>
 	/// Creates a behavior that serializes the property only when <paramref name="shouldSerialize"/> returns <see langword="true"/>.
 	/// </summary>
 	/// <param name="shouldSerialize">
-	/// A thread-safe predicate receiving the containing object instance and the property's current value,
-	/// returning <see langword="true"/> to serialize the property or <see langword="false"/> to omit it.
+	/// A thread-safe predicate receiving the containing object and the property's current value.
 	/// </param>
 	/// <returns>The configured behavior, with <see cref="AllowMissingOnDeserialize"/> set to <see langword="true"/>.</returns>
 	public static PropertySerializationBehavior When(Func<object, object?, bool> shouldSerialize)
@@ -176,8 +126,7 @@ public readonly struct PropertySerializationBehavior
 	/// The declaring type of the property, or a base class or interface that it derives from or implements.
 	/// </typeparam>
 	/// <param name="shouldSerialize">
-	/// A thread-safe predicate receiving the containing object instance,
-	/// returning <see langword="true"/> to serialize the property or <see langword="false"/> to omit it.
+	/// A thread-safe predicate receiving the containing object.
 	/// </param>
 	/// <returns>The configured behavior, with <see cref="AllowMissingOnDeserialize"/> set to <see langword="true"/>.</returns>
 	public static PropertySerializationBehavior When<TDeclaringType>(Func<TDeclaringType, bool> shouldSerialize)

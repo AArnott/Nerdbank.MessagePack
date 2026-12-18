@@ -91,7 +91,6 @@ internal class MapSerializableProperties<TDeclaringType>(ReadOnlyMemory<Serializ
 /// </summary>
 /// <typeparam name="TDeclaringType">The type that declares the property to be serialized.</typeparam>
 /// <param name="name">The property name.</param>
-/// <param name="propertyNameUtf8">The UTF-8 encoding of the serialized property name.</param>
 /// <param name="rawPropertyNameString">The entire msgpack encoding of the property name, including the string header.</param>
 /// <param name="write">A delegate that synchronously serializes the value of the property.</param>
 /// <param name="writeAsync">A delegate that asynchonously serializes the value of the property.</param>
@@ -101,7 +100,6 @@ internal class MapSerializableProperties<TDeclaringType>(ReadOnlyMemory<Serializ
 /// <param name="allowMissingOnDeserialize"><inheritdoc cref="PropertyAccessors{TDeclaringType}.AllowMissingOnDeserialize"/></param>
 internal class SerializableProperty<TDeclaringType>(
 	string name,
-	ReadOnlyMemory<byte> propertyNameUtf8,
 	ReadOnlyMemory<byte> rawPropertyNameString,
 	SerializeProperty<TDeclaringType> write,
 	SerializePropertyAsync<TDeclaringType> writeAsync,
@@ -112,9 +110,6 @@ internal class SerializableProperty<TDeclaringType>(
 {
 	/// <summary>Gets the property name.</summary>
 	public string Name => name;
-
-	/// <summary>Gets the UTF-8 encoding of the serialized property name.</summary>
-	public ReadOnlyMemory<byte> PropertyNameUtf8 => propertyNameUtf8;
 
 	/// <summary>Gets the entire msgpack encoding of the property name, including the string header.</summary>
 	public ReadOnlyMemory<byte> RawPropertyNameString => rawPropertyNameString;

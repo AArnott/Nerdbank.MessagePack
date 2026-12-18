@@ -148,7 +148,7 @@ internal class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc
 								StringEncoding.GetEncodedStringBytes(propertyName, out ReadOnlyMemory<byte> utf8Bytes, out ReadOnlyMemory<byte> msgpackEncoded);
 								if (accessors.MsgPackWriters is var (serialize, serializeAsync))
 								{
-									serializable.Add(new(propertyName, utf8Bytes, msgpackEncoded, serialize, serializeAsync, accessors.Converter, accessors.ShouldSerialize, property, accessors.AllowMissingOnDeserialize));
+									serializable.Add(new(propertyName, msgpackEncoded, serialize, serializeAsync, accessors.Converter, accessors.ShouldSerialize, property, accessors.AllowMissingOnDeserialize));
 								}
 
 								if (accessors.MsgPackReaders is var (deserialize, deserializeAsync))
@@ -449,37 +449,14 @@ internal class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc
 		// Referencing `this` from a local function would make the shared closure (and therefore every delegate
 		// stored in the converter) capture this visitor, which would keep the serializer alive via the converter cache.
 		PropertySerializationBehavior behavior = this.owner.PropertySerializationPolicy?.GetBehavior(propertyShape, constructorParameterShape) ?? default;
-		bool omitDefaultValues = behavior.Mode switch
-		{
-			PropertySerializationBehavior.SerializationMode.Default =>
-				this.owner.SerializeDefaultValues != SerializeDefaultValuesPolicy.Always && !this.ShouldAlwaysSerializeParameter(typeof(TPropertyType), constructorParameterShape),
-			PropertySerializationBehavior.SerializationMode.OmitDefaultValue => true,
-			_ => false,
-		};
+		bool omitDefaultValues = behavior.Mode == PropertySerializationBehavior.SerializationMode.OmitDefaultValue ||
+			(behavior.Mode == PropertySerializationBehavior.SerializationMode.Default &&
+			this.owner.SerializeDefaultValues != SerializeDefaultValuesPolicy.Always &&
+			!this.ShouldAlwaysSerializeParameter(typeof(TPropertyType), constructorParameterShape));
 		bool mustOmitWhenSkipped = behavior.Mode is not (PropertySerializationBehavior.SerializationMode.Default or PropertySerializationBehavior.SerializationMode.AlwaysSerialize);
-		bool neverSerialize = behavior.Mode == PropertySerializationBehavior.SerializationMode.NeverSerialize;
-		Func<object, object?, bool>? untypedPredicate = behavior.Mode == PropertySerializationBehavior.SerializationMode.UntypedPredicate
-			? (Func<object, object?, bool>)behavior.Predicate!
+		Func<TDeclaringType, bool>? customTypedPredicate = behavior.Mode == PropertySerializationBehavior.SerializationMode.TypedPredicate
+			? ResolveTypedPredicate<TDeclaringType>(behavior, propertyShape)
 			: null;
-
-		Func<TDeclaringType, bool>? customTypedPredicate = null;
-		if (behavior.Mode == PropertySerializationBehavior.SerializationMode.TypedPredicate)
-		{
-			if (behavior.Predicate is Func<TDeclaringType, bool> typedPredicate)
-			{
-				customTypedPredicate = typedPredicate;
-			}
-			else if (typeof(TDeclaringType).IsValueType &&
-				behavior.PredicateDeclaringType?.IsAssignableFrom(typeof(TDeclaringType)) is true &&
-				behavior.BoxedPredicate is { } boxedPredicate)
-			{
-				customTypedPredicate = obj => boxedPredicate(obj!);
-			}
-			else
-			{
-				throw new MessagePackSerializationException($"The predicate returned by {nameof(IPropertySerializationPolicy)} for property '{propertyShape.DeclaringType.Type.FullName}.{propertyShape.Name}' expects declaring type '{behavior.PredicateDeclaringType?.FullName}', which is not compatible with '{typeof(TDeclaringType).FullName}'.");
-			}
-		}
 
 		// We'll break up the significant conditioned blocks into local functions to reduce the amount of time spent JITting whole code blocks that won't run.
 		if (propertyShape.HasGetter)
@@ -490,17 +467,18 @@ internal class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc
 				Getter<TDeclaringType, TPropertyType> getter = propertyShape.GetGetter();
 				EqualityComparer<TPropertyType> eq = EqualityComparer<TPropertyType>.Default;
 
-				if (neverSerialize)
+				if (behavior.Mode == PropertySerializationBehavior.SerializationMode.NeverSerialize)
 				{
 					shouldSerialize = static _ => false;
+				}
+				else if (behavior.Mode == PropertySerializationBehavior.SerializationMode.UntypedPredicate)
+				{
+					Func<object, object?, bool> predicate = (Func<object, object?, bool>)behavior.Predicate!;
+					shouldSerialize = obj => predicate(obj!, getter(ref obj));
 				}
 				else if (customTypedPredicate is not null)
 				{
 					shouldSerialize = customTypedPredicate;
-				}
-				else if (untypedPredicate is not null)
-				{
-					shouldSerialize = obj => untypedPredicate(obj!, getter(ref obj));
 				}
 				else if (omitDefaultValues)
 				{
@@ -1161,24 +1139,14 @@ internal class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc
 
 	private static string CreateWriteFailMessage(IPropertyShape propertyShape) => $"Failed to serialize '{propertyShape.Name}' property on {propertyShape.DeclaringType.Type.FullName}.";
 
+	private static Func<TDeclaringType, bool> ResolveTypedPredicate<TDeclaringType>(PropertySerializationBehavior behavior, IPropertyShape propertyShape)
+		=> behavior.Predicate as Func<TDeclaringType, bool>
+			?? (typeof(TDeclaringType).IsValueType && behavior.PredicateDeclaringType?.IsAssignableFrom(typeof(TDeclaringType)) is true && behavior.BoxedPredicate is { } boxed
+				? obj => boxed(obj!)
+				: throw new MessagePackSerializationException($"The predicate returned by {nameof(IPropertySerializationPolicy)} for property '{propertyShape.DeclaringType.Type.FullName}.{propertyShape.Name}' expects declaring type '{behavior.PredicateDeclaringType?.FullName}', which is not compatible with '{typeof(TDeclaringType).FullName}'."));
+
 	private static IReadOnlyList<IParameterShape> GetRequiredParameters(IReadOnlyList<IParameterShape> parameters, HashSet<IParameterShape>? optionalParameters)
-	{
-		if (optionalParameters is null)
-		{
-			return parameters;
-		}
-
-		List<IParameterShape>? required = null;
-		foreach (IParameterShape parameter in parameters)
-		{
-			if (parameter.IsRequired && !optionalParameters.Contains(parameter))
-			{
-				(required ??= []).Add(parameter);
-			}
-		}
-
-		return required ?? (IReadOnlyList<IParameterShape>)[];
-	}
+		=> optionalParameters is null ? parameters : [.. parameters.Where(p => p.IsRequired && !optionalParameters.Contains(p))];
 
 	private bool ShouldAlwaysSerializeParameter(Type propertyType, IParameterShape? constructorParameterShape)
 		=> ((this.owner.SerializeDefaultValues & SerializeDefaultValuesPolicy.ValueTypes) == SerializeDefaultValuesPolicy.ValueTypes && propertyType.IsValueType) ||

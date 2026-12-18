@@ -160,24 +160,13 @@ namespace CustomComparerOnParameter
 namespace PropertySerializationPolicySample
 {
     #region PropertySerializationPolicy
-    public interface IOmissible
+    public interface IOmissible;
+
+    public readonly struct Omissible<T>(T? value) : IOmissible
     {
-        bool IsSet { get; }
-    }
+        public bool IsSet { get; } = true;
 
-    public readonly struct Omissible<T> : IOmissible
-    {
-        public Omissible(T? value)
-        {
-            this.Value = value;
-            this.IsSet = true;
-        }
-
-        public static Omissible<T> Unset => default;
-
-        public bool IsSet { get; }
-
-        public T? Value { get; }
+        public T? Value => value;
     }
 
     public record Order(int Id, decimal Discount, string? DiscountReason);
@@ -190,14 +179,11 @@ namespace PropertySerializationPolicySample
             {
                 PropertySerializationPolicy = new DelegatePropertySerializationPolicy((property, _) =>
                 {
-                    // Omit any Omissible<T> property when left at its default (Unset) state,
-                    // while allowing it to be absent when deserializing positional records.
                     if (typeof(IOmissible).IsAssignableFrom(property.PropertyType.Type))
                     {
                         return PropertySerializationBehavior.OmitDefaultValue;
                     }
 
-                    // Conditionally serialize a specific property with a strongly typed predicate.
                     if (property.DeclaringType.Type == typeof(Order) && property.Name == nameof(Order.DiscountReason))
                     {
                         return PropertySerializationBehavior.When<Order>(order => order.Discount > 0);
