@@ -97,6 +97,7 @@ internal class MapSerializableProperties<TDeclaringType>(ReadOnlyMemory<Serializ
 /// <param name="converter">The converter backing this property. Only intended for retrieving the <see cref="PreferAsyncSerialization"/> value.</param>
 /// <param name="shouldSerialize"><inheritdoc cref="PropertyAccessors{TDeclaringType}.ShouldSerialize"/></param>
 /// <param name="shape">The property shape, for use when generating schema.</param>
+/// <param name="allowMissingOnDeserialize"><inheritdoc cref="PropertyAccessors{TDeclaringType}.AllowMissingOnDeserialize"/></param>
 internal class SerializableProperty<TDeclaringType>(
 	string name,
 	ReadOnlyMemory<byte> rawPropertyNameString,
@@ -104,7 +105,8 @@ internal class SerializableProperty<TDeclaringType>(
 	SerializePropertyAsync<TDeclaringType> writeAsync,
 	MessagePackConverter converter,
 	Func<TDeclaringType, bool>? shouldSerialize,
-	IPropertyShape shape)
+	IPropertyShape shape,
+	bool allowMissingOnDeserialize = false)
 {
 	/// <summary>Gets the property name.</summary>
 	public string Name => name;
@@ -126,6 +128,9 @@ internal class SerializableProperty<TDeclaringType>(
 
 	/// <summary>Gets the property shape, for use when generating schema.</summary>
 	public IPropertyShape Shape => shape;
+
+	/// <summary>Gets a value indicating whether missing values are allowed for this property during deserialization.</summary>
+	public bool AllowMissingOnDeserialize => allowMissingOnDeserialize;
 
 	/// <inheritdoc cref="MessagePackConverter.PreferAsyncSerialization"/>
 	public bool PreferAsyncSerialization => this.Converter.PreferAsyncSerialization;
@@ -193,12 +198,16 @@ internal class DeserializableProperty<TDeclaringType>(
 /// <param name="converter">The converter backing this property. Only intended for retrieving the <see cref="PreferAsyncSerialization"/> value.</param>
 /// <param name="shouldSerialize">An optional func that determines whether a property should be serialized. When <see langword="null"/> the property should always be serialized.</param>
 /// <param name="shape">The property shape, for use with generating schema.</param>
+/// <param name="mustOmitWhenSkipped">A value indicating whether returning <see langword="false"/> from <paramref name="shouldSerialize"/> requires omitting this property even in array-encoded objects (switching to an integer-keyed map when needed).</param>
+/// <param name="allowMissingOnDeserialize">A value indicating whether missing values are allowed for this property during deserialization.</param>
 internal class PropertyAccessors<TDeclaringType>(
 	(SerializeProperty<TDeclaringType> Serialize, SerializePropertyAsync<TDeclaringType> SerializeAsync)? msgPackWriters,
 	(DeserializeProperty<TDeclaringType> Deserialize, DeserializePropertyAsync<TDeclaringType> DeserializeAsync)? msgPackReaders,
 	MessagePackConverter converter,
 	Func<TDeclaringType, bool>? shouldSerialize,
-	IPropertyShape shape)
+	IPropertyShape shape,
+	bool mustOmitWhenSkipped = false,
+	bool allowMissingOnDeserialize = false)
 {
 	/// <summary>Gets the delegates that can serialize the value of a property.</summary>
 	public (SerializeProperty<TDeclaringType> Serialize, SerializePropertyAsync<TDeclaringType> SerializeAsync)? MsgPackWriters => msgPackWriters;
@@ -214,6 +223,12 @@ internal class PropertyAccessors<TDeclaringType>(
 
 	/// <summary>Gets the property shape, for use with generating schema.</summary>
 	public IPropertyShape Shape => shape;
+
+	/// <summary>Gets a value indicating whether returning <see langword="false"/> from <see cref="ShouldSerialize"/> requires omitting this property even in array-encoded objects.</summary>
+	public bool MustOmitWhenSkipped => mustOmitWhenSkipped;
+
+	/// <summary>Gets a value indicating whether missing values are allowed for this property during deserialization.</summary>
+	public bool AllowMissingOnDeserialize => allowMissingOnDeserialize;
 
 	/// <inheritdoc cref="MessagePackConverter.PreferAsyncSerialization"/>
 	public bool PreferAsyncSerialization => this.Converter.PreferAsyncSerialization;
@@ -246,11 +261,13 @@ internal class DirectPropertyAccess<TDeclaringType, TValue>(
 /// <param name="deserializers">Deserializable properties on the data type.</param>
 /// <param name="parameterMapping">The constructor argument mapping.</param>
 /// <param name="unusedDataProperty">The special unused data property, if present.</param>
+/// <param name="optionalParameters">Constructor parameters that are explicitly allowed to be missing during deserialization, if any.</param>
 internal class MapConstructorVisitorInputs<TDeclaringType>(
 	MapSerializableProperties<TDeclaringType> serializers,
 	MapDeserializableProperties<TDeclaringType> deserializers,
 	ConstructorParameterMapping parameterMapping,
-	DirectPropertyAccess<TDeclaringType, UnusedDataPacket>? unusedDataProperty) : IMapConstructorVisitorInputs
+	DirectPropertyAccess<TDeclaringType, UnusedDataPacket>? unusedDataProperty,
+	HashSet<IParameterShape>? optionalParameters = null) : IMapConstructorVisitorInputs
 {
 	/// <summary>Gets the serializable properties on the data type.</summary>
 	public MapSerializableProperties<TDeclaringType> Serializers => serializers;
@@ -263,6 +280,9 @@ internal class MapConstructorVisitorInputs<TDeclaringType>(
 
 	/// <summary>Gets the special unused data property, if present.</summary>
 	public DirectPropertyAccess<TDeclaringType, UnusedDataPacket>? UnusedDataProperty => unusedDataProperty;
+
+	/// <summary>Gets constructor parameters that are explicitly allowed to be missing during deserialization, if any.</summary>
+	public HashSet<IParameterShape>? OptionalParameters => optionalParameters;
 }
 
 /// <summary>
@@ -273,10 +293,12 @@ internal class MapConstructorVisitorInputs<TDeclaringType>(
 /// <param name="properties">The accessors to use for accessing each array element.</param>
 /// <param name="parameterMapping">The constructor argument mapping, if any.</param>
 /// <param name="unusedDataProperty">The special unused data property, if present.</param>
+/// <param name="optionalParameters">Constructor parameters that are explicitly allowed to be missing during deserialization, if any.</param>
 internal class ArrayConstructorVisitorInputs<TDeclaringType>(
 	List<(string Name, PropertyAccessors<TDeclaringType> Accessors)?> properties,
 	ConstructorParameterMapping? parameterMapping,
-	DirectPropertyAccess<TDeclaringType, UnusedDataPacket>? unusedDataProperty) : IArrayConstructorVisitorInputs
+	DirectPropertyAccess<TDeclaringType, UnusedDataPacket>? unusedDataProperty,
+	HashSet<IParameterShape>? optionalParameters = null) : IArrayConstructorVisitorInputs
 {
 	/// <summary>Gets the accessors to use for accessing each array element.</summary>
 	public List<(string Name, PropertyAccessors<TDeclaringType> Accessors)?> Properties => properties;
@@ -286,6 +308,9 @@ internal class ArrayConstructorVisitorInputs<TDeclaringType>(
 
 	/// <summary>Gets the special unused data property, if present.</summary>
 	public DirectPropertyAccess<TDeclaringType, UnusedDataPacket>? UnusedDataProperty => unusedDataProperty;
+
+	/// <summary>Gets constructor parameters that are explicitly allowed to be missing during deserialization, if any.</summary>
+	public HashSet<IParameterShape>? OptionalParameters => optionalParameters;
 
 	/// <inheritdoc/>
 	int IArrayConstructorVisitorInputs.Count => this.Properties.Count;

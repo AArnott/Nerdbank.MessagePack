@@ -19,7 +19,7 @@ namespace Nerdbank.MessagePack.Converters;
 /// <param name="unusedDataProperty">The special <see cref="UnusedDataPacket"/> property, if declared.</param>
 /// <param name="constructor">The constructor for the deserialized type.</param>
 /// <param name="propertyShapes">Gets the list of property shapes from the containing object.</param>
-/// <param name="defaultValuesPolicy"><inheritdoc cref="ObjectMapConverter{T}.ObjectMapConverter" path="/param[@name='defaultValuesPolicy']"/></param>
+/// <param name="defaultValuesPolicy">The policy for whether to serialize properties. When not <see cref="SerializeDefaultValuesPolicy.Always"/>, sparse-key map compaction and default-value omission may be applied.</param>
 internal class ObjectArrayConverter<T>(
 	ReadOnlyMemory<PropertyAccessors<T>?> properties,
 	DirectPropertyAccess<T, UnusedDataPacket>? unusedDataProperty,
@@ -27,8 +27,9 @@ internal class ObjectArrayConverter<T>(
 	IReadOnlyList<IPropertyShape> propertyShapes,
 	SerializeDefaultValuesPolicy defaultValuesPolicy) : ObjectConverterBase<T>, IUnknownUnionCaseFallback<T>
 {
+	private readonly bool canSelectPropertiesOrCompact = properties.Length > 0 && (defaultValuesPolicy != SerializeDefaultValuesPolicy.Always || HasConditionalProperties(properties.Span));
 	private readonly DeserializeProperty<T>[]? denseReaders = unusedDataProperty is null ? GetDenseReaders(properties.Span) : null;
-	private readonly SerializeProperty<T>[]? denseWriters = unusedDataProperty is null && defaultValuesPolicy == SerializeDefaultValuesPolicy.Always ? GetDenseWriters(properties.Span) : null;
+	private readonly SerializeProperty<T>[]? denseWriters = unusedDataProperty is null ? GetDenseWriters(properties.Span) : null;
 
 	/// <inheritdoc/>
 	public override bool PreferAsyncSerialization => true;
@@ -223,7 +224,7 @@ internal class ObjectArrayConverter<T>(
 	{
 		UnusedDataPacket.Array? unused = unusedDataProperty?.Getter?.Invoke(ref Unsafe.AsRef(in value)) as UnusedDataPacket.Array;
 
-		if (defaultValuesPolicy != SerializeDefaultValuesPolicy.Always && properties.Length > 0)
+		if (this.canSelectPropertiesOrCompact)
 		{
 			int[]? indexesToIncludeArray = null;
 			try
@@ -239,11 +240,9 @@ internal class ObjectArrayConverter<T>(
 						// It is faster and more compact that way, and we have the user-assigned indexes to use anyway.
 						writer.Write(index);
 
-						if (properties.Length > index && properties.Span[index] is { } x)
+						if (properties.Length > index && properties.Span[index] is { MsgPackWriters: var (serialize, _) })
 						{
-							// The null forgiveness operators are safe because our filter would only have included
-							// this index if these values are non-null.
-							x.MsgPackWriters!.Value.Serialize(value, ref writer, context);
+							serialize(value, ref writer, context);
 						}
 						else if (unused?.TryGetValue(index, out RawMessagePack unusedValue) is true)
 						{
@@ -320,11 +319,24 @@ internal class ObjectArrayConverter<T>(
 		return readers;
 	}
 
+	private static bool HasConditionalProperties(ReadOnlySpan<PropertyAccessors<T>?> properties)
+	{
+		for (int i = 0; i < properties.Length; i++)
+		{
+			if (properties[i]?.ShouldSerialize is not null)
+			{
+				return true;
+			}
+		}
+
+		return false;
+	}
+
 	private static SerializeProperty<T>[]? GetDenseWriters(ReadOnlySpan<PropertyAccessors<T>?> properties)
 	{
 		for (int i = 0; i < properties.Length; i++)
 		{
-			if (properties[i]?.MsgPackWriters is null)
+			if (properties[i] is not { MsgPackWriters: not null, ShouldSerialize: null })
 			{
 				return null;
 			}
@@ -354,7 +366,7 @@ internal class ObjectArrayConverter<T>(
 		context.DepthStep();
 		UnusedDataPacket.Array? unused = unusedDataProperty?.Getter?.Invoke(ref Unsafe.AsRef(in value)) as UnusedDataPacket.Array;
 
-		if (defaultValuesPolicy != SerializeDefaultValuesPolicy.Always && properties.Length > 0)
+		if (this.canSelectPropertiesOrCompact)
 		{
 			int[]? indexesToIncludeArray = null;
 			try
@@ -371,7 +383,8 @@ internal class ObjectArrayConverter<T>(
 				{
 					// Just serialize as an array, but truncate to the last index that *wanted* to be serialized.
 					// We +1 to the last index because the slice has an exclusive end index.
-					await WriteAsArrayAsync(writer, value, unused, properties[..(indexesToInclude.Span[^1] + 1)], context).ConfigureAwait(false);
+					ReadOnlyMemory<PropertyAccessors<T>?> truncatedProperties = properties.Length > indexesToInclude.Span[^1] ? properties[..(indexesToInclude.Span[^1] + 1)] : properties;
+					await WriteAsArrayAsync(writer, value, unused, truncatedProperties, context).ConfigureAwait(false);
 				}
 			}
 			finally
@@ -391,8 +404,7 @@ internal class ObjectArrayConverter<T>(
 
 		static async ValueTask WriteAsMapAsync(MessagePackAsyncWriter writer, T value, UnusedDataPacket.Array? unused, ReadOnlyMemory<int> properties, ReadOnlyMemory<PropertyAccessors<T>?> allProperties, SerializationContext context)
 		{
-			int maxCount = Math.Max(properties.Length, (unused?.MaxIndex + 1) ?? 0);
-			writer.WriteMapHeader(maxCount);
+			writer.WriteMapHeader(properties.Length);
 			int i = 0;
 			while (i < properties.Length)
 			{
@@ -406,15 +418,14 @@ internal class ObjectArrayConverter<T>(
 					MessagePackWriter syncWriter = writer.CreateWriter();
 					for (; i < syncWriteEndExclusive && !writer.IsTimeToFlush(context, syncWriter); i++)
 					{
-						syncWriter.Write(properties.Span[i]);
+						int index = properties.Span[i];
+						syncWriter.Write(index);
 
-						if (properties.Length > i && allProperties.Span[properties.Span[i]] is { } x)
+						if (allProperties.Length > index && allProperties.Span[index] is { MsgPackWriters: var (serialize, _) })
 						{
-							// The null forgiveness operators are safe because our filter would only have included
-							// this index if these values are non-null.
-							x.MsgPackWriters!.Value.Serialize(value, ref syncWriter, context);
+							serialize(value, ref syncWriter, context);
 						}
-						else if (unused?.TryGetValue(i, out RawMessagePack unusedValue) is true)
+						else if (unused?.TryGetValue(index, out RawMessagePack unusedValue) is true)
 						{
 							syncWriter.WriteRaw(unusedValue);
 						}
@@ -431,23 +442,25 @@ internal class ObjectArrayConverter<T>(
 				// Write all consecutive async properties.
 				for (; i < properties.Length; i++)
 				{
-					if (allProperties.Span[properties.Span[i]] is not PropertyAccessors<T> { PreferAsyncSerialization: true, MsgPackWriters: var (_, serializeAsync) })
+					int index = properties.Span[i];
+					if (allProperties.Length <= index || allProperties.Span[index] is not PropertyAccessors<T> { PreferAsyncSerialization: true, MsgPackWriters: var (_, serializeAsync) })
 					{
 						break;
 					}
 
-					writer.Write(static (ref MessagePackWriter w, int i) => w.Write(i), properties.Span[i]);
+					writer.Write(static (ref MessagePackWriter w, int key) => w.Write(key), index);
 					await serializeAsync(value, writer, context).ConfigureAwait(false);
 				}
 
 				int NextSyncBatchSize()
 				{
-					// We want to count the number of array elements need to be written up to the next async property.
+					// We want to count the number of map entries that need to be written up to the next async property.
 					for (int j = i; j < properties.Length; j++)
 					{
-						if (properties.Length > j)
+						int index = properties.Span[j];
+						if (allProperties.Length > index)
 						{
-							PropertyAccessors<T>? property = allProperties.Span[properties.Span[j]];
+							PropertyAccessors<T>? property = allProperties.Span[index];
 							if (property?.PreferAsyncSerialization is true && property.MsgPackWriters is not null)
 							{
 								return j - i;
@@ -455,17 +468,9 @@ internal class ObjectArrayConverter<T>(
 						}
 					}
 
-					// We didn't encounter any more async property readers.
+					// We didn't encounter any more async property writers.
 					return properties.Length - i;
 				}
-			}
-
-			if (unused is not null)
-			{
-				MessagePackWriter syncWriter = writer.CreateWriter();
-				unused.WriteMapTo(ref syncWriter);
-				writer.ReturnWriter(ref syncWriter);
-				await writer.FlushIfAppropriateAsync(context).ConfigureAwait(false);
 			}
 		}
 
@@ -779,7 +784,8 @@ internal class ObjectArrayConverter<T>(
 
 				items.Add(propertySchema.DeepClone());
 
-				if (associatedParameter?.IsRequired is true)
+				// Only describe a property as required if it is required on deserialization and guaranteed to be written.
+				if (associatedParameter?.IsRequired is true && !property.AllowMissingOnDeserialize && property.ShouldSerialize is null)
 				{
 					(required ??= []).Add((JsonNode)objectPropertyName);
 
@@ -791,18 +797,14 @@ internal class ObjectArrayConverter<T>(
 			schema["properties"] = propertiesObject;
 			context.ApplyTupleSchema(schema, items);
 
-			// Only describe the properties as required if we guarantee that we'll write them.
-			if ((defaultValuesPolicy & SerializeDefaultValuesPolicy.Required) == SerializeDefaultValuesPolicy.Required)
+			if (required is not null)
 			{
-				if (required is not null)
-				{
-					schema["required"] = required;
-				}
+				schema["required"] = required;
+			}
 
-				if (minItems > 0)
-				{
-					schema["minItems"] = minItems;
-				}
+			if (minItems > 0)
+			{
+				schema["minItems"] = minItems;
 			}
 		}
 
@@ -979,10 +981,11 @@ internal class ObjectArrayConverter<T>(
 	/// <param name="value">The object to be serialized.</param>
 	/// <param name="unused">The unused data packet that may need to be serialized.</param>
 	/// <param name="include">The memory to initialize.</param>
+	/// <param name="forceMapEncoding">Receives a value indicating whether encoding as an integer-keyed map is required to guarantee omitted properties are not emitted.</param>
 	/// <returns>The slice of memory that was actually initialized, to the length matching the number of properties that actually should be serialized.</returns>
-	private Memory<int> GetPropertiesToSerialize(in T value, UnusedDataPacket.Array? unused, Memory<int> include)
+	private Memory<int> GetPropertiesToSerialize(in T value, UnusedDataPacket.Array? unused, Memory<int> include, out bool forceMapEncoding)
 	{
-		return include[..this.GetPropertiesToSerialize(value, unused, include.Span)];
+		return include[..this.GetPropertiesToSerialize(value, unused, include.Span, out forceMapEncoding)];
 	}
 
 	/// <summary>
@@ -991,20 +994,43 @@ internal class ObjectArrayConverter<T>(
 	/// <param name="value">The object to be serialized.</param>
 	/// <param name="unused">The unused data packet that may need to be serialized.</param>
 	/// <param name="include">The span to initialize.</param>
+	/// <param name="forceMapEncoding">Receives a value indicating whether encoding as an integer-keyed map is required to guarantee omitted properties are not emitted.</param>
 	/// <returns>The number of elements in <paramref name="include"/> that were initialized; i.e. the number of properties to initialize.</returns>
-	private int GetPropertiesToSerialize(in T value, UnusedDataPacket.Array? unused, Span<int> include)
+	private int GetPropertiesToSerialize(in T value, UnusedDataPacket.Array? unused, Span<int> include, out bool forceMapEncoding)
 	{
 		ReadOnlySpan<PropertyAccessors<T>?> propertiesSpan = properties.Span;
 		int maxCount = Math.Max(propertiesSpan.Length, (unused?.MaxIndex + 1) ?? 0);
 		int propertyCount = 0;
+		int firstSkippedMandatoryIndex = -1;
+		bool skippedPropertyOverlapsUnused = false;
 		for (int i = 0; i < maxCount; i++)
 		{
-			if (unused?.ContainsKey(i) is true || (propertiesSpan.Length > i && propertiesSpan[i] is { MsgPackWriters: not null } property && property.ShouldSerialize?.Invoke(value) is not false))
+			if (propertiesSpan.Length > i && propertiesSpan[i] is { MsgPackWriters: not null } property)
+			{
+				if (property.ShouldSerialize?.Invoke(value) is not false)
+				{
+					include[propertyCount++] = i;
+				}
+				else
+				{
+					if (property.MustOmitWhenSkipped && firstSkippedMandatoryIndex < 0)
+					{
+						firstSkippedMandatoryIndex = i;
+					}
+
+					if (unused?.ContainsKey(i) is true)
+					{
+						skippedPropertyOverlapsUnused = true;
+					}
+				}
+			}
+			else if (unused?.ContainsKey(i) is true)
 			{
 				include[propertyCount++] = i;
 			}
 		}
 
+		forceMapEncoding = propertyCount > 0 && (skippedPropertyOverlapsUnused || (firstSkippedMandatoryIndex >= 0 && firstSkippedMandatoryIndex < include[propertyCount - 1]));
 		return propertyCount;
 	}
 
@@ -1014,11 +1040,19 @@ internal class ObjectArrayConverter<T>(
 
 		indexesToIncludeArray = ArrayPool<int>.Shared.Rent(maxIndexSaved >= 0 ? Math.Max(maxIndexSaved + 1, properties.Length) : properties.Length);
 
-		indexesToIncludeMemory = this.GetPropertiesToSerialize(value, unused, indexesToIncludeArray.AsMemory());
+		indexesToIncludeMemory = this.GetPropertiesToSerialize(value, unused, indexesToIncludeArray.AsMemory(), out bool forceMapEncoding);
 		indexesToIncludeSpan = indexesToIncludeMemory.Span;
 		if (indexesToIncludeMemory.Length == 0)
 		{
 			return false;
+		}
+
+		if (forceMapEncoding)
+		{
+			// Either a property configured by IPropertySerializationPolicy was skipped before a later serialized index,
+			// or a skipped property overlaps a preserved unused index that array encoding would re-emit.
+			// Encoding as an integer-keyed map guarantees the skipped property is omitted.
+			return true;
 		}
 
 		// Determine whether an array or a map would be more efficient.

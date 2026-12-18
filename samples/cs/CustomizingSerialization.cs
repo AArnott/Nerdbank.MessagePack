@@ -156,3 +156,43 @@ namespace CustomComparerOnParameter
         [UseComparer(typeof(StringComparer), nameof(StringComparer.OrdinalIgnoreCase))] Dictionary<string, Person> ChildrenByName);
     #endregion
 }
+
+namespace PropertySerializationPolicySample
+{
+    #region PropertySerializationPolicy
+    public interface IOmissible;
+
+    public readonly struct Omissible<T>(T? value) : IOmissible
+    {
+        public bool IsSet { get; } = true;
+
+        public T? Value => value;
+    }
+
+    public record Order(int Id, decimal Discount, string? DiscountReason);
+
+    class Example
+    {
+        void ConfigureSerializer()
+        {
+            var serializer = new MessagePackSerializer
+            {
+                PropertySerializationPolicy = new DelegatePropertySerializationPolicy((property, _) =>
+                {
+                    if (typeof(IOmissible).IsAssignableFrom(property.PropertyType.Type))
+                    {
+                        return PropertySerializationBehavior.OmitDefaultValue;
+                    }
+
+                    if (property.DeclaringType.Type == typeof(Order) && property.Name == nameof(Order.DiscountReason))
+                    {
+                        return PropertySerializationBehavior.When<Order>(order => order.Discount > 0);
+                    }
+
+                    return PropertySerializationBehavior.Default;
+                }),
+            };
+        }
+    }
+    #endregion
+}
