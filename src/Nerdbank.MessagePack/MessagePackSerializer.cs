@@ -1023,6 +1023,56 @@ public partial record MessagePackSerializer
 		}
 	}
 
+#if NET
+	// Only the built-in converters on successfully decoded tokens can bypass reader construction.
+	private T? DeserializeContiguousScalar<T>(ReadOnlyMemory<byte> buffer, ITypeShape<T> shape, CancellationToken cancellationToken)
+	{
+		Requires.NotNull(shape);
+		SerializationContext context = this.StartingContext;
+		context.Initialize(this, this.ConverterCache, shape.Provider, cancellationToken);
+		try
+		{
+			try
+			{
+				MessagePackConverter<T> converter = this.ConverterCache.GetOrAddConverterValue(shape);
+				if (typeof(T) == typeof(int) && converter.GetType() == typeof(Int32Converter)
+					&& MessagePackPrimitives.TryRead(buffer.Span, out int number, out _) == MessagePackPrimitives.DecodeResult.Success)
+				{
+					return Unsafe.As<int, T>(ref number);
+				}
+
+				if (typeof(T) == typeof(string) && converter.GetType() == typeof(Converters.StringConverter))
+				{
+					ReadOnlySpan<byte> span = buffer.Span;
+					if (MessagePackPrimitives.TryReadStringHeader(span, out uint length, out int headerSize) == MessagePackPrimitives.DecodeResult.Success
+						&& length <= (uint)(span.Length - headerSize))
+					{
+						string text = StringEncoding.UTF8.GetString(span.Slice(headerSize, (int)length));
+						return Unsafe.As<string, T>(ref text);
+					}
+				}
+
+				return ReadWithReader(buffer, converter, ref context);
+			}
+			finally
+			{
+				context.End();
+			}
+		}
+		catch (Exception ex) when (ShouldWrapSerializationException(ex, cancellationToken))
+		{
+			throw new MessagePackSerializationException("An error occurred during deserialization.", ex);
+		}
+
+		[MethodImpl(MethodImplOptions.NoInlining)]
+		static T? ReadWithReader(ReadOnlyMemory<byte> buffer, MessagePackConverter<T> converter, ref SerializationContext context)
+		{
+			MessagePackReader reader = new(buffer);
+			return converter.ReadCore(ref reader, ref context);
+		}
+	}
+#endif
+
 	/// <summary>
 	/// Deserializes an untyped value, initializing the given context in place to avoid copying it.
 	/// </summary>
