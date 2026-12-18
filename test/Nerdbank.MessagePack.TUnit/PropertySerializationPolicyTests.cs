@@ -468,6 +468,7 @@ public partial class PropertySerializationPolicyTests : MessagePackSerializerTes
 			object captured = new();
 			MessagePackSerializer serializer = new()
 			{
+				MaxAsyncBuffer = 0,
 				PropertySerializationPolicy = new DelegatePropertySerializationPolicy((property, _) =>
 					property.DeclaringType.Type == typeof(Order) && property.Name == nameof(Order.DiscountReason)
 						? PropertySerializationBehavior.When<Order>(o => captured is not null && o.Discount > 0)
@@ -477,10 +478,12 @@ public partial class PropertySerializationPolicyTests : MessagePackSerializerTes
 			Order order = new(1, 5m, "promo");
 			if (async)
 			{
-				MemoryStream stream = new();
-				await serializer.SerializeAsync(stream, order, cancellationToken);
-				stream.Position = 0;
-				Assert.Equal(order, await serializer.DeserializeAsync<Order>(stream, cancellationToken));
+				Pipe pipe = new();
+				await serializer.SerializeAsync(pipe.Writer, order, GetShape<Order>(), cancellationToken);
+				await pipe.Writer.FlushAsync(cancellationToken);
+				await pipe.Writer.CompleteAsync();
+				Assert.Equal(order, await serializer.DeserializeAsync(pipe.Reader, GetShape<Order>(), cancellationToken));
+				await pipe.Reader.CompleteAsync();
 			}
 			else
 			{
@@ -541,7 +544,7 @@ public partial class PropertySerializationPolicyTests : MessagePackSerializerTes
 		where T : IShapeable<T>
 #endif
 		=> async
-			? this.Serializer.DeserializeAsync<T>(new MemoryStream(msgpack), this.TimeoutToken)
+			? this.Serializer.DeserializeAsync(PipeReader.Create(new(msgpack)), GetShape<T>(), this.TimeoutToken)
 			: new(this.Serializer.Deserialize<T>(msgpack, this.TimeoutToken));
 
 	[TypeShape(Marshaler = typeof(Omissible<>.Marshaler))]
