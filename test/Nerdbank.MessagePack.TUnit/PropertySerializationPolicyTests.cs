@@ -427,6 +427,81 @@ public partial class PropertySerializationPolicyTests : MessagePackSerializerTes
 		Assert.NotNull(roundtripped);
 		Assert.Equal(42, roundtripped.Value);
 		Assert.Equal("""{1:42,2:"extra"}""", this.Serializer.ConvertToJson(this.lastRoundtrippedMsgpack));
+
+		// Trailing NeverSerialize getter-only collection at key 1 with preserved wire data at key 1 must not be re-emitted.
+		Sequence<byte> trailingInput = new();
+		MessagePackWriter trailingWriter = new(trailingInput);
+		trailingWriter.WriteArrayHeader(2);
+		trailingWriter.Write(42);
+		trailingWriter.WriteArrayHeader(1);
+		trailingWriter.Write("secret");
+		trailingWriter.Flush();
+
+		KeyedTrailingNeverSerializeWithUnused? trailingDeserialized = async
+			? await this.Serializer.DeserializeAsync<KeyedTrailingNeverSerializeWithUnused>(new MemoryStream(trailingInput.AsReadOnlySequence.ToArray()), this.TimeoutToken)
+			: this.Serializer.Deserialize<KeyedTrailingNeverSerializeWithUnused>(trailingInput.AsReadOnlySequence, this.TimeoutToken);
+		Assert.NotNull(trailingDeserialized);
+		Assert.Equal(42, trailingDeserialized.Value);
+
+		KeyedTrailingNeverSerializeWithUnused? trailingRoundtripped = async ? await this.RoundtripAsync(trailingDeserialized) : this.Roundtrip(trailingDeserialized);
+		Assert.NotNull(trailingRoundtripped);
+		Assert.Equal(42, trailingRoundtripped.Value);
+		Assert.Equal("{0:42}", this.Serializer.ConvertToJson(this.lastRoundtrippedMsgpack));
+	}
+
+	[Test, MatrixDataSource]
+	public async Task MapNeverSerializeGetter_WithUnusedData_FiltersOmittedPropertyAndPreservesUnknownFields(bool async)
+	{
+		this.Serializer = this.Serializer with
+		{
+			PropertySerializationPolicy = new DelegatePropertySerializationPolicy((property, _) =>
+				property.Name == nameof(MapThrowingGetterWithUnused.SecretItems)
+					? PropertySerializationBehavior.NeverSerialize
+					: PropertySerializationBehavior.Default),
+		};
+
+		// Incoming map carries both the getter-only NeverSerialize property and a genuinely unknown field.
+		Sequence<byte> input = new();
+		MessagePackWriter writer = new(input);
+		writer.WriteMapHeader(3);
+		writer.Write(nameof(MapThrowingGetterWithUnused.Value));
+		writer.Write(42);
+		writer.Write(nameof(MapThrowingGetterWithUnused.SecretItems));
+		writer.WriteArrayHeader(1);
+		writer.Write("secret");
+		writer.Write("Extra");
+		writer.Write("keep");
+		writer.Flush();
+
+		MapThrowingGetterWithUnused? deserialized = async
+			? await this.Serializer.DeserializeAsync<MapThrowingGetterWithUnused>(new MemoryStream(input.AsReadOnlySequence.ToArray()), this.TimeoutToken)
+			: this.Serializer.Deserialize<MapThrowingGetterWithUnused>(input.AsReadOnlySequence, this.TimeoutToken);
+		Assert.NotNull(deserialized);
+		Assert.Equal(42, deserialized.Value);
+
+		MapThrowingGetterWithUnused? roundtripped = async ? await this.RoundtripAsync(deserialized) : this.Roundtrip(deserialized);
+		Assert.NotNull(roundtripped);
+		Assert.Equal(42, roundtripped.Value);
+		Assert.Equal("""{"Value":42,"Extra":"keep"}""", this.Serializer.ConvertToJson(this.lastRoundtrippedMsgpack));
+
+		// When the only preserved entry was the NeverSerialize property, the output map contains only the known included property.
+		Sequence<byte> onlySecretInput = new();
+		MessagePackWriter onlySecretWriter = new(onlySecretInput);
+		onlySecretWriter.WriteMapHeader(2);
+		onlySecretWriter.Write(nameof(MapThrowingGetterWithUnused.Value));
+		onlySecretWriter.Write(42);
+		onlySecretWriter.Write(nameof(MapThrowingGetterWithUnused.SecretItems));
+		onlySecretWriter.WriteArrayHeader(1);
+		onlySecretWriter.Write("secret");
+		onlySecretWriter.Flush();
+
+		MapThrowingGetterWithUnused? onlySecretDeserialized = async
+			? await this.Serializer.DeserializeAsync<MapThrowingGetterWithUnused>(new MemoryStream(onlySecretInput.AsReadOnlySequence.ToArray()), this.TimeoutToken)
+			: this.Serializer.Deserialize<MapThrowingGetterWithUnused>(onlySecretInput.AsReadOnlySequence, this.TimeoutToken);
+		Assert.NotNull(onlySecretDeserialized);
+
+		_ = async ? await this.RoundtripAsync(onlySecretDeserialized) : this.Roundtrip(onlySecretDeserialized);
+		Assert.Equal("""{"Value":42}""", this.Serializer.ConvertToJson(this.lastRoundtrippedMsgpack));
 	}
 
 	[Test, MatrixDataSource]
@@ -666,6 +741,52 @@ public partial class PropertySerializationPolicyTests : MessagePackSerializerTes
 		}
 	}
 
+	[Test, MatrixDataSource]
+	public async Task CapturingPredicateReturningTrueIsCollectible(bool async)
+	{
+		(WeakReference weakSerializer, WeakReference weakCaptured) = await CreateAndSerializeAsync(async, this.TimeoutToken);
+		for (int i = 0; i < 10 && (weakSerializer.IsAlive || weakCaptured.IsAlive); i++)
+		{
+			GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, blocking: true, compacting: true);
+			GC.WaitForPendingFinalizers();
+			await Task.Yield();
+		}
+
+		Assert.False(weakSerializer.IsAlive);
+		Assert.False(weakCaptured.IsAlive);
+
+		[MethodImpl(MethodImplOptions.NoInlining)]
+		static async Task<(WeakReference Serializer, WeakReference Captured)> CreateAndSerializeAsync(bool async, CancellationToken cancellationToken)
+		{
+			object captured = new();
+			MessagePackSerializer serializer = new()
+			{
+				PropertySerializationPolicy = new DelegatePropertySerializationPolicy((property, _) =>
+					property.DeclaringType.Type == typeof(Order) && property.Name == nameof(Order.DiscountReason)
+						? PropertySerializationBehavior.When<Order>(o => captured is not null && o.Discount > 0)
+						: PropertySerializationBehavior.Default),
+			};
+
+			Order order = new(1, 5m, "promo");
+			if (async)
+			{
+				MemoryStream stream = new();
+				await serializer.SerializeAsync(stream, order, cancellationToken);
+				stream.Position = 0;
+				Order? roundtripped = await serializer.DeserializeAsync<Order>(stream, cancellationToken);
+				Assert.Equal(order, roundtripped);
+			}
+			else
+			{
+				byte[] bytes = serializer.Serialize(order, cancellationToken);
+				Order? roundtripped = serializer.Deserialize<Order>(bytes, cancellationToken);
+				Assert.Equal(order, roundtripped);
+			}
+
+			return (new WeakReference(serializer), new WeakReference(captured));
+		}
+	}
+
 	private static JsonArray GetRequiredSchemaProperties<T>(JsonObject schema)
 	{
 		JsonObject defs = Assert.IsType<JsonObject>(schema["$defs"]);
@@ -847,6 +968,40 @@ public partial class PropertySerializationPolicyTests : MessagePackSerializerTes
 
 		[Key(1)]
 		public int Value { get; }
+
+		[PropertyShape]
+		private UnusedDataPacket? UnusedData { get; set; }
+	}
+
+	[GenerateShape]
+	public partial class KeyedTrailingNeverSerializeWithUnused
+	{
+		public KeyedTrailingNeverSerializeWithUnused(int value)
+		{
+			this.Value = value;
+		}
+
+		[Key(0)]
+		public int Value { get; }
+
+		[Key(1)]
+		public List<string> SecretItems => throw new InvalidOperationException("Getter should not be invoked when NeverSerialize is configured.");
+
+		[PropertyShape]
+		private UnusedDataPacket? UnusedData { get; set; }
+	}
+
+	[GenerateShape]
+	public partial class MapThrowingGetterWithUnused
+	{
+		public MapThrowingGetterWithUnused(int value)
+		{
+			this.Value = value;
+		}
+
+		public int Value { get; }
+
+		public List<string> SecretItems => throw new InvalidOperationException("Getter should not be invoked when NeverSerialize is configured.");
 
 		[PropertyShape]
 		private UnusedDataPacket? UnusedData { get; set; }

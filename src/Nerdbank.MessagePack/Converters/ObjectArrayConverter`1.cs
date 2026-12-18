@@ -981,11 +981,11 @@ internal class ObjectArrayConverter<T>(
 	/// <param name="value">The object to be serialized.</param>
 	/// <param name="unused">The unused data packet that may need to be serialized.</param>
 	/// <param name="include">The memory to initialize.</param>
-	/// <param name="skippedMandatoryProperty">Receives a value indicating whether any property with a mandatory skip precedes the last included property index.</param>
+	/// <param name="forceMapEncoding">Receives a value indicating whether encoding as an integer-keyed map is required to guarantee omitted properties are not emitted.</param>
 	/// <returns>The slice of memory that was actually initialized, to the length matching the number of properties that actually should be serialized.</returns>
-	private Memory<int> GetPropertiesToSerialize(in T value, UnusedDataPacket.Array? unused, Memory<int> include, out bool skippedMandatoryProperty)
+	private Memory<int> GetPropertiesToSerialize(in T value, UnusedDataPacket.Array? unused, Memory<int> include, out bool forceMapEncoding)
 	{
-		return include[..this.GetPropertiesToSerialize(value, unused, include.Span, out skippedMandatoryProperty)];
+		return include[..this.GetPropertiesToSerialize(value, unused, include.Span, out forceMapEncoding)];
 	}
 
 	/// <summary>
@@ -994,14 +994,15 @@ internal class ObjectArrayConverter<T>(
 	/// <param name="value">The object to be serialized.</param>
 	/// <param name="unused">The unused data packet that may need to be serialized.</param>
 	/// <param name="include">The span to initialize.</param>
-	/// <param name="skippedMandatoryProperty">Receives a value indicating whether any property with a mandatory skip precedes the last included property index.</param>
+	/// <param name="forceMapEncoding">Receives a value indicating whether encoding as an integer-keyed map is required to guarantee omitted properties are not emitted.</param>
 	/// <returns>The number of elements in <paramref name="include"/> that were initialized; i.e. the number of properties to initialize.</returns>
-	private int GetPropertiesToSerialize(in T value, UnusedDataPacket.Array? unused, Span<int> include, out bool skippedMandatoryProperty)
+	private int GetPropertiesToSerialize(in T value, UnusedDataPacket.Array? unused, Span<int> include, out bool forceMapEncoding)
 	{
 		ReadOnlySpan<PropertyAccessors<T>?> propertiesSpan = properties.Span;
 		int maxCount = Math.Max(propertiesSpan.Length, (unused?.MaxIndex + 1) ?? 0);
 		int propertyCount = 0;
 		int firstSkippedMandatoryIndex = -1;
+		bool skippedPropertyOverlapsUnused = false;
 		for (int i = 0; i < maxCount; i++)
 		{
 			if (propertiesSpan.Length > i && propertiesSpan[i] is { MsgPackWriters: not null } property)
@@ -1010,9 +1011,17 @@ internal class ObjectArrayConverter<T>(
 				{
 					include[propertyCount++] = i;
 				}
-				else if (property.MustOmitWhenSkipped && firstSkippedMandatoryIndex < 0)
+				else
 				{
-					firstSkippedMandatoryIndex = i;
+					if (property.MustOmitWhenSkipped && firstSkippedMandatoryIndex < 0)
+					{
+						firstSkippedMandatoryIndex = i;
+					}
+
+					if (unused?.ContainsKey(i) is true)
+					{
+						skippedPropertyOverlapsUnused = true;
+					}
 				}
 			}
 			else if (unused?.ContainsKey(i) is true)
@@ -1021,7 +1030,7 @@ internal class ObjectArrayConverter<T>(
 			}
 		}
 
-		skippedMandatoryProperty = propertyCount > 0 && firstSkippedMandatoryIndex >= 0 && firstSkippedMandatoryIndex < include[propertyCount - 1];
+		forceMapEncoding = propertyCount > 0 && (skippedPropertyOverlapsUnused || (firstSkippedMandatoryIndex >= 0 && firstSkippedMandatoryIndex < include[propertyCount - 1]));
 		return propertyCount;
 	}
 
@@ -1031,17 +1040,18 @@ internal class ObjectArrayConverter<T>(
 
 		indexesToIncludeArray = ArrayPool<int>.Shared.Rent(maxIndexSaved >= 0 ? Math.Max(maxIndexSaved + 1, properties.Length) : properties.Length);
 
-		indexesToIncludeMemory = this.GetPropertiesToSerialize(value, unused, indexesToIncludeArray.AsMemory(), out bool skippedMandatoryProperty);
+		indexesToIncludeMemory = this.GetPropertiesToSerialize(value, unused, indexesToIncludeArray.AsMemory(), out bool forceMapEncoding);
 		indexesToIncludeSpan = indexesToIncludeMemory.Span;
 		if (indexesToIncludeMemory.Length == 0)
 		{
 			return false;
 		}
 
-		if (skippedMandatoryProperty)
+		if (forceMapEncoding)
 		{
-			// A property configured by IPropertySerializationPolicy was skipped before a later serialized index.
-			// Encoding as an integer-keyed map guarantees the skipped property is omitted rather than written in an array slot.
+			// Either a property configured by IPropertySerializationPolicy was skipped before a later serialized index,
+			// or a skipped property overlaps a preserved unused index that array encoding would re-emit.
+			// Encoding as an integer-keyed map guarantees the skipped property is omitted.
 			return true;
 		}
 

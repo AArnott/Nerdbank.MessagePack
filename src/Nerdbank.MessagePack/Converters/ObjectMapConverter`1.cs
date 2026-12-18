@@ -24,6 +24,7 @@ internal class ObjectMapConverter<T>(
 	IReadOnlyList<IPropertyShape> propertyShapes) : ObjectConverterBase<T>, IUnknownUnionCaseFallback<T>
 {
 	private readonly bool hasConditionalProperties = HasConditionalProperties(serializable.Properties.Span);
+	private readonly HashSet<ReadOnlyMemory<byte>>? conditionalPropertyNames = unusedDataProperty is not null ? GetConditionalPropertyNames(serializable.Properties.Span) : null;
 
 	/// <inheritdoc/>
 	public override bool PreferAsyncSerialization => true;
@@ -83,31 +84,31 @@ internal class ObjectMapConverter<T>(
 			SerializableProperty<T>[] include = ArrayPool<SerializableProperty<T>>.Shared.Rent(serializable.Properties.Length);
 			try
 			{
-				WriteProperties(ref writer, value, this.GetPropertiesToSerialize(value, include.AsMemory()).Span, unusedDataProperty, context);
+				WriteProperties(ref writer, value, this.GetPropertiesToSerialize(value, include.AsMemory()).Span, unusedDataProperty, this.conditionalPropertyNames, context);
 			}
 			finally
 			{
-				ArrayPool<SerializableProperty<T>>.Shared.Return(include);
+				ArrayPool<SerializableProperty<T>>.Shared.Return(include, clearArray: true);
 			}
 		}
 		else
 		{
-			WriteProperties(ref writer, value, serializable.Properties.Span, unusedDataProperty, context);
+			WriteProperties(ref writer, value, serializable.Properties.Span, unusedDataProperty, this.conditionalPropertyNames, context);
 		}
 
 		callbacks?.OnAfterSerialize();
 
-		static void WriteProperties(ref MessagePackWriter writer, in T value, ReadOnlySpan<SerializableProperty<T>> properties, DirectPropertyAccess<T, UnusedDataPacket>? unusedDataProperty, in SerializationContext context)
+		static void WriteProperties(ref MessagePackWriter writer, in T value, ReadOnlySpan<SerializableProperty<T>> properties, DirectPropertyAccess<T, UnusedDataPacket>? unusedDataProperty, HashSet<ReadOnlyMemory<byte>>? excludedUnusedPropertyNames, in SerializationContext context)
 		{
 			UnusedDataPacket.Map? unused = unusedDataProperty?.Getter?.Invoke(ref Unsafe.AsRef(in value)) as UnusedDataPacket.Map;
-			writer.WriteMapHeader(properties.Length + (unused?.Count ?? 0));
+			writer.WriteMapHeader(properties.Length + (unused?.CountExcluding(excludedUnusedPropertyNames) ?? 0));
 			foreach (SerializableProperty<T> property in properties)
 			{
 				writer.WriteRaw(property.RawPropertyNameString.Span);
 				property.Write(value, ref writer, context);
 			}
 
-			unused?.WriteTo(ref writer);
+			unused?.WriteTo(ref writer, excludedUnusedPropertyNames);
 		}
 	}
 
@@ -140,7 +141,7 @@ internal class ObjectMapConverter<T>(
 			}
 
 			MessagePackWriter syncWriter = writer.CreateWriter();
-			syncWriter.WriteMapHeader(propertiesToSerialize.Length + (unused?.Count ?? 0));
+			syncWriter.WriteMapHeader(propertiesToSerialize.Length + (unused?.CountExcluding(this.conditionalPropertyNames) ?? 0));
 			for (int i = 0; i < propertiesToSerialize.Length; i++)
 			{
 				SerializableProperty<T> property = propertiesToSerialize.Span[i];
@@ -167,7 +168,7 @@ internal class ObjectMapConverter<T>(
 
 			if (unused is not null)
 			{
-				unused?.WriteTo(ref syncWriter);
+				unused.WriteTo(ref syncWriter, this.conditionalPropertyNames);
 				writer.ReturnWriter(ref syncWriter);
 				await writer.FlushIfAppropriateAsync(context).ConfigureAwait(false);
 			}
@@ -180,7 +181,7 @@ internal class ObjectMapConverter<T>(
 		{
 			if (borrowedArray is not null)
 			{
-				ArrayPool<SerializableProperty<T>>.Shared.Return(borrowedArray);
+				ArrayPool<SerializableProperty<T>>.Shared.Return(borrowedArray, clearArray: true);
 			}
 		}
 
@@ -586,6 +587,20 @@ internal class ObjectMapConverter<T>(
 		}
 
 		return false;
+	}
+
+	private static HashSet<ReadOnlyMemory<byte>>? GetConditionalPropertyNames(ReadOnlySpan<SerializableProperty<T>> properties)
+	{
+		HashSet<ReadOnlyMemory<byte>>? names = null;
+		for (int i = 0; i < properties.Length; i++)
+		{
+			if (properties[i].ShouldSerialize is not null)
+			{
+				(names ??= new(ByteMemoryEqualityComparer.Ordinal)).Add(properties[i].PropertyNameUtf8);
+			}
+		}
+
+		return names;
 	}
 
 	private Memory<SerializableProperty<T>> GetPropertiesToSerialize(in T value, Memory<SerializableProperty<T>> include)

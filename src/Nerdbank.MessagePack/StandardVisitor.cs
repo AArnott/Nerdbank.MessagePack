@@ -148,7 +148,7 @@ internal class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc
 								StringEncoding.GetEncodedStringBytes(propertyName, out ReadOnlyMemory<byte> utf8Bytes, out ReadOnlyMemory<byte> msgpackEncoded);
 								if (accessors.MsgPackWriters is var (serialize, serializeAsync))
 								{
-									serializable.Add(new(propertyName, msgpackEncoded, serialize, serializeAsync, accessors.Converter, accessors.ShouldSerialize, property, accessors.AllowMissingOnDeserialize));
+									serializable.Add(new(propertyName, utf8Bytes, msgpackEncoded, serialize, serializeAsync, accessors.Converter, accessors.ShouldSerialize, property, accessors.AllowMissingOnDeserialize));
 								}
 
 								if (accessors.MsgPackReaders is var (deserialize, deserializeAsync))
