@@ -10,6 +10,7 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp.CodeFix.Testing" />
     <PackageReference Include="PolyType" />
+    <PackageReference Include="xunit.v3.assert" />
     <PackageReference Include="PolyType.Roslyn" PrivateAssets="all" />
     <PackageReference Include="TUnit.Engine" />
   </ItemGroup>
