@@ -82,20 +82,20 @@ public partial class CustomConverterFactoryTests : MessagePackSerializerTestBase
 	[GenerateShape, TypeShape(Kind = TypeShapeKind.None)]
 	internal partial class B : A;
 
-	internal class MarshaledObject : IMarshaledInterface
+	internal partial class MarshaledObject : IMarshaledInterface
 	{
 		public Task DoSomethingAsync() => throw new NotImplementedException();
 	}
 
-	internal class MarshaledInterfaceProxy : IMarshaledInterface
+	internal partial class MarshaledInterfaceProxy : IMarshaledInterface
 	{
 		public Task DoSomethingAsync() => throw new NotImplementedException();
 	}
 
 	[AttributeUsage(AttributeTargets.Interface)]
-	internal class RpcMarshaledAttribute : Attribute;
+	internal partial class RpcMarshaledAttribute : Attribute;
 
-	internal class DoubleArrayWrapperFactory : IMessagePackConverterFactory
+	internal partial class DoubleArrayWrapperFactory : IMessagePackConverterFactory
 	{
 		public MessagePackConverter? CreateConverter(Type type, ITypeShape? shape, in ConverterContext context)
 		{
@@ -107,8 +107,9 @@ public partial class CustomConverterFactoryTests : MessagePackSerializerTestBase
 			return null;
 		}
 
-		private class Visitor : TypeShapeVisitor
+		private partial class Visitor : TypeShapeVisitor
 		{
+			[UnconditionalSuppressMessage("Trimming", "IL2091", Justification = "TypeShapeVisitor.VisitEnumerable cannot carry nested-factory DAM annotations.")]
 			public override object? VisitEnumerable<TEnumerable, TElement>(IEnumerableTypeShape<TEnumerable, TElement> enumerableShape, object? state = null)
 			{
 				ConverterContext context = (ConverterContext)state!;
@@ -122,7 +123,7 @@ public partial class CustomConverterFactoryTests : MessagePackSerializerTestBase
 			}
 		}
 
-		private class Converter<T>(MessagePackConverter<T> elementConverter) : MessagePackConverter<List<T>>
+		private partial class Converter<T>(MessagePackConverter<T> elementConverter) : MessagePackConverter<List<T>>
 		{
 			public override List<T>? Read(ref MessagePackReader reader, SerializationContext context)
 			{
@@ -160,7 +161,7 @@ public partial class CustomConverterFactoryTests : MessagePackSerializerTestBase
 		}
 	}
 
-	internal class MarshaledObjectConverterFactory : IMessagePackConverterFactory, ITypeShapeFunc
+	internal partial class MarshaledObjectConverterFactory : IMessagePackConverterFactory, ITypeShapeFunc
 	{
 		public MessagePackConverter? CreateConverter(Type type, ITypeShape? shape, in ConverterContext context)
 		{
@@ -170,7 +171,7 @@ public partial class CustomConverterFactoryTests : MessagePackSerializerTestBase
 		object? ITypeShapeFunc.Invoke<T>(ITypeShape<T> typeShape, object? state) => new MarshaledObjectConverter<T>();
 	}
 
-	internal class MarshaledObjectConverter<T> : MessagePackConverter<T>
+	internal partial class MarshaledObjectConverter<T> : MessagePackConverter<T>
 	{
 		public override T? Read(ref MessagePackReader reader, SerializationContext context)
 		{
@@ -198,7 +199,7 @@ public partial class CustomConverterFactoryTests : MessagePackSerializerTestBase
 		}
 	}
 
-	internal class CustomUnionConverterFactory : IMessagePackConverterFactory, ITypeShapeFunc
+	internal partial class CustomUnionConverterFactory : IMessagePackConverterFactory, ITypeShapeFunc
 	{
 		public MessagePackConverter? CreateConverter(Type type, ITypeShape? shape, in ConverterContext context)
 		{
@@ -208,7 +209,7 @@ public partial class CustomConverterFactoryTests : MessagePackSerializerTestBase
 		object? ITypeShapeFunc.Invoke<T>(ITypeShape<T> typeShape, object? state) => new CustomUnionConverter<T>();
 	}
 
-	private class CustomUnionConverter<T> : MessagePackConverter<T>
+	private partial class CustomUnionConverter<T> : MessagePackConverter<T>
 	{
 		public override T? Read(ref MessagePackReader reader, SerializationContext context)
 		{

@@ -3,7 +3,7 @@
 
 using System.Text;
 
-internal static class TestConstants
+internal static partial class TestConstants
 {
 	internal const string MultibyteCharString = "にほんごにほんごにほんごにほんごにほんご";
 

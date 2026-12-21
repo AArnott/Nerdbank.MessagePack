@@ -305,7 +305,7 @@ public partial class SchemaTests : MessagePackSerializerTestBase
 		return true;
 	}
 
-	private JSchema AssertSchema<T>(JsonSchemaDialect dialect, T?[]? sampleData = null, [CallerMemberName] string? testName = null)
+	private JSchema AssertSchema<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(JsonSchemaDialect dialect, T?[]? sampleData = null, [CallerMemberName] string? testName = null)
 #if NET
 		where T : IShapeable<T>
 #endif
@@ -397,7 +397,7 @@ public partial class SchemaTests : MessagePackSerializerTestBase
 	}
 
 	[Description("A human person.")]
-	internal class Person
+	internal partial class Person
 	{
 		[Description("The name of the person.")]
 		public required string Name { get; set; }
@@ -458,7 +458,7 @@ public partial class SchemaTests : MessagePackSerializerTestBase
 	{
 	}
 
-	internal class NonDocumentingCustomConverter : MessagePackConverter<TypeWithNonDocumentingCustomConverter>
+	internal partial class NonDocumentingCustomConverter : MessagePackConverter<TypeWithNonDocumentingCustomConverter>
 	{
 		public override TypeWithNonDocumentingCustomConverter? Read(ref MessagePackReader reader, SerializationContext context)
 		{
@@ -488,7 +488,7 @@ public partial class SchemaTests : MessagePackSerializerTestBase
 	{
 	}
 
-	internal class DocumentingCustomConverter : MessagePackConverter<CustomType>
+	internal partial class DocumentingCustomConverter : MessagePackConverter<CustomType>
 	{
 		public override JsonObject GetJsonSchema(JsonSchemaContext context, ITypeShape typeShape)
 		{

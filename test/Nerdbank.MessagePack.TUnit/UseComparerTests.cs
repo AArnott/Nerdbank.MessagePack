@@ -100,14 +100,14 @@ public partial class UseComparerTests : MessagePackSerializerTestBase
 	public partial record ComparerOnConstructorParameter(
 		[UseComparer(typeof(MyComparers), nameof(MyComparers.EqualityComparer))] Dictionary<string, int> StringInt);
 
-	private class MyComparers
+	private partial class MyComparers
 	{
 		public IEqualityComparer<string> EqualityComparer => StringComparer.OrdinalIgnoreCase;
 
 		public IComparer<string> Comparer => StringComparer.OrdinalIgnoreCase;
 	}
 
-	private class MyComparer : IEqualityComparer<string>, IComparer<string>
+	private partial class MyComparer : IEqualityComparer<string>, IComparer<string>
 	{
 		public int Compare(string? x, string? y) => StringComparer.OrdinalIgnoreCase.Compare(x, y);
 

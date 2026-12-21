@@ -375,7 +375,7 @@ public partial class MessagePackReaderTests
 	[Test]
 	public void Read_WithInsufficientBytesLeft()
 	{
-		void AssertIncomplete<T>(WriterEncoder encoder, ReadOperation<T> decoder, bool validMsgPack = true)
+		void AssertIncomplete<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(WriterEncoder encoder, ReadOperation<T> decoder, bool validMsgPack = true)
 		{
 			ReadOnlySequence<byte> sequence = Encode(encoder);
 
@@ -446,7 +446,7 @@ public partial class MessagePackReaderTests
 		});
 	}
 
-	private static void AssertThrowsEndOfStreamException<T>(ReadOnlySequence<byte> sequence, ReadOperation<T> readOperation)
+	private static void AssertThrowsEndOfStreamException<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(ReadOnlySequence<byte> sequence, ReadOperation<T> readOperation)
 	{
 		Assert.Throws<EndOfStreamException>(() =>
 		{
@@ -454,7 +454,7 @@ public partial class MessagePackReaderTests
 		});
 	}
 
-	private static T Decode<T>(ReadOnlySequence<byte> sequence, ReadOperation<T> readOperation)
+	private static T Decode<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(ReadOnlySequence<byte> sequence, ReadOperation<T> readOperation)
 	{
 		var reader = new MessagePackReader(sequence);
 		return readOperation(ref reader);
@@ -548,7 +548,7 @@ public partial class MessagePackReaderTests
 	/// <remarks>
 	/// This is a 'test' simply by being declared, since C# won't compile it if it's not valid.
 	/// </remarks>
-	private ref struct MySequenceReader
+	private ref partial struct MySequenceReader
 	{
 		private MessagePackReader reader;
 
@@ -558,7 +558,7 @@ public partial class MessagePackReaderTests
 		}
 	}
 
-	public class LargeValue
+	public partial class LargeValue
 	{
 		[Test, MatrixDataSource]
 		public void TryReadArrayHeader_Int32(bool fragmented)
@@ -696,7 +696,7 @@ public partial class MessagePackReaderTests
 		}
 	}
 
-	private class ExactArrayPool<T> : ArrayPool<T>
+	private partial class ExactArrayPool<T> : ArrayPool<T>
 	{
 		public override T[] Rent(int minimumLength) => new T[minimumLength];
 

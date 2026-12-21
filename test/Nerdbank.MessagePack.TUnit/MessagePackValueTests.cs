@@ -4,7 +4,7 @@
 using System.Collections.Frozen;
 using System.Runtime.CompilerServices;
 
-public class MessagePackValueTests
+public partial class MessagePackValueTests
 {
 	[Test]
 	public void StructSize()
@@ -476,6 +476,6 @@ public class MessagePackValueTests
 		Assert.NotEqual(GetSecureHashCode(v1a), GetSecureHashCode(v2));
 	}
 
-	private static long GetSecureHashCode<T>(T expected)
+	private static long GetSecureHashCode<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(T expected)
 		where T : IStructuralSecureEqualityComparer<T> => expected.GetSecureHashCode();
 }

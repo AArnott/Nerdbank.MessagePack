@@ -71,7 +71,7 @@ internal partial class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc, IGene
 		// Generated factories call BuildMapObjectConverter/BuildArrayObjectConverter directly.
 		// Unshaped types use a reflection fallback that does not statically close both generic converters.
 		ConverterResult converter;
-		if (TryGetGeneratedFactory<T>(out IGeneratedObjectConverterFactory? factory))
+		if (TryGetGeneratedFactory(objectShape, out IGeneratedObjectConverterFactory? factory))
 		{
 			converter = (ConverterResult)factory.Create(this, objectShape)!;
 		}

@@ -6,6 +6,8 @@
 
 using System.ComponentModel;
 using System.Diagnostics.CodeAnalysis;
+using System.Reflection;
+using Microsoft;
 
 namespace Nerdbank.MessagePack;
 
@@ -54,51 +56,287 @@ public interface IGeneratedObjectConverterContext
 }
 
 /// <summary>
-/// Stores source-generated object converter factories keyed by data type.
+/// A source-generated catalog of object converter factories for one assembly.
 /// </summary>
 /// <remarks>
-/// Source generators call <see cref="Register"/> so NativeAOT applications
-/// root only the converter required by each user-defined type.
+/// <para>
+/// A dedicated generated catalog type implements this interface so the serializer can
+/// discover per-type factories at serialization time.
+/// </para>
+/// <para>
+/// The catalog is queried only after serialization begins, which keeps
+/// <c>Nerdbank.MessagePack</c> unloaded while application code merely touches shaped types
+/// or retrieves their PolyType shapes.
+/// </para>
 /// </remarks>
 [EditorBrowsable(EditorBrowsableState.Never)]
-public static class GeneratedObjectConverterRegistry
+public interface IGeneratedObjectConverterCatalog
 {
-	private static readonly Dictionary<Type, IGeneratedObjectConverterFactory> Factories = new();
-
-	/// <summary>
-	/// Registers a generated converter factory for <paramref name="dataType"/>.
-	/// </summary>
-	/// <param name="dataType">The user-defined type.</param>
-	/// <param name="factory">The generated factory.</param>
-	public static void Register(Type dataType, IGeneratedObjectConverterFactory factory)
-	{
-		if (dataType is null)
-		{
-			throw new ArgumentNullException(nameof(dataType));
-		}
-
-		if (factory is null)
-		{
-			throw new ArgumentNullException(nameof(factory));
-		}
-
-		lock (Factories)
-		{
-			Factories[dataType] = factory;
-		}
-	}
-
 	/// <summary>
 	/// Looks up a generated converter factory for <paramref name="dataType"/>.
 	/// </summary>
 	/// <param name="dataType">The user-defined type.</param>
-	/// <param name="factory">Receives the factory when one is registered.</param>
-	/// <returns><see langword="true"/> when a factory is registered.</returns>
-	internal static bool TryGetFactory(Type dataType, [NotNullWhen(true)] out IGeneratedObjectConverterFactory? factory)
+	/// <param name="factory">Receives the factory when one is generated for <paramref name="dataType"/>.</param>
+	/// <returns><see langword="true"/> when a factory is available.</returns>
+	/// <remarks>
+	/// This runtime <see cref="Type"/> lookup is intended for reflection fallbacks.
+	/// NativeAOT callers must use <see cref="TryGetFactory{T}"/> so unused shaped types stay trimmable.
+	/// </remarks>
+	bool TryGetFactory(Type dataType, [NotNullWhen(true)] out IGeneratedObjectConverterFactory? factory);
+
+	/// <summary>
+	/// Looks up a generated converter factory for <typeparamref name="T"/>.
+	/// </summary>
+	/// <typeparam name="T">The user-defined type.</typeparam>
+	/// <param name="factory">Receives the factory when one is generated for <typeparamref name="T"/>.</param>
+	/// <returns><see langword="true"/> when a factory is available.</returns>
+	/// <remarks>
+	/// The generic type argument lets the NativeAOT compiler discard factory branches for types
+	/// that the application never serializes.
+	/// </remarks>
+	bool TryGetFactory<T>([NotNullWhen(true)] out IGeneratedObjectConverterFactory? factory);
+}
+
+/// <summary>
+/// Constants shared by the serializer and generated converter factories.
+/// </summary>
+[EditorBrowsable(EditorBrowsableState.Never)]
+public static class GeneratedObjectConverterFacts
+{
+	/// <summary>
+	/// The nested type name used for a source-generated converter factory on a partial data type.
+	/// </summary>
+	public const string NestedFactoryTypeName = "__MessagePackFactory";
+
+	/// <summary>
+	/// The nested type name used for a source-generated factory preserver on a partial witness or collection type.
+	/// </summary>
+	public const string NestedPreserveTypeName = "__MessagePackPreserve";
+
+	/// <summary>
+	/// The static method name that constructs a generated nested converter factory.
+	/// </summary>
+	/// <remarks>
+	/// NativeAOT cannot activate a nested factory on a closed generic type through <see cref="Type.MakeGenericType"/> .
+	/// The generated static method closes over the declaring type and constructs the matching nested factory.
+	/// </remarks>
+	public const string NestedFactoryMethodName = "__MessagePackCreateFactory";
+
+	/// <summary>
+	/// The static method name that activates a generated nested factory preserver.
+	/// </summary>
+	public const string NestedPreserveMethodName = "__MessagePackCreatePreserve";
+
+	/// <summary>
+	/// Ensures the generated converter factory for <typeparamref name="T"/> is available to the serializer.
+	/// </summary>
+	/// <typeparam name="T">The data type whose nested factory should be preserved.</typeparam>
+	/// <remarks>
+	/// Generated factories call this for dependent types so NativeAOT keeps only the nested factories
+	/// reachable from types the application actually serializes.
+	/// </remarks>
+	public static void PreserveFactory<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T>()
+		=> GeneratedObjectConverterCache<T>.EnsureInitialized();
+
+	/// <summary>
+	/// Registers a generated converter factory for a type that cannot host a nested factory.
+	/// </summary>
+	/// <typeparam name="T">The data type.</typeparam>
+	/// <param name="factory">The generated factory for <typeparamref name="T"/>.</param>
+	/// <remarks>
+	/// Tuples, BCL types, and types from other assemblies cannot receive a nested factory.
+	/// Generated witness and parent-type preserves call this so NativeAOT keeps only the
+	/// external factories reachable from types the application actually serializes.
+	/// </remarks>
+	public static void RegisterFactory<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(IGeneratedObjectConverterFactory factory)
 	{
-		lock (Factories)
+		Requires.NotNull(factory);
+		GeneratedObjectConverterCache<T>.Register(factory);
+	}
+
+	/// <summary>
+	/// Ensures generated converter factories required by <typeparamref name="TProvider"/> are available to the serializer.
+	/// </summary>
+	/// <typeparam name="TProvider">The witness type that supplies the serialized shape.</typeparam>
+	/// <remarks>
+	/// Collection roots such as arrays cannot host a nested factory. The witness type carries a nested
+	/// preserver that keeps the element factories NativeAOT would otherwise trim.
+	/// </remarks>
+	public static void PreserveProviderFactories<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] TProvider>()
+		=> GeneratedProviderPreserveCache<TProvider>.EnsureInitialized();
+
+	/// <summary>
+	/// Gets the preserved or nested converter factory for <typeparamref name="T"/>, if one exists.
+	/// </summary>
+	/// <typeparam name="T">The data type.</typeparam>
+	/// <param name="factory">Receives the factory when one is available.</param>
+	/// <returns><see langword="true"/> when a factory is available.</returns>
+	[UnconditionalSuppressMessage("Trimming", "IL2091", Justification = "NativeAOT populates this cache through PreserveFactory<T>() before converter construction. VisitObject cannot carry the nested-type annotation.")]
+	public static bool TryGetPreservedFactory<T>([NotNullWhen(true)] out IGeneratedObjectConverterFactory? factory)
+	{
+		factory = GeneratedObjectConverterCache<T>.Factory;
+		return factory is not null;
+	}
+
+	/// <summary>
+	/// Ensures generated converter factories required by <paramref name="provider"/> are available when the provider type was preserved.
+	/// </summary>
+	/// <param name="provider">The shape provider supplied for the current serialization.</param>
+	/// <remarks>
+	/// This runtime lookup supports JIT serialization through <see cref="ITypeShapeProvider"/>.
+	/// NativeAOT still requires a witness or data-type entry point so the nested preserver is not trimmed.
+	/// </remarks>
+	[UnconditionalSuppressMessage("Trimming", "IL2072", Justification = "NativeAOT preserves witness nested types through PreserveProviderFactories<TProvider>(). This runtime Type lookup is the JIT fallback.")]
+	internal static void PreserveProviderFactories(ITypeShapeProvider? provider)
+	{
+		if (provider is null)
 		{
-			return Factories.TryGetValue(dataType, out factory);
+			return;
 		}
+
+		ActivatePreserveType(provider.GetType());
+	}
+
+	/// <summary>
+	/// Activates the nested factory preserver on <paramref name="type"/>, if one was generated.
+	/// </summary>
+	/// <param name="type">The witness or data type that may host a nested preserver.</param>
+	internal static void ActivatePreserveType([DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] Type type)
+	{
+		MethodInfo? createPreserve = type.GetMethod(NestedPreserveMethodName, BindingFlags.NonPublic | BindingFlags.Static);
+		if (createPreserve is not null && !createPreserve.ContainsGenericParameters)
+		{
+			createPreserve.Invoke(null, null);
+			return;
+		}
+
+		Type? nested = GetClosedNestedType(type, NestedPreserveTypeName);
+		if (nested is not null)
+		{
+			Activator.CreateInstance(nested, nonPublic: true);
+		}
+	}
+
+	/// <summary>
+	/// Creates the generated nested converter factory for <paramref name="type"/>, if one exists.
+	/// </summary>
+	/// <param name="type">The data type that may host a generated factory.</param>
+	/// <returns>The factory, or <see langword="null"/> when none was generated.</returns>
+	[UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "Callers annotate the declaring type with NonPublicMethods and NonPublicNestedTypes.")]
+	internal static IGeneratedObjectConverterFactory? TryCreateNestedFactory([DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] Type type)
+	{
+		MethodInfo? createFactory = type.GetMethod(NestedFactoryMethodName, BindingFlags.NonPublic | BindingFlags.Static);
+		if (createFactory is not null && !createFactory.ContainsGenericParameters)
+		{
+			return createFactory.Invoke(null, null) as IGeneratedObjectConverterFactory;
+		}
+
+		Type? nested = GetClosedNestedType(type, NestedFactoryTypeName);
+		return nested is null ? null : Activator.CreateInstance(nested, nonPublic: true) as IGeneratedObjectConverterFactory;
+	}
+
+	/// <summary>
+	/// Gets a nested type, closing it over <paramref name="type"/> when the declaring type is a generic instantiation.
+	/// </summary>
+	/// <param name="type">The declaring type.</param>
+	/// <param name="nestedName">The nested type name.</param>
+	/// <returns>The nested type, or <see langword="null"/> when none exists.</returns>
+	/// <remarks>
+	/// <see cref="Type.GetNestedType(string, BindingFlags)"/> on a closed generic type can return the nested type
+	/// of the generic definition. NativeAOT and JIT both need the closed nested type before activation.
+	/// </remarks>
+	[UnconditionalSuppressMessage("Trimming", "IL2055", Justification = "The nested factory or preserver is generated on the declaring type and uses the same generic parameters.")]
+	[UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "Callers annotate the declaring type with NonPublicNestedTypes.")]
+	[UnconditionalSuppressMessage("AOT", "IL3050", Justification = "The nested type is closed over a generic instantiation that serialization already requires.")]
+	[return: DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicParameterlessConstructor | DynamicallyAccessedMemberTypes.NonPublicConstructors)]
+	internal static Type? GetClosedNestedType([DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] Type type, string nestedName)
+	{
+		Type? nested = type.GetNestedType(nestedName, BindingFlags.NonPublic);
+		if (nested is null)
+		{
+			return null;
+		}
+
+		if (nested.ContainsGenericParameters && type.IsGenericType)
+		{
+			Type[] arguments = type.GetGenericArguments();
+			if (nested.GetGenericArguments().Length == arguments.Length)
+			{
+				nested = nested.MakeGenericType(arguments);
+			}
+		}
+
+		return nested.ContainsGenericParameters ? null : nested;
+	}
+}
+
+/// <summary>
+/// Stores the generated converter factory for one data type.
+/// </summary>
+/// <typeparam name="T">The data type.</typeparam>
+internal static class GeneratedObjectConverterCache<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T>
+{
+	/// <summary>
+	/// Gets the generated factory for <typeparamref name="T"/>, if one has been preserved.
+	/// </summary>
+	internal static IGeneratedObjectConverterFactory? Factory { get; private set; }
+
+	/// <summary>
+	/// Gets or sets a value indicating whether the nested factory preserver for <typeparamref name="T"/> has already run.
+	/// </summary>
+	private static bool PreserveInitialized { get; set; }
+
+	/// <summary>
+	/// Discovers and caches the nested factory for <typeparamref name="T"/> when one exists.
+	/// </summary>
+	internal static void EnsureInitialized()
+	{
+		if (!PreserveInitialized)
+		{
+			PreserveInitialized = true;
+			GeneratedObjectConverterFacts.ActivatePreserveType(typeof(T));
+		}
+
+		if (Factory is not null)
+		{
+			return;
+		}
+
+		Factory = GeneratedObjectConverterFacts.TryCreateNestedFactory(typeof(T));
+	}
+
+	/// <summary>
+	/// Records a generated factory for a type that cannot host a nested factory.
+	/// </summary>
+	/// <param name="factory">The generated factory.</param>
+	internal static void Register(IGeneratedObjectConverterFactory factory)
+	{
+		Factory ??= factory;
+	}
+}
+
+/// <summary>
+/// Tracks whether the nested factory preserver for one witness type has run.
+/// </summary>
+/// <typeparam name="TProvider">The witness type.</typeparam>
+internal static class GeneratedProviderPreserveCache<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] TProvider>
+{
+	/// <summary>
+	/// Gets or sets a value indicating whether preservation has already run for <typeparamref name="TProvider"/>.
+	/// </summary>
+	private static bool Initialized { get; set; }
+
+	/// <summary>
+	/// Activates the nested factory preserver for <typeparamref name="TProvider"/> once.
+	/// </summary>
+	internal static void EnsureInitialized()
+	{
+		if (Initialized)
+		{
+			return;
+		}
+
+		Initialized = true;
+		GeneratedObjectConverterFacts.ActivatePreserveType(typeof(TProvider));
 	}
 }

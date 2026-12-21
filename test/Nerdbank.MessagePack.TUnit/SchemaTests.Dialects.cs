@@ -15,6 +15,8 @@ public partial class SchemaTests
 	public void DialectOptions_AllOverloads(JsonSchemaDialect dialect)
 	{
 		JsonSchemaOptions options = new() { Dialect = dialect };
+		GeneratedObjectConverterFacts.PreserveFactory<BasicObject>();
+		GeneratedObjectConverterFacts.PreserveProviderFactories<DialectWitness>();
 		ITypeShape<BasicObject> shape = DialectWitness.GeneratedTypeShapeProvider.GetTypeShapeOrThrow<BasicObject>();
 		JsonObject expected = this.Serializer.GetJsonSchema(shape, options);
 		Assert.True(JsonNode.DeepEquals(expected, this.Serializer.GetJsonSchema<BasicObject>(options)));
@@ -198,8 +200,10 @@ public partial class SchemaTests
 		}
 	}
 
-	private JSchema AssertDialectSchema<T>(T value, JsonSchemaDialect dialect)
+	private JSchema AssertDialectSchema<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(T value, JsonSchemaDialect dialect)
 	{
+		GeneratedObjectConverterFacts.PreserveFactory<T>();
+		GeneratedObjectConverterFacts.PreserveProviderFactories<DialectWitness>();
 		ITypeShape<T> shape = DialectWitness.GeneratedTypeShapeProvider.GetTypeShapeOrThrow<T>();
 		JsonObject schema = this.Serializer.GetJsonSchema(shape, new JsonSchemaOptions { Dialect = dialect });
 		string definitions = dialect < JsonSchemaDialect.Draft2020_12 ? "definitions" : "$defs";
@@ -269,7 +273,7 @@ public partial class SchemaTests
 	[GenerateShapeFor<CustomType>]
 	private partial class DialectWitness;
 
-	private class TupleCustomConverter(JsonSchemaDialect expectedDialect) : DocumentingCustomConverter
+	private partial class TupleCustomConverter(JsonSchemaDialect expectedDialect) : DocumentingCustomConverter
 	{
 		public override JsonObject GetJsonSchema(JsonSchemaContext context, ITypeShape typeShape)
 		{
@@ -293,7 +297,7 @@ public partial class SchemaTests
 		}
 	}
 
-	private class SingleDialectCustomConverter : DocumentingCustomConverter
+	private partial class SingleDialectCustomConverter : DocumentingCustomConverter
 	{
 		public override JsonObject GetJsonSchema(JsonSchemaContext context, ITypeShape typeShape)
 		{

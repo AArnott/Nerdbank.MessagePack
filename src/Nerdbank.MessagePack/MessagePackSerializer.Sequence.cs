@@ -4,6 +4,7 @@
 #pragma warning disable RS0026 // optional parameter on a method with overloads
 #pragma warning disable RS0027 // optional parameter on a method with overloads
 
+using System.Diagnostics.CodeAnalysis;
 using System.IO.Pipelines;
 using System.Runtime.CompilerServices;
 using Microsoft;
@@ -52,8 +53,11 @@ public partial record MessagePackSerializer
 	/// </para>
 	/// </remarks>
 	/// <inheritdoc cref="ThrowIfPreservingReferencesDuringEnumeration" path="/exception"/>
-	public ValueTask SerializeEnumerableAsync<T>(PipeWriter writer, IAsyncEnumerable<T?> values, ITypeShape<T> shape, CancellationToken cancellationToken = default)
-		=> this.SerializeEnumerableCoreAsync(writer, values, shape, this.StartingContext, cancellationToken);
+	public ValueTask SerializeEnumerableAsync<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(PipeWriter writer, IAsyncEnumerable<T?> values, ITypeShape<T> shape, CancellationToken cancellationToken = default)
+	{
+		GeneratedObjectConverterFacts.PreserveFactory<T>();
+		return this.SerializeEnumerableCoreAsync(writer, values, shape, this.StartingContext, cancellationToken);
+	}
 
 	/// <summary>
 	/// Serializes an asynchronous sequence as concatenated top-level MessagePack values, using a caller-supplied starting context.
@@ -68,8 +72,9 @@ public partial record MessagePackSerializer
 	/// <inheritdoc cref="SerializeEnumerableAsync{T}(PipeWriter, IAsyncEnumerable{T}, ITypeShape{T}, CancellationToken)" path="/remarks"/>
 	/// <inheritdoc cref="ThrowIfPreservingReferencesDuringEnumeration" path="/exception"/>
 	[OverloadResolutionPriority(-1)] // prefer the CancellationToken overload when the caller passes `default`.
-	public ValueTask SerializeEnumerableAsync<T>(PipeWriter writer, IAsyncEnumerable<T?> values, ITypeShape<T> shape, SerializationContext startingContext)
+	public ValueTask SerializeEnumerableAsync<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(PipeWriter writer, IAsyncEnumerable<T?> values, ITypeShape<T> shape, SerializationContext startingContext)
 	{
+		GeneratedObjectConverterFacts.PreserveFactory<T>();
 		startingContext.ThrowIfInitialized(nameof(startingContext));
 		return this.SerializeEnumerableCoreAsync(writer, values, shape, startingContext, startingContext.CancellationToken);
 	}
@@ -90,8 +95,9 @@ public partial record MessagePackSerializer
 	/// This overload adapts <paramref name="stream"/> to a <see cref="PipeWriter"/> and then calls <see cref="SerializeEnumerableAsync{T}(PipeWriter, IAsyncEnumerable{T}, ITypeShape{T}, CancellationToken)"/>.
 	/// </remarks>
 	/// <inheritdoc cref="ThrowIfPreservingReferencesDuringEnumeration" path="/exception"/>
-	public async ValueTask SerializeEnumerableAsync<T>(Stream stream, IAsyncEnumerable<T?> values, ITypeShape<T> shape, CancellationToken cancellationToken = default)
+	public async ValueTask SerializeEnumerableAsync<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(Stream stream, IAsyncEnumerable<T?> values, ITypeShape<T> shape, CancellationToken cancellationToken = default)
 	{
+		GeneratedObjectConverterFacts.PreserveFactory<T>();
 		Requires.NotNull(stream);
 		Requires.NotNull(values);
 		Requires.NotNull(shape);
@@ -123,11 +129,12 @@ public partial record MessagePackSerializer
 	/// <param name="cancellationToken">A cancellation token.</param>
 	/// <returns>A task that tracks the asynchronous serialization.</returns>
 	/// <exception cref="NotSupportedException">Thrown when <see cref="PreserveReferences"/> is not <see cref="ReferencePreservationMode.Off"/>.</exception>
-	private async ValueTask SerializeEnumerableCoreAsync<T>(PipeWriter writer, IAsyncEnumerable<T?> values, ITypeShape<T> shape, SerializationContext startingContext, CancellationToken cancellationToken)
+	private async ValueTask SerializeEnumerableCoreAsync<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(PipeWriter writer, IAsyncEnumerable<T?> values, ITypeShape<T> shape, SerializationContext startingContext, CancellationToken cancellationToken)
 	{
 		Requires.NotNull(writer);
 		Requires.NotNull(values);
 		Requires.NotNull(shape);
+		GeneratedObjectConverterFacts.PreserveFactory<T>();
 
 		// Each value is an independent top-level structure. Reference ids would not round-trip through DeserializeEnumerableAsync.
 		this.ThrowIfPreservingReferencesDuringEnumeration();

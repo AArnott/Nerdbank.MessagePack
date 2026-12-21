@@ -95,7 +95,7 @@ public partial class DoubleAssignmentTests : MessagePackSerializerTestBase
 		await this.ExpectDeserializationThrowsAsync<ArrayWithArgState>(seq, async);
 	}
 
-	private async ValueTask<MessagePackSerializationException> ExpectDeserializationThrowsAsync<T>(ReadOnlySequence<byte> msgpack, bool async)
+	private async ValueTask<MessagePackSerializationException> ExpectDeserializationThrowsAsync<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(ReadOnlySequence<byte> msgpack, bool async)
 #if NET
 		where T : IShapeable<T>
 #endif

@@ -17,6 +17,11 @@ public partial class ConstructorArgumentStateTests : MessagePackSerializerTestBa
 	[Test, MatrixDataSource]
 	public async Task Read_ReturnsArgumentState(bool async, bool indexed, ReadOutcome outcome)
 	{
+		if (indexed)
+		{
+			SkipIfNativeAotCannotSwitchObjectEncoding();
+		}
+
 		this.Serializer = this.Serializer with { PerfOverSchemaStability = indexed };
 		TrackingArgumentState state = new() { AreRequiredArgumentsSet = outcome != ReadOutcome.MissingRequiredArgument };
 		InvalidOperationException constructorException = new("Constructor failed.");
@@ -110,7 +115,7 @@ public partial class ConstructorArgumentStateTests : MessagePackSerializerTestBa
 	public partial record Model(int Value);
 
 #pragma warning disable PT0019 // Test double for verifying the argument-state lifetime contract.
-	private class TrackingArgumentState : IArgumentState
+	private partial class TrackingArgumentState : IArgumentState
 #pragma warning restore PT0019
 	{
 		public int Count => 1;

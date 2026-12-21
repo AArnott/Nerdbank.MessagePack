@@ -256,12 +256,12 @@ public partial class PerCallSerializationContextTests : MessagePackSerializerTes
 
 	internal partial record Inner(int Value);
 
-	internal class ContextCapture
+	internal partial class ContextCapture
 	{
 		internal SerializationContext? Context { get; set; }
 	}
 
-	internal class ScaledConverter : MessagePackConverter<Scaled>
+	internal partial class ScaledConverter : MessagePackConverter<Scaled>
 	{
 		public override Scaled Read(ref MessagePackReader reader, SerializationContext context)
 			=> new(reader.ReadInt32() / GetMultiplier(context));
@@ -279,7 +279,7 @@ public partial class PerCallSerializationContextTests : MessagePackSerializerTes
 		private static int GetMultiplier(SerializationContext context) => context[MultiplierKey] is int multiplier ? multiplier : 1;
 	}
 
-	private record DerivedSerializer : MessagePackSerializer
+	private partial record DerivedSerializer : MessagePackSerializer
 	{
 		internal int GetMultiplierFromCreatedContext(SerializationContext startingContext)
 		{

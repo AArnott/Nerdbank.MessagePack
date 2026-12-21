@@ -64,7 +64,7 @@ public partial class AllocationAmplificationTests
 		}
 	}
 
-	public class Attacks : AllocationAmplificationTests
+	public partial class Attacks : AllocationAmplificationTests
 	{
 		[Test]
 		public void NestedArrayHeaders_CannotAllShareTheSameTrailingBytes()
@@ -315,7 +315,7 @@ public partial class AllocationAmplificationTests
 		/// <param name="action">The deserialization to attempt. It is invoked more than once.</param>
 		/// <param name="allocationBudget">The maximum number of bytes that may be allocated by <paramref name="action"/>.</param>
 		/// <param name="payloadLength">The length of the attack payload, for diagnostic messages.</param>
-		private static void AssertRejectedWithinAllocationBudget<TException>(Action action, long allocationBudget, int payloadLength)
+		private static void AssertRejectedWithinAllocationBudget<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] TException>(Action action, long allocationBudget, int payloadLength)
 			where TException : Exception
 		{
 			// Warm up so JIT and first-use allocations are not attributed to the measurement.
@@ -340,7 +340,7 @@ public partial class AllocationAmplificationTests
 		}
 	}
 
-	public class PositiveCompatibility : AllocationAmplificationTests
+	public partial class PositiveCompatibility : AllocationAmplificationTests
 	{
 		[Test]
 		public void ValidDeeplyNestedArrays_AreAccepted()
@@ -610,7 +610,7 @@ public partial class AllocationAmplificationTests
 		}
 	}
 
-	public class Arithmetic : AllocationAmplificationTests
+	public partial class Arithmetic : AllocationAmplificationTests
 	{
 		/// <summary>
 		/// A declared count at <see cref="int.MaxValue"/> must be rejected without allocating.

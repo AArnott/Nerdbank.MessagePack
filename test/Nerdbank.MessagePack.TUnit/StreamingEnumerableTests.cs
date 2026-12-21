@@ -500,7 +500,7 @@ public partial class StreamingEnumerableTests : MessagePackSerializerTestBase
 		}
 	}
 
-	public record struct CustomKey(int Key);
+	public partial record struct CustomKey(int Key);
 
 	[GenerateShape]
 	public partial record SimpleStreamingContainer(bool Before, int[]? Values, bool After);

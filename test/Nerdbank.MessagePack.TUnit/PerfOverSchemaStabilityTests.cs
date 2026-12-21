@@ -12,6 +12,7 @@ public partial class PerfOverSchemaStabilityTests : MessagePackSerializerTestBas
 	[Test]
 	public void ObjectMapBecomesArray()
 	{
+		SkipIfNativeAotCannotSwitchObjectEncoding();
 		ReadOnlySequence<byte> msgpack = this.AssertRoundtrip(new RecordWithoutKeyAttributes("Andrew", 99));
 		MessagePackReader reader = new(msgpack);
 		Assert.Equal(2, reader.ReadArrayHeader());
@@ -20,6 +21,7 @@ public partial class PerfOverSchemaStabilityTests : MessagePackSerializerTestBas
 	[Test]
 	public void DerivedTypeIdentifierIsInt()
 	{
+		SkipIfNativeAotCannotSwitchObjectEncoding();
 		ReadOnlySequence<byte> msgpack = this.AssertRoundtrip<Animal>(new Horse("Andrew", 99));
 		MessagePackReader reader = new(msgpack);
 
@@ -45,7 +47,7 @@ public partial class PerfOverSchemaStabilityTests : MessagePackSerializerTestBas
 	[DerivedTypeShape(typeof(Dog))]
 	internal partial record Animal(string Name);
 
-	internal record Horse(string Name, int Speed) : Animal(Name);
+	internal partial record Horse(string Name, int Speed) : Animal(Name);
 
-	internal record Dog(string Name, string Color) : Animal(Name);
+	internal partial record Dog(string Name, string Color) : Animal(Name);
 }

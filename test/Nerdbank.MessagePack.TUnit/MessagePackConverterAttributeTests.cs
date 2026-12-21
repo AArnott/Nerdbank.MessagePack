@@ -56,9 +56,9 @@ public partial class MessagePackConverterAttributeTests : MessagePackSerializerT
 		Assert.Equal("V2", reader.ReadString());
 	}
 
-	public record struct GenericData<T>(int Value);
+	public partial record struct GenericData<T>(int Value);
 
-	public class MyEnumConverter : MessagePackConverter<MyEnum>
+	public partial class MyEnumConverter : MessagePackConverter<MyEnum>
 	{
 		public override MyEnum Read(ref MessagePackReader reader, SerializationContext context)
 		{
@@ -117,7 +117,7 @@ public partial class MessagePackConverterAttributeTests : MessagePackSerializerT
 		public GenericData<int> Value { get; set; }
 	}
 
-	public class CustomTypeConverter : MessagePackConverter<CustomType>
+	public partial class CustomTypeConverter : MessagePackConverter<CustomType>
 	{
 		public override CustomType? Read(ref MessagePackReader reader, SerializationContext context)
 		{
@@ -133,14 +133,14 @@ public partial class MessagePackConverterAttributeTests : MessagePackSerializerT
 	/// <summary>
 	/// Simple XOR encryption for demonstration.
 	/// </summary>
-	public class EncryptingIntegerConverter : MessagePackConverter<int>
+	public partial class EncryptingIntegerConverter : MessagePackConverter<int>
 	{
 		public override int Read(ref MessagePackReader reader, SerializationContext context) => reader.ReadInt32() ^ 0x12345678;
 
 		public override void Write(ref MessagePackWriter writer, in int value, SerializationContext context) => writer.Write(value ^ 0x12345678); // Simple XOR encryption for demonstration
 	}
 
-	public class GenericConverter<T> : MessagePackConverter<GenericData<T>>
+	public partial class GenericConverter<T> : MessagePackConverter<GenericData<T>>
 	{
 		public override GenericData<T> Read(ref MessagePackReader reader, SerializationContext context) => new(reader.ReadInt32());
 

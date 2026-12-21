@@ -40,9 +40,12 @@ public class DerivedShapeMapping<TBase> : DerivedTypeUnion, IDerivedTypeMapping,
 	/// <param name="alias">The alias for the sub-type.</param>
 	/// <param name="typeShape">The shape of the sub-type.</param>
 	/// <exception cref="ArgumentException">Thrown when <paramref name="alias"/> or the <see cref="Type"/> described by <paramref name="typeShape"/> have already been added to this mapping.</exception>
-	public void Add<TDerived>(DerivedTypeIdentifier alias, ITypeShape<TDerived> typeShape)
+	public void Add<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] TDerived>(DerivedTypeIdentifier alias, ITypeShape<TDerived> typeShape)
 		where TDerived : TBase
-		=> this.Add(alias, (ITypeShape)typeShape);
+	{
+		GeneratedObjectConverterFacts.PreserveFactory<TDerived>();
+		this.Add(alias, (ITypeShape)typeShape);
+	}
 
 	/// <summary>
 	/// Adds a known sub-type to the mapping.
@@ -52,27 +55,36 @@ public class DerivedShapeMapping<TBase> : DerivedTypeUnion, IDerivedTypeMapping,
 	/// <param name="provider"><inheritdoc cref="MessagePackSerializer.CreateSerializationContext(ITypeShapeProvider, CancellationToken)" path="/param[@name='provider']"/></param>
 	/// <exception cref="ArgumentException">Thrown when <paramref name="alias"/> or <typeparamref name="TDerived"/> has already been added to this mapping.</exception>
 	[SuppressMessage("ApiDesign", "RS0030:Do not use banned APIs", Justification = "Public API accepts an ITypeShapeProvider.")]
-	public void Add<TDerived>(DerivedTypeIdentifier alias, ITypeShapeProvider provider)
+	public void Add<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] TDerived>(DerivedTypeIdentifier alias, ITypeShapeProvider provider)
 		where TDerived : TBase
 	{
 		Requires.NotNull(provider);
+		GeneratedObjectConverterFacts.PreserveFactory<TDerived>();
 		this.Add(alias, provider.GetTypeShapeOrThrow<TDerived>());
 	}
 
 #if NET
 	/// <inheritdoc cref="Add{TDerived}(DerivedTypeIdentifier, ITypeShape{TDerived})" />
-	public void Add<TDerived>(DerivedTypeIdentifier alias)
-		where TDerived : TBase, IShapeable<TDerived> => this.Add(alias, TDerived.GetTypeShape());
+	public void Add<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] TDerived>(DerivedTypeIdentifier alias)
+		where TDerived : TBase, IShapeable<TDerived>
+	{
+		GeneratedObjectConverterFacts.PreserveFactory<TDerived>();
+		this.Add(alias, TDerived.GetTypeShape());
+	}
 
 	/// <inheritdoc cref="Add{TDerived}(DerivedTypeIdentifier, ITypeShape{TDerived})" path="/summary" />
 	/// <inheritdoc cref="Add{TDerived}(DerivedTypeIdentifier, ITypeShape{TDerived})" path="/exception" />
 	/// <param name="alias"><inheritdoc cref="Add{TDerived}(DerivedTypeIdentifier, ITypeShape{TDerived})" path="/param[@name='alias']" /></param>
 	/// <typeparam name="TDerived"><inheritdoc cref="Add{TDerived}(DerivedTypeIdentifier, ITypeShape{TDerived})" path="/typeparam[@name='TDerived']"/></typeparam>
 	/// <typeparam name="TProvider">The witness class that provides a type shape for <typeparamref name="TDerived"/>.</typeparam>
-	public void Add<TDerived, TProvider>(DerivedTypeIdentifier alias)
+	public void Add<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] TDerived, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] TProvider>(DerivedTypeIdentifier alias)
 		where TDerived : TBase
 		where TProvider : IShapeable<TDerived>
-		=> this.Add(alias, TProvider.GetTypeShape());
+	{
+		GeneratedObjectConverterFacts.PreserveFactory<TDerived>();
+		GeneratedObjectConverterFacts.PreserveProviderFactories<TProvider>();
+		this.Add(alias, TProvider.GetTypeShape());
+	}
 #endif
 
 	/// <inheritdoc cref="Add{TDerived}(DerivedTypeIdentifier, ITypeShape{TDerived})" />
@@ -86,8 +98,12 @@ public class DerivedShapeMapping<TBase> : DerivedTypeUnion, IDerivedTypeMapping,
 	[PreferDotNetAlternativeApi(UseDotNetAlternativeMessage)]
 	[EditorBrowsable(EditorBrowsableState.Never)]
 #endif
-	public void AddSourceGenerated<TDerived>(DerivedTypeIdentifier alias)
-		where TDerived : TBase => this.Add(alias, TypeShapeResolver.ResolveDynamicOrThrow<TDerived>());
+	public void AddSourceGenerated<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] TDerived>(DerivedTypeIdentifier alias)
+		where TDerived : TBase
+	{
+		GeneratedObjectConverterFacts.PreserveFactory<TDerived>();
+		this.Add(alias, TypeShapeResolver.ResolveDynamicOrThrow<TDerived>());
+	}
 
 	/// <inheritdoc cref="Add{TDerived}(DerivedTypeIdentifier, ITypeShape{TDerived})" path="/summary" />
 	/// <inheritdoc cref="Add{TDerived}(DerivedTypeIdentifier, ITypeShape{TDerived})" path="/exception" />
@@ -103,9 +119,13 @@ public class DerivedShapeMapping<TBase> : DerivedTypeUnion, IDerivedTypeMapping,
 	[PreferDotNetAlternativeApi(UseDotNetAlternativeMessage)]
 	[EditorBrowsable(EditorBrowsableState.Never)]
 #endif
-	public void AddSourceGenerated<TDerived, TProvider>(DerivedTypeIdentifier alias)
+	public void AddSourceGenerated<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] TDerived, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] TProvider>(DerivedTypeIdentifier alias)
 		where TDerived : TBase
-		=> this.Add(alias, TypeShapeResolver.ResolveDynamicOrThrow<TDerived, TProvider>());
+	{
+		GeneratedObjectConverterFacts.PreserveFactory<TDerived>();
+		GeneratedObjectConverterFacts.PreserveProviderFactories<TProvider>();
+		this.Add(alias, TypeShapeResolver.ResolveDynamicOrThrow<TDerived, TProvider>());
+	}
 
 	/// <inheritdoc/>
 	public IEnumerator<KeyValuePair<DerivedTypeIdentifier, ITypeShape>> GetEnumerator() => this.map.GetEnumerator();

@@ -1,6 +1,7 @@
 // Copyright (c) Andrew Arnott. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+using System.Collections.Concurrent;
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using System.Runtime.CompilerServices;
@@ -14,6 +15,11 @@ namespace Nerdbank.MessagePack;
 /// </content>
 internal partial class StandardVisitor
 {
+	/// <summary>
+	/// Caches generated catalogs discovered from loaded assemblies.
+	/// </summary>
+	private static readonly ConcurrentDictionary<Assembly, IGeneratedObjectConverterCatalog?> CatalogsByAssembly = new();
+
 	/// <summary>
 	/// Gets a value indicating whether reflection-based generic instantiation is available.
 	/// </summary>
@@ -133,23 +139,145 @@ internal partial class StandardVisitor
 	/// Looks up a generated converter factory for <typeparamref name="T"/>.
 	/// </summary>
 	/// <typeparam name="T">The object type.</typeparam>
+	/// <param name="objectShape">The object shape being visited.</param>
 	/// <param name="factory">Receives the generated factory when one is available.</param>
 	/// <returns><see langword="true"/> when a generated factory is available.</returns>
 	/// <remarks>
-	/// Factories for types in the compiling assembly are discovered lazily so unused shaped types can still be trimmed.
-	/// Types from referenced assemblies are registered in <see cref="GeneratedObjectConverterRegistry"/>.
+	/// Catalogs live in a dedicated generated type and are queried only when serialization
+	/// actually constructs a converter. That keeps touching a shaped type, or even retrieving
+	/// its PolyType shape, from loading this assembly.
 	/// </remarks>
-	[UnconditionalSuppressMessage("Trimming", "IL2059", Justification = "Generated partial types register their converter factory from a static constructor that NativeAOT must run before lookup.")]
-	private static bool TryGetGeneratedFactory<T>([NotNullWhen(true)] out IGeneratedObjectConverterFactory? factory)
+	private static bool TryGetGeneratedFactory<T>(IObjectTypeShape<T> objectShape, [NotNullWhen(true)] out IGeneratedObjectConverterFactory? factory)
 	{
-		RuntimeHelpers.RunClassConstructor(typeof(T).TypeHandle);
-		if (GeneratedObjectConverterRegistry.TryGetFactory(typeof(T), out factory))
+		if (GeneratedObjectConverterFacts.TryGetPreservedFactory<T>(out factory))
+		{
+			return true;
+		}
+
+		// Nested factories can be discovered reflectively when ILC or the JIT has preserved them.
+		// NativeAOT still requires a DAM-annotated entry point so unused factories stay trimmed.
+		if (TryGetNestedFactoryJit<T>(out factory))
+		{
+			return true;
+		}
+
+		// Catalog lookup is limited to dynamic-code runtimes. A Type-based or shared generic
+		// catalog method would root every generated factory and defeat NativeAOT trimming.
+		if (DynamicCodeSupported)
+		{
+			if (TryGetFactoryFromCatalog<T>(objectShape.Provider as IGeneratedObjectConverterCatalog, out factory))
+			{
+				return true;
+			}
+
+			if (TryGetFactoryFromCatalog(GetCatalog(typeof(T).Assembly), typeof(T), out factory))
+			{
+				return true;
+			}
+
+			foreach (Assembly assembly in AppDomain.CurrentDomain.GetAssemblies())
+			{
+				if (TryGetFactoryFromCatalog(GetCatalog(assembly), typeof(T), out factory))
+				{
+					return true;
+				}
+			}
+		}
+
+		factory = null;
+		return false;
+	}
+
+	/// <summary>
+	/// Looks up a converter factory nested on <typeparamref name="T"/>.
+	/// </summary>
+	/// <typeparam name="T">The object type.</typeparam>
+	/// <param name="factory">Receives the nested factory when one is generated.</param>
+	/// <returns><see langword="true"/> when a nested factory is found.</returns>
+	/// <remarks>
+	/// The nested type is discovered only when serialization constructs a converter for
+	/// <typeparamref name="T"/>. Unused shaped types therefore stay trimmable, and merely
+	/// touching <typeparamref name="T"/> does not load this assembly.
+	/// </remarks>
+	[UnconditionalSuppressMessage("Trimming", "IL2090", Justification = "NativeAOT preserves nested factories through PreserveFactory<T>() or another DAM-annotated entry point before this lookup runs.")]
+	[UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "Nested factory lookup only succeeds when the declaring type's nested members were preserved.")]
+	[UnconditionalSuppressMessage("Trimming", "IL2072", Justification = "Nested factory lookup only succeeds when the declaring type's nested members were preserved.")]
+	[UnconditionalSuppressMessage("Trimming", "IL2067", Justification = "Nested factory lookup only succeeds when the declaring type's nested members were preserved.")]
+	[UnconditionalSuppressMessage("Trimming", "IL2087", Justification = "Nested factory lookup only succeeds when the declaring type's nested members were preserved.")]
+	private static bool TryGetNestedFactoryJit<T>([NotNullWhen(true)] out IGeneratedObjectConverterFactory? factory)
+	{
+		if (GeneratedObjectConverterFacts.TryCreateNestedFactory(typeof(T)) is IGeneratedObjectConverterFactory nestedFactory)
+		{
+			factory = nestedFactory;
+			return true;
+		}
+
+		factory = null;
+		return false;
+	}
+
+	/// <summary>
+	/// Looks up a factory in a catalog using the trim-friendly generic entry point.
+	/// </summary>
+	/// <typeparam name="T">The data type.</typeparam>
+	/// <param name="catalog">The catalog to query.</param>
+	/// <param name="factory">Receives the factory when found.</param>
+	/// <returns><see langword="true"/> when a factory is found.</returns>
+	private static bool TryGetFactoryFromCatalog<T>(IGeneratedObjectConverterCatalog? catalog, [NotNullWhen(true)] out IGeneratedObjectConverterFactory? factory)
+	{
+		if (catalog is not null && catalog.TryGetFactory<T>(out factory))
 		{
 			return true;
 		}
 
 		factory = null;
 		return false;
+	}
+
+	/// <summary>
+	/// Looks up a factory in a catalog when one is available.
+	/// </summary>
+	/// <param name="catalog">The catalog to query.</param>
+	/// <param name="dataType">The data type.</param>
+	/// <param name="factory">Receives the factory when found.</param>
+	/// <returns><see langword="true"/> when a factory is found.</returns>
+	private static bool TryGetFactoryFromCatalog(IGeneratedObjectConverterCatalog? catalog, Type dataType, [NotNullWhen(true)] out IGeneratedObjectConverterFactory? factory)
+	{
+		if (catalog is not null && catalog.TryGetFactory(dataType, out factory))
+		{
+			return true;
+		}
+
+		factory = null;
+		return false;
+	}
+
+	/// <summary>
+	/// Gets the generated converter catalog for <paramref name="assembly"/>, if that assembly has one.
+	/// </summary>
+	/// <param name="assembly">The assembly to inspect.</param>
+	/// <returns>The catalog, or <see langword="null"/> when the assembly has no generated catalog.</returns>
+	[UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "The generated catalog is already rooted when serialization uses generated shapes from that assembly.")]
+	[UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "The generated catalog type and its Instance field are emitted by this library's source generator.")]
+	[UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "The generated catalog type and its Instance field are emitted by this library's source generator.")]
+	private static IGeneratedObjectConverterCatalog? GetCatalog(Assembly assembly)
+	{
+		if (assembly.IsDynamic)
+		{
+			return null;
+		}
+
+		return CatalogsByAssembly.GetOrAdd(assembly, static asm =>
+		{
+			Type? catalogType = asm.GetType("Nerdbank.MessagePack.Generated.ObjectConverterCatalog", throwOnError: false);
+			if (catalogType is null)
+			{
+				return null;
+			}
+
+			object? catalog = catalogType.GetField("Instance", BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null);
+			return catalog as IGeneratedObjectConverterCatalog;
+		});
 	}
 
 	/// <summary>

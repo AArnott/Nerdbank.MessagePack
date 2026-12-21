@@ -309,7 +309,7 @@ public partial class AsyncSerializationTests : MessagePackSerializerTestBase
 		internal int Property { get; set; }
 	}
 
-	internal class SpecialRecordConverter : MessagePackConverter<SpecialRecord>
+	internal partial class SpecialRecordConverter : MessagePackConverter<SpecialRecord>
 	{
 		public override bool PreferAsyncSerialization => true;
 
@@ -332,7 +332,7 @@ public partial class AsyncSerializationTests : MessagePackSerializerTestBase
 		}
 	}
 
-	private class PocoNonAsyncConverter : MessagePackConverter<Poco>
+	private partial class PocoNonAsyncConverter : MessagePackConverter<Poco>
 	{
 		public override Poco? Read(ref MessagePackReader reader, SerializationContext context)
 		{
@@ -364,7 +364,7 @@ public partial class AsyncSerializationTests : MessagePackSerializerTestBase
 		}
 	}
 
-	private class AsyncDictionaryOfPrimitivesConverter : MessagePackConverter<DictionaryOfPrimitives>
+	private partial class AsyncDictionaryOfPrimitivesConverter : MessagePackConverter<DictionaryOfPrimitives>
 	{
 		public override bool PreferAsyncSerialization => true;
 
@@ -379,7 +379,7 @@ public partial class AsyncSerializationTests : MessagePackSerializerTestBase
 			=> context.GetConverter<ImmutableDictionary<string, int>>(context.TypeShapeProvider).WriteAsync(writer, value?.Pocos, context);
 	}
 
-	private class AsyncDictionaryOfPocosConverter : MessagePackConverter<DictionaryOfPocos>
+	private partial class AsyncDictionaryOfPocosConverter : MessagePackConverter<DictionaryOfPocos>
 	{
 		public override bool PreferAsyncSerialization => true;
 

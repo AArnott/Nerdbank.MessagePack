@@ -471,7 +471,7 @@ public partial class ReferencePreservationTests : MessagePackSerializerTestBase
 		Assert.Same(deserialized, deserialized.Next);
 	}
 
-	public struct StructWithObjectField
+	public partial struct StructWithObjectField
 	{
 		public ObjectWithStructField? Object { get; set; }
 	}
@@ -549,7 +549,7 @@ public partial class ReferencePreservationTests : MessagePackSerializerTestBase
 		public CyclicUnionBase? Next { get; set; }
 	}
 
-	public class CyclicUnionDerived : CyclicUnionBase;
+	public partial class CyclicUnionDerived : CyclicUnionBase;
 
 	[GenerateShape]
 	public partial record RecordWithStrings

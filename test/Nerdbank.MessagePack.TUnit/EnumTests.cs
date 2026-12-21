@@ -101,7 +101,7 @@ public abstract partial class EnumTests : MessagePackSerializerTestBase
 		return seq;
 	}
 
-	private ReadOnlySequence<byte> AssertEnum<T, TWitness>(T value)
+	private ReadOnlySequence<byte> AssertEnum<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] TWitness>(T value)
 		where T : struct, Enum
 #if NET
 		where TWitness : IShapeable<T>
@@ -120,7 +120,7 @@ public abstract partial class EnumTests : MessagePackSerializerTestBase
 	}
 
 	[InheritsTests]
-	public class EnumAsStringTests : EnumTests
+	public partial class EnumAsStringTests : EnumTests
 	{
 		public EnumAsStringTests()
 		{
@@ -159,7 +159,7 @@ public abstract partial class EnumTests : MessagePackSerializerTestBase
 	}
 
 	[InheritsTests]
-	public class EnumAsOrdinalTests : EnumTests
+	public partial class EnumAsOrdinalTests : EnumTests
 	{
 		public EnumAsOrdinalTests()
 		{

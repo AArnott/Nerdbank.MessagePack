@@ -1,6 +1,7 @@
 ﻿// Copyright (c) Andrew Arnott. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+using System.Diagnostics.CodeAnalysis;
 using System.Text.Json.Nodes;
 using Microsoft;
 
@@ -13,12 +14,21 @@ public partial record MessagePackSerializer
 {
 #if NET
 	/// <inheritdoc cref="MessagePackSerializerExtensions.GetJsonSchema{T}(MessagePackSerializer)"/>
-	public JsonObject GetJsonSchema<T>()
-		where T : IShapeable<T> => this.GetJsonSchema(T.GetTypeShape());
+	public JsonObject GetJsonSchema<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T>()
+		where T : IShapeable<T>
+	{
+		GeneratedObjectConverterFacts.PreserveFactory<T>();
+		return this.GetJsonSchema(T.GetTypeShape());
+	}
 
 	/// <inheritdoc cref="MessagePackSerializerExtensions.GetJsonSchema{T, TProvider}(MessagePackSerializer)"/>
-	public JsonObject GetJsonSchema<T, TProvider>()
-		where TProvider : IShapeable<T> => this.GetJsonSchema(TProvider.GetTypeShape());
+	public JsonObject GetJsonSchema<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] TProvider>()
+		where TProvider : IShapeable<T>
+	{
+		GeneratedObjectConverterFacts.PreserveFactory<T>();
+		GeneratedObjectConverterFacts.PreserveProviderFactories<TProvider>();
+		return this.GetJsonSchema(TProvider.GetTypeShape());
+	}
 
 	/// <summary>
 	/// Creates a JSON Schema using the specified options.
@@ -26,8 +36,12 @@ public partial record MessagePackSerializer
 	/// <typeparam name="T">The self-describing type whose schema should be produced.</typeparam>
 	/// <param name="options">The schema generation options.</param>
 	/// <returns>The JSON Schema document.</returns>
-	public JsonObject GetJsonSchema<T>(JsonSchemaOptions options)
-		where T : IShapeable<T> => this.GetJsonSchema(T.GetTypeShape(), options);
+	public JsonObject GetJsonSchema<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(JsonSchemaOptions options)
+		where T : IShapeable<T>
+	{
+		GeneratedObjectConverterFacts.PreserveFactory<T>();
+		return this.GetJsonSchema(T.GetTypeShape(), options);
+	}
 
 	/// <summary>
 	/// Creates a JSON Schema using the specified options.
@@ -36,8 +50,13 @@ public partial record MessagePackSerializer
 	/// <typeparam name="TProvider">The witness type that provides the shape for <typeparamref name="T"/>.</typeparam>
 	/// <param name="options">The schema generation options.</param>
 	/// <returns>The JSON Schema document.</returns>
-	public JsonObject GetJsonSchema<T, TProvider>(JsonSchemaOptions options)
-		where TProvider : IShapeable<T> => this.GetJsonSchema(TProvider.GetTypeShape(), options);
+	public JsonObject GetJsonSchema<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] TProvider>(JsonSchemaOptions options)
+		where TProvider : IShapeable<T>
+	{
+		GeneratedObjectConverterFacts.PreserveFactory<T>();
+		GeneratedObjectConverterFacts.PreserveProviderFactories<TProvider>();
+		return this.GetJsonSchema(TProvider.GetTypeShape(), options);
+	}
 #endif
 
 	/// <summary>
@@ -47,7 +66,7 @@ public partial record MessagePackSerializer
 	/// <param name="provider"><inheritdoc cref="MessagePackSerializer.CreateSerializationContext(ITypeShapeProvider, CancellationToken)" path="/param[@name='provider']"/></param>
 	/// <returns><inheritdoc cref="GetJsonSchema(ITypeShape)" path="/returns"/></returns>
 	[System.Diagnostics.CodeAnalysis.SuppressMessage("ApiDesign", "RS0030:Do not use banned APIs", Justification = "Public API accepts an ITypeShapeProvider.")]
-	public JsonObject GetJsonSchema<T>(ITypeShapeProvider provider) => this.GetJsonSchema<T>(provider, JsonSchemaOptions.Default);
+	public JsonObject GetJsonSchema<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(ITypeShapeProvider provider) => this.GetJsonSchema<T>(provider, JsonSchemaOptions.Default);
 
 	/// <summary>
 	/// Creates a JSON Schema using the specified options and type shape provider.
@@ -57,10 +76,12 @@ public partial record MessagePackSerializer
 	/// <param name="options">The schema generation options.</param>
 	/// <returns>The JSON Schema document.</returns>
 	[System.Diagnostics.CodeAnalysis.SuppressMessage("ApiDesign", "RS0030:Do not use banned APIs", Justification = "Public API accepts an ITypeShapeProvider.")]
-	public JsonObject GetJsonSchema<T>(ITypeShapeProvider provider, JsonSchemaOptions options)
+	public JsonObject GetJsonSchema<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(ITypeShapeProvider provider, JsonSchemaOptions options)
 	{
 		Requires.NotNull(provider);
 		Requires.NotNull(options);
+		GeneratedObjectConverterFacts.PreserveFactory<T>();
+		GeneratedObjectConverterFacts.PreserveProviderFactories(provider);
 		return this.GetJsonSchema(provider.GetTypeShape(typeof(T)) ?? throw new ArgumentException($"This provider had no type shape for {typeof(T)}.", nameof(provider)), options);
 	}
 

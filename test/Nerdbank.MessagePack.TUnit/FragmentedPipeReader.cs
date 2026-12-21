@@ -6,7 +6,7 @@ using Microsoft;
 /// <summary>
 /// A <see cref="PipeReader"/> that is pre-buffered yet will only part with its data in chunks.
 /// </summary>
-internal class FragmentedPipeReader : PipeReader
+internal partial class FragmentedPipeReader : PipeReader
 {
 	private readonly ReadOnlySequence<byte> buffer;
 

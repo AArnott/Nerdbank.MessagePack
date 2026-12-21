@@ -5,7 +5,7 @@
 // Copyright (c) 2025 morfah
 namespace AotNativeConsole.Models.Animals;
 
-public class RedPanda : Animal
+public partial class RedPanda : Animal
 {
 	public RedPanda(Guid id, Vector2 position, float depth)
 		: base(id, position, depth, AnimalTypes.RedPanda)

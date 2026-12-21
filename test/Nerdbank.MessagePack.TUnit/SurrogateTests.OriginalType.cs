@@ -21,9 +21,9 @@ public partial class SurrogateTests
 
 		internal int GetB() => this.b;
 
-		internal record struct MarshaledType(int A, int B);
+		internal partial record struct MarshaledType(int A, int B);
 
-		internal class Marshaler : IMarshaler<OriginalType, MarshaledType?>
+		internal partial class Marshaler : IMarshaler<OriginalType, MarshaledType?>
 		{
 			public OriginalType? Unmarshal(MarshaledType? value)
 				=> value.HasValue ? new(value.Value.A, value.Value.B) : null;

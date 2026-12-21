@@ -89,9 +89,9 @@ public partial class MessagePackStringTests : MessagePackSerializerTestBase
 		Assert.NotEqual(abc1.GetHashCode(), def.GetHashCode());
 	}
 
-	private static ReadOnlySequence<T> ContiguousSequence<T>(ReadOnlySpan<T> span) => new(span.ToArray());
+	private static ReadOnlySequence<T> ContiguousSequence<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(ReadOnlySpan<T> span) => new(span.ToArray());
 
-	private static ReadOnlySequence<T> SplitSequence<T>(ReadOnlySpan<T> span, params ReadOnlySpan<int> positions)
+	private static ReadOnlySequence<T> SplitSequence<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(ReadOnlySpan<T> span, params ReadOnlySpan<int> positions)
 	{
 		Sequence<T> seq = new();
 		for (int i = 0; i < positions.Length; i++)

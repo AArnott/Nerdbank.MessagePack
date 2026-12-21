@@ -1,7 +1,7 @@
 ﻿// Copyright (c) Andrew Arnott. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
-public class ExtensionTests
+public partial class ExtensionTests
 {
 	private Extension ext1a = new(1, new byte[] { 1, 2, 3 });
 	private Extension ext1b = new(1, new byte[] { 1, 2, 3 });
@@ -33,6 +33,6 @@ public class ExtensionTests
 		Assert.NotEqual(GetSecureHashCode(this.ext1a), GetSecureHashCode(this.ext3));
 	}
 
-	private static long GetSecureHashCode<T>(T expected)
+	private static long GetSecureHashCode<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(T expected)
 		where T : IStructuralSecureEqualityComparer<T> => expected.GetSecureHashCode();
 }

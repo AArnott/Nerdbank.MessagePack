@@ -1,6 +1,7 @@
 ﻿// Copyright (c) Andrew Arnott. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+using System.Diagnostics.CodeAnalysis;
 using System.Linq.Expressions;
 using System.Reflection;
 using Microsoft;
@@ -15,7 +16,7 @@ namespace Nerdbank.MessagePack;
 /// <param name="rootShape">The shape of the type at the start of the expression.</param>
 /// <param name="reader">The async reader of the msgpack data.</param>
 /// <param name="context">Deserialization context.</param>
-internal readonly struct StreamingDeserializer<TElement>(MessagePackSerializer serializer, ITypeShape rootShape, MessagePackAsyncReader reader, SerializationContext context)
+internal readonly struct StreamingDeserializer<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] TElement>(MessagePackSerializer serializer, ITypeShape rootShape, MessagePackAsyncReader reader, SerializationContext context)
 {
 	/// <summary>
 	/// Enumerates the elements of an array at the given path in the MessagePack stream.
