@@ -18,7 +18,7 @@ internal static partial class SequenceBuilder
 	/// This does not use <see cref="Nerdbank.Streams.Sequence{T}"/> to construct sequences because that
 	/// type will not append <em>empty</em> segments, which for some tests is exactly what we need.
 	/// </remarks>
-	internal static ReadOnlySequence<T> Create<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(params ReadOnlyMemory<T>[] segmentContents)
+	internal static ReadOnlySequence<T> Create<T>(params ReadOnlyMemory<T>[] segmentContents)
 	{
 		if (segmentContents.Length == 1)
 		{
@@ -36,7 +36,7 @@ internal static partial class SequenceBuilder
 	}
 
 	/// <inheritdoc cref="Create{T}(ReadOnlyMemory{T}[])"/>
-	internal static ReadOnlySequence<T> Create<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(params T[][] segmentContents)
+	internal static ReadOnlySequence<T> Create<T>(params T[][] segmentContents)
 	{
 		ReadOnlyMemory<T>[] memorySegments = new ReadOnlyMemory<T>[segmentContents.Length];
 		for (int i = 0; i < segmentContents.Length; i++)
@@ -47,7 +47,7 @@ internal static partial class SequenceBuilder
 		return Create(memorySegments);
 	}
 
-	internal static ReadOnlySequence<T> InsertFragmentBreak<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(ReadOnlySequence<T> sequence, ulong fragmentPosition)
+	internal static ReadOnlySequence<T> InsertFragmentBreak<T>(ReadOnlySequence<T> sequence, ulong fragmentPosition)
 	{
 		Requires.Range(fragmentPosition <= (ulong)sequence.Length, nameof(fragmentPosition), "Must not be greater than the length of the sequence.");
 		ulong priorBytes = 0;

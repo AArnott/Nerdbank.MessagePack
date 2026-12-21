@@ -421,7 +421,7 @@ public partial class SerializeEnumerableAsyncTests : MessagePackSerializerTestBa
 		Assert.Equal(Enumerable.Range(0, 31), actual);
 	}
 
-	private static async IAsyncEnumerable<T> One<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(T value)
+	private static async IAsyncEnumerable<T> One<T>(T value)
 	{
 		await Task.CompletedTask;
 		yield return value;
@@ -534,7 +534,7 @@ public partial class SerializeEnumerableAsyncTests : MessagePackSerializerTestBa
 		yield return new Person(2, "b");
 	}
 
-	private static async IAsyncEnumerable<T> Empty<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T>()
+	private static async IAsyncEnumerable<T> Empty<T>()
 	{
 		await Task.CompletedTask;
 		yield break;
@@ -547,7 +547,7 @@ public partial class SerializeEnumerableAsyncTests : MessagePackSerializerTestBa
 		yield return new ThrowsOnRead { Before = 2 };
 	}
 
-	private static ITypeShape<T> Shape<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] TProvider>()
+	private static ITypeShape<T> Shape<T, TProvider>()
 #if NET
 		where TProvider : IShapeable<T>
 		=> TProvider.GetTypeShape();

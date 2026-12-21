@@ -134,7 +134,7 @@ public abstract partial class MessagePackSerializerTestBase
 #if NET
 		where T : IShapeable<T>
 	{
-		GeneratedObjectConverterFacts.PreserveFactory<T>();
+		GeneratedObjectConverterFacts.PreserveObjectFactory<T>();
 		return this.DataMatchesSchema(msgpack, T.GetTypeShape());
 	}
 #else
@@ -174,7 +174,7 @@ public abstract partial class MessagePackSerializerTestBase
 		=> this.AssertRoundtrip<T, T>(value);
 #endif
 
-	protected ReadOnlySequence<byte> AssertRoundtrip<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] TProvider>(T? value)
+	protected ReadOnlySequence<byte> AssertRoundtrip<T, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] TProvider>(T? value)
 #if NET
 		where TProvider : IShapeable<T>
 #endif
@@ -201,7 +201,7 @@ public abstract partial class MessagePackSerializerTestBase
 		return this.lastRoundtrippedMsgpack;
 	}
 
-	protected async Task<ReadOnlySequence<byte>> AssertRoundtripAsync<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] TProvider>(T? value)
+	protected async Task<ReadOnlySequence<byte>> AssertRoundtripAsync<T, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] TProvider>(T? value)
 #if NET
 		where TProvider : IShapeable<T>
 #endif
@@ -213,25 +213,28 @@ public abstract partial class MessagePackSerializerTestBase
 
 	protected T? Roundtrip<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(T? value)
 #if NET
-		where T : IShapeable<T> => this.Roundtrip(value, T.GetTypeShape());
+		where T : IShapeable<T>
+	{
+		GeneratedObjectConverterFacts.PreserveObjectFactory<T>();
+		return this.Roundtrip(value, T.GetTypeShape());
+	}
 #else
 		=> this.Roundtrip(value, TypeShapeResolver.ResolveDynamicOrThrow<T>());
 #endif
 
-	protected T? Roundtrip<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] TProvider>(T? value)
+	protected T? Roundtrip<T, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] TProvider>(T? value)
 #if NET
 		where TProvider : IShapeable<T>
 	{
-		GeneratedObjectConverterFacts.PreserveProviderFactories<TProvider>();
+		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();
 		return this.Roundtrip(value, TProvider.GetTypeShape());
 	}
 #else
 		=> this.Roundtrip(value, TypeShapeResolver.ResolveDynamicOrThrow<T, TProvider>());
 #endif
 
-	protected T? Roundtrip<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(T? value, ITypeShape<T> shape)
+	protected T? Roundtrip<T>(T? value, ITypeShape<T> shape)
 	{
-		GeneratedObjectConverterFacts.PreserveFactory<T>();
 		Sequence<byte> sequence = new();
 		this.Serializer.Serialize(sequence, value, shape, this.TimeoutToken);
 		this.LogMsgPack(sequence);
@@ -242,25 +245,27 @@ public abstract partial class MessagePackSerializerTestBase
 	protected ValueTask<T?> RoundtripAsync<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(T? value)
 #if NET
 		where T : IShapeable<T>
-		=> this.RoundtripAsync(value, T.GetTypeShape());
+	{
+		GeneratedObjectConverterFacts.PreserveObjectFactory<T>();
+		return this.RoundtripAsync(value, T.GetTypeShape());
+	}
 #else
 		=> this.RoundtripAsync(value, TypeShapeResolver.ResolveDynamicOrThrow<T>());
 #endif
 
-	protected ValueTask<T?> RoundtripAsync<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] TProvider>(T? value)
+	protected ValueTask<T?> RoundtripAsync<T, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] TProvider>(T? value)
 #if NET
 		where TProvider : IShapeable<T>
 	{
-		GeneratedObjectConverterFacts.PreserveProviderFactories<TProvider>();
+		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();
 		return this.RoundtripAsync(value, TProvider.GetTypeShape());
 	}
 #else
 		=> this.RoundtripAsync(value, TypeShapeResolver.ResolveDynamicOrThrow<T, TProvider>());
 #endif
 
-	protected async ValueTask<T?> RoundtripAsync<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(T? value, ITypeShape<T> shape)
+	protected async ValueTask<T?> RoundtripAsync<T>(T? value, ITypeShape<T> shape)
 	{
-		GeneratedObjectConverterFacts.PreserveFactory<T>();
 		Pipe pipeForSerializing = new();
 		Pipe pipeForDeserializing = new();
 

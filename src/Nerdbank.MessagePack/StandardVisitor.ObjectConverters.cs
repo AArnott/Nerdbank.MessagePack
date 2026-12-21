@@ -154,18 +154,22 @@ internal partial class StandardVisitor
 			return true;
 		}
 
-		// Nested factories can be discovered reflectively when ILC or the JIT has preserved them.
-		// NativeAOT still requires a DAM-annotated entry point so unused factories stay trimmed.
+		// Nested factories can be discovered reflectively when the JIT has preserved them.
 		if (TryGetNestedFactoryJit<T>(out factory))
 		{
 			return true;
 		}
 
-		// Catalog lookup is limited to dynamic-code runtimes. A Type-based or shared generic
-		// catalog method would root every generated factory and defeat NativeAOT trimming.
+		// Catalog lookup is limited to dynamic-code runtimes. The generic catalog method
+		// statically references every generated factory, so NativeAOT must not call it.
 		if (DynamicCodeSupported)
 		{
 			if (TryGetFactoryFromCatalog<T>(objectShape.Provider as IGeneratedObjectConverterCatalog, out factory))
+			{
+				return true;
+			}
+
+			if (TryGetFactoryFromCatalog<T>(GetCatalog(typeof(T).Assembly), out factory))
 			{
 				return true;
 			}
@@ -199,7 +203,7 @@ internal partial class StandardVisitor
 	/// <typeparamref name="T"/>. Unused shaped types therefore stay trimmable, and merely
 	/// touching <typeparamref name="T"/> does not load this assembly.
 	/// </remarks>
-	[UnconditionalSuppressMessage("Trimming", "IL2090", Justification = "NativeAOT preserves nested factories through PreserveFactory<T>() or another DAM-annotated entry point before this lookup runs.")]
+	[UnconditionalSuppressMessage("Trimming", "IL2090", Justification = "NativeAOT preserves nested factories through PreserveObjectFactory<T>() or another DAM-annotated entry point before this lookup runs.")]
 	[UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "Nested factory lookup only succeeds when the declaring type's nested members were preserved.")]
 	[UnconditionalSuppressMessage("Trimming", "IL2072", Justification = "Nested factory lookup only succeeds when the declaring type's nested members were preserved.")]
 	[UnconditionalSuppressMessage("Trimming", "IL2067", Justification = "Nested factory lookup only succeeds when the declaring type's nested members were preserved.")]

@@ -133,7 +133,6 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 		source.AppendLine("#nullable enable");
 		source.AppendLine("using System;");
 		source.AppendLine("using System.Diagnostics.CodeAnalysis;");
-		source.AppendLine("using System.Runtime.CompilerServices;");
 		source.AppendLine("using Nerdbank.MessagePack;");
 		source.AppendLine("using PolyType.Abstractions;");
 		source.AppendLine();
@@ -146,31 +145,15 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 		source.AppendLine("		/// <inheritdoc/>");
 		source.AppendLine("		public bool TryGetFactory(Type dataType, [NotNullWhen(true)] out IGeneratedObjectConverterFactory? factory)");
 		source.AppendLine("		{");
+		source.AppendLine("			// Do not statically reference generated factories here. NativeAOT keeps every");
+		source.AppendLine("			// catalog method, and a Type switch would root unused map and array converters.");
 		source.AppendLine("			if (dataType is null)");
 		source.AppendLine("			{");
 		source.AppendLine("				factory = null;");
 		source.AppendLine("				return false;");
 		source.AppendLine("			}");
 		source.AppendLine();
-		source.AppendLine("			switch (dataType.ToString())");
-		source.AppendLine("			{");
-		for (int i = 0; i < types.Count; i++)
-		{
-			source.AppendLine($"				case \"{EscapeString(types[i].SwitchKey)}\":");
-			source.AppendLine("				{");
-			source.AppendLine("					factory = GetMatchingFactory(dataType);");
-			source.AppendLine("					return factory is not null;");
-			source.AppendLine();
-			source.AppendLine("					[MethodImpl(MethodImplOptions.NoInlining)]");
-			source.AppendLine("					IGeneratedObjectConverterFactory? GetMatchingFactory(Type type) =>");
-			source.AppendLine($"						type == typeof({types[i].TypeName}) ? global::Nerdbank.MessagePack.Generated.Factory{i}.Instance : null;");
-			source.AppendLine("				}");
-		}
-
-		source.AppendLine("			}");
-		source.AppendLine();
-		source.AppendLine("			factory = null;");
-		source.AppendLine("			return false;");
+		source.AppendLine("			return GeneratedObjectConverterFacts.TryGetRegisteredFactory(dataType, out factory);");
 		source.AppendLine("		}");
 		source.AppendLine();
 		source.AppendLine("		/// <inheritdoc/>");
@@ -217,6 +200,24 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 
 		context.AddSource("Nerdbank.MessagePack.ObjectConverterFactories.g.cs", SourceText.From(source.ToString(), Encoding.UTF8));
 
+		Dictionary<INamedTypeSymbol, List<INamedTypeSymbol>> closedTypesByHost = new(SymbolEqualityComparer.Default);
+		foreach ((string TypeName, string SwitchKey, bool ArrayEncoding, INamedTypeSymbol? Type) type in types)
+		{
+			if (type.Type is null)
+			{
+				continue;
+			}
+
+			INamedTypeSymbol factoryHost = type.Type.OriginalDefinition;
+			if (!closedTypesByHost.TryGetValue(factoryHost, out List<INamedTypeSymbol>? closedTypes))
+			{
+				closedTypes = [];
+				closedTypesByHost[factoryHost] = closedTypes;
+			}
+
+			closedTypes.Add(type.Type);
+		}
+
 		HashSet<INamedTypeSymbol> emittedFactoryDefinitions = new(SymbolEqualityComparer.Default);
 		foreach ((string TypeName, string SwitchKey, bool ArrayEncoding, INamedTypeSymbol? Type) type in types)
 		{
@@ -234,7 +235,7 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 			string factoryTypeName = factoryHost.GetFullyQualifiedName();
 			context.AddSource(
 				"Nerdbank.MessagePack.NestedFactory." + SanitizeIdentifier(factoryHost.ToDisplayString()) + ".g.cs",
-				SourceText.From(GenerateNestedFactory(factoryHost, factoryTypeName, type.ArrayEncoding, CollectDependencyTypeNames(factoryHost, type.Type, modelsByType, generator.GeneratedModels, marshalerInterface), factoryBindings, compilation), Encoding.UTF8));
+				SourceText.From(GenerateNestedFactory(factoryHost, factoryTypeName, type.ArrayEncoding, CollectDependencyTypeNames(factoryHost, closedTypesByHost[factoryHost], modelsByType, generator.GeneratedModels, marshalerInterface), factoryBindings, compilation), Encoding.UTF8));
 		}
 
 		foreach (INamedTypeSymbol witness in CollectWitnessTypes(compilation, referenceSymbols))
@@ -298,7 +299,7 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 			}
 			else
 			{
-				source.AppendLine($"{indent}global::Nerdbank.MessagePack.GeneratedObjectConverterFacts.PreserveFactory<{typeName}>();");
+				source.AppendLine($"{indent}global::Nerdbank.MessagePack.GeneratedObjectConverterFacts.PreserveObjectFactory<{typeName}>();");
 			}
 		}
 	}
@@ -398,17 +399,7 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 		source.AppendLine($"{new string('\t', indent)}{{");
 		source.AppendLine($"{new string('\t', indent + 1)}public object? Create(object visitor, object objectShape)");
 		source.AppendLine($"{new string('\t', indent + 1)}{{");
-		if (type.TypeParameters.Length > 0)
-		{
-			source.AppendLine($"{new string('\t', indent + 2)}#pragma warning disable IL2091 // User type parameters cannot carry nested-factory DAM annotations.");
-		}
-
 		AppendFactoryPreservationCalls(source, new string('\t', indent + 2), dependencyTypeNames, factoryBindings);
-
-		if (type.TypeParameters.Length > 0)
-		{
-			source.AppendLine($"{new string('\t', indent + 2)}#pragma warning restore IL2091");
-		}
 
 		source.AppendLine($"{new string('\t', indent + 2)}return ((global::Nerdbank.MessagePack.IGeneratedObjectConverterContext)visitor).{builder}<{typeName}>((global::PolyType.Abstractions.IObjectTypeShape<{typeName}>)objectShape);");
 		source.AppendLine($"{new string('\t', indent + 1)}}}");
@@ -587,33 +578,36 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 	/// before this type's converter is built.
 	/// </summary>
 	/// <param name="factoryHost">The type that hosts the nested factory.</param>
-	/// <param name="closedType">The closed type whose converter is being generated.</param>
+	/// <param name="closedTypes">The closed instantiations of <paramref name="factoryHost"/> seen in this compilation.</param>
 	/// <param name="modelsByType">Generated models keyed by type symbol.</param>
 	/// <param name="generatedModels">All generated models available to the compilation.</param>
 	/// <param name="marshalerInterface">The marshaler interface used to discover surrogate types.</param>
 	/// <returns>The fully qualified dependent type names.</returns>
+	/// <remarks>
+	/// Open type parameters are omitted. A generated factory cannot pass an unannotated type parameter
+	/// to <c>PreserveObjectFactory&lt;T&gt;</c>, and annotating the user's type parameters would force
+	/// every generic consumer of that type to repeat the annotation. Closed instantiations contribute
+	/// concrete dependency names instead.
+	/// </remarks>
 	private static List<string> CollectDependencyTypeNames(
 		INamedTypeSymbol factoryHost,
-		INamedTypeSymbol closedType,
+		IReadOnlyList<INamedTypeSymbol> closedTypes,
 		Dictionary<ITypeSymbol, TypeDataModel> modelsByType,
 		IReadOnlyDictionary<ITypeSymbol, TypeDataModel> generatedModels,
 		INamedTypeSymbol? marshalerInterface)
 	{
 		HashSet<string> names = new(StringComparer.Ordinal);
-		if (modelsByType.TryGetValue(closedType, out TypeDataModel? closedModel))
+		foreach (INamedTypeSymbol closedType in closedTypes)
 		{
-			CollectDependencyTypeNames(closedModel, generatedModels, names, marshalerInterface);
+			if (modelsByType.TryGetValue(closedType, out TypeDataModel? closedModel))
+			{
+				CollectDependencyTypeNames(closedModel, generatedModels, names, marshalerInterface);
+			}
 		}
 
-		if (!SymbolEqualityComparer.Default.Equals(factoryHost, closedType) &&
-			modelsByType.TryGetValue(factoryHost, out TypeDataModel? hostModel))
+		if (modelsByType.TryGetValue(factoryHost, out TypeDataModel? hostModel))
 		{
 			CollectDependencyTypeNames(hostModel, generatedModels, names, marshalerInterface);
-		}
-
-		foreach (ITypeParameterSymbol typeParameter in factoryHost.TypeParameters)
-		{
-			names.Add(typeParameter.Name);
 		}
 
 		List<string> result = names.ToList();
@@ -837,8 +831,6 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 
 		return "class";
 	}
-
-	private static string EscapeString(string value) => value.Replace("\\", "\\\\").Replace("\"", "\\\"");
 
 	/// <summary>
 	/// Builds the string returned by <see cref="Type.ToString"/> for <paramref name="type"/>.

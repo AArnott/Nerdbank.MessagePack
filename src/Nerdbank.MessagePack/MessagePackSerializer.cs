@@ -260,7 +260,7 @@ public partial record MessagePackSerializer
 	/// <param name="value">The value to serialize.</param>
 	/// <param name="shape">The shape of <typeparamref name="T"/>.</param>
 	/// <param name="cancellationToken">A cancellation token.</param>
-	public void Serialize<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(ref MessagePackWriter writer, in T? value, ITypeShape<T> shape, CancellationToken cancellationToken = default)
+	public void Serialize<T>(ref MessagePackWriter writer, in T? value, ITypeShape<T> shape, CancellationToken cancellationToken = default)
 	{
 		GeneratedObjectConverterFacts.PreserveFactory<T>();
 		SerializationContext context = this.StartingContext;
@@ -277,7 +277,7 @@ public partial record MessagePackSerializer
 	/// <param name="startingContext"><inheritdoc cref="SerializeObject(ref MessagePackWriter, object?, ITypeShape, SerializationContext)" path="/param[@name='startingContext']"/></param>
 	/// <inheritdoc cref="SerializeObject(ref MessagePackWriter, object?, ITypeShape, SerializationContext)" path="/exception"/>
 	[OverloadResolutionPriority(-1)] // prefer the CancellationToken overload when the caller passes `default`.
-	public void Serialize<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(ref MessagePackWriter writer, in T? value, ITypeShape<T> shape, SerializationContext startingContext)
+	public void Serialize<T>(ref MessagePackWriter writer, in T? value, ITypeShape<T> shape, SerializationContext startingContext)
 	{
 		GeneratedObjectConverterFacts.PreserveFactory<T>();
 		startingContext.ThrowIfInitialized(nameof(startingContext));
@@ -385,7 +385,7 @@ public partial record MessagePackSerializer
 	/// <param name="shape">The shape of <typeparamref name="T"/>.</param>
 	/// <param name="cancellationToken">A cancellation token.</param>
 	/// <returns>The deserialized value.</returns>
-	public T? Deserialize<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(ref MessagePackReader reader, ITypeShape<T> shape, CancellationToken cancellationToken = default)
+	public T? Deserialize<T>(ref MessagePackReader reader, ITypeShape<T> shape, CancellationToken cancellationToken = default)
 	{
 		GeneratedObjectConverterFacts.PreserveFactory<T>();
 		SerializationContext context = this.StartingContext;
@@ -402,7 +402,7 @@ public partial record MessagePackSerializer
 	/// <returns>The deserialized value.</returns>
 	/// <inheritdoc cref="SerializeObject(ref MessagePackWriter, object?, ITypeShape, SerializationContext)" path="/exception"/>
 	[OverloadResolutionPriority(-1)] // prefer the CancellationToken overload when the caller passes `default`.
-	public T? Deserialize<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(ref MessagePackReader reader, ITypeShape<T> shape, SerializationContext startingContext)
+	public T? Deserialize<T>(ref MessagePackReader reader, ITypeShape<T> shape, SerializationContext startingContext)
 	{
 		GeneratedObjectConverterFacts.PreserveFactory<T>();
 		startingContext.ThrowIfInitialized(nameof(startingContext));
@@ -418,7 +418,7 @@ public partial record MessagePackSerializer
 	/// <param name="shape">The shape of the type, as obtained from an <see cref="ITypeShapeProvider"/>.</param>
 	/// <param name="cancellationToken">A cancellation token.</param>
 	/// <returns>A task that tracks the async serialization.</returns>
-	public ValueTask SerializeAsync<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(PipeWriter writer, T? value, ITypeShape<T> shape, CancellationToken cancellationToken = default)
+	public ValueTask SerializeAsync<T>(PipeWriter writer, T? value, ITypeShape<T> shape, CancellationToken cancellationToken = default)
 	{
 		GeneratedObjectConverterFacts.PreserveFactory<T>();
 		return this.SerializeCoreAsync(writer, value, shape, this.StartingContext, cancellationToken);
@@ -435,7 +435,7 @@ public partial record MessagePackSerializer
 	/// <returns>A task that tracks the async serialization.</returns>
 	/// <inheritdoc cref="SerializeObject(ref MessagePackWriter, object?, ITypeShape, SerializationContext)" path="/exception"/>
 	[OverloadResolutionPriority(-1)] // prefer the CancellationToken overload when the caller passes `default`.
-	public ValueTask SerializeAsync<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(PipeWriter writer, T? value, ITypeShape<T> shape, SerializationContext startingContext)
+	public ValueTask SerializeAsync<T>(PipeWriter writer, T? value, ITypeShape<T> shape, SerializationContext startingContext)
 	{
 		GeneratedObjectConverterFacts.PreserveFactory<T>();
 		startingContext.ThrowIfInitialized(nameof(startingContext));
@@ -462,7 +462,7 @@ public partial record MessagePackSerializer
 	/// <param name="shape">The shape of the type, as obtained from an <see cref="ITypeShapeProvider"/>.</param>
 	/// <param name="cancellationToken">A cancellation token.</param>
 	/// <returns>The deserialized value.</returns>
-	public ValueTask<T?> DeserializeAsync<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(PipeReader reader, ITypeShape<T> shape, CancellationToken cancellationToken = default)
+	public ValueTask<T?> DeserializeAsync<T>(PipeReader reader, ITypeShape<T> shape, CancellationToken cancellationToken = default)
 	{
 		GeneratedObjectConverterFacts.PreserveFactory<T>();
 		return this.DeserializeCoreAsync(reader, shape, this.StartingContext, cancellationToken);
@@ -478,7 +478,7 @@ public partial record MessagePackSerializer
 	/// <returns>The deserialized value.</returns>
 	/// <inheritdoc cref="SerializeObject(ref MessagePackWriter, object?, ITypeShape, SerializationContext)" path="/exception"/>
 	[OverloadResolutionPriority(-1)] // prefer the CancellationToken overload when the caller passes `default`.
-	public ValueTask<T?> DeserializeAsync<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(PipeReader reader, ITypeShape<T> shape, SerializationContext startingContext)
+	public ValueTask<T?> DeserializeAsync<T>(PipeReader reader, ITypeShape<T> shape, SerializationContext startingContext)
 	{
 		GeneratedObjectConverterFacts.PreserveFactory<T>();
 		startingContext.ThrowIfInitialized(nameof(startingContext));
@@ -776,7 +776,7 @@ public partial record MessagePackSerializer
 	/// </para>
 	/// </remarks>
 	/// <inheritdoc cref="ThrowIfPreservingReferencesDuringEnumeration" path="/exception"/>
-	public async IAsyncEnumerable<T?> DeserializeEnumerableAsync<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(PipeReader reader, ITypeShape<T> shape, [EnumeratorCancellation] CancellationToken cancellationToken = default)
+	public async IAsyncEnumerable<T?> DeserializeEnumerableAsync<T>(PipeReader reader, ITypeShape<T> shape, [EnumeratorCancellation] CancellationToken cancellationToken = default)
 	{
 		GeneratedObjectConverterFacts.PreserveFactory<T>();
 		Requires.NotNull(reader);
@@ -828,7 +828,7 @@ public partial record MessagePackSerializer
 
 	/// <inheritdoc cref="DeserializePathEnumerableCoreAsync{T, TElement}(PipeReader, ITypeShape{T}, StreamingEnumerationOptions{T, TElement}, CancellationToken)"/>
 #pragma warning disable CS1573 // Parameter has no matching param tag in the XML comment (but other parameters do)
-	public IAsyncEnumerable<TElement?> DeserializePathEnumerableAsync<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] TElement>(PipeReader reader, ITypeShape<T> shape, StreamingEnumerationOptions<T, TElement> options, CancellationToken cancellationToken = default)
+	public IAsyncEnumerable<TElement?> DeserializePathEnumerableAsync<T, TElement>(PipeReader reader, ITypeShape<T> shape, StreamingEnumerationOptions<T, TElement> options, CancellationToken cancellationToken = default)
 #pragma warning restore CS1573 // Parameter has no matching param tag in the XML comment (but other parameters do)
 	{
 		GeneratedObjectConverterFacts.PreserveFactory<T>();
@@ -837,7 +837,7 @@ public partial record MessagePackSerializer
 	}
 
 	/// <inheritdoc cref="DeserializePathCore{T, TElement}(ref MessagePackReader, ITypeShape{T}, DeserializePathOptions{T, TElement}, CancellationToken)"/>
-	public TElement? DeserializePath<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] TElement>(ref MessagePackReader reader, ITypeShape<T> shape, in DeserializePathOptions<T, TElement> options, CancellationToken cancellationToken = default)
+	public TElement? DeserializePath<T, TElement>(ref MessagePackReader reader, ITypeShape<T> shape, in DeserializePathOptions<T, TElement> options, CancellationToken cancellationToken = default)
 	{
 		GeneratedObjectConverterFacts.PreserveFactory<T>();
 		GeneratedObjectConverterFacts.PreserveFactory<TElement>();
@@ -919,7 +919,7 @@ public partial record MessagePackSerializer
 	/// </para>
 	/// </remarks>
 	/// <inheritdoc cref="ThrowIfPreservingReferencesDuringEnumeration" path="/exception"/>
-	private async IAsyncEnumerable<TElement?> DeserializePathEnumerableCoreAsync<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] TElement>(PipeReader reader, ITypeShape<T> shape, StreamingEnumerationOptions<T, TElement> options, [EnumeratorCancellation] CancellationToken cancellationToken)
+	private async IAsyncEnumerable<TElement?> DeserializePathEnumerableCoreAsync<T, TElement>(PipeReader reader, ITypeShape<T> shape, StreamingEnumerationOptions<T, TElement> options, [EnumeratorCancellation] CancellationToken cancellationToken)
 	{
 		this.ThrowIfPreservingReferencesDuringEnumeration();
 
@@ -941,7 +941,7 @@ public partial record MessagePackSerializer
 		}
 	}
 
-	private TElement? DeserializePathCore<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] TElement>(ref MessagePackReader reader, ITypeShape<T> shape, DeserializePathOptions<T, TElement> options, CancellationToken cancellationToken = default)
+	private TElement? DeserializePathCore<T, TElement>(ref MessagePackReader reader, ITypeShape<T> shape, DeserializePathOptions<T, TElement> options, CancellationToken cancellationToken = default)
 	{
 		this.ThrowIfPreservingReferencesDuringEnumeration();
 
@@ -971,7 +971,7 @@ public partial record MessagePackSerializer
 	/// <inheritdoc cref="Serialize{T}(ref MessagePackWriter, in T, ITypeShape{T}, CancellationToken)"/>
 	/// <param name="context">The starting context, which is initialized in place.</param>
 #pragma warning disable CS1573 // Parameter has no matching param tag in the XML comment (but other parameters do)
-	private void SerializeCore<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(ref MessagePackWriter writer, in T? value, ITypeShape<T> shape, ref SerializationContext context, CancellationToken cancellationToken)
+	private void SerializeCore<T>(ref MessagePackWriter writer, in T? value, ITypeShape<T> shape, ref SerializationContext context, CancellationToken cancellationToken)
 #pragma warning restore CS1573 // Parameter has no matching param tag in the XML comment (but other parameters do)
 	{
 		Requires.NotNull(shape);
@@ -1024,7 +1024,7 @@ public partial record MessagePackSerializer
 	/// <inheritdoc cref="Deserialize{T}(ref MessagePackReader, ITypeShape{T}, CancellationToken)"/>
 	/// <param name="context">The starting context, which is initialized in place.</param>
 #pragma warning disable CS1573 // Parameter has no matching param tag in the XML comment (but other parameters do)
-	private T? DeserializeCore<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(ref MessagePackReader reader, ITypeShape<T> shape, ref SerializationContext context, CancellationToken cancellationToken)
+	private T? DeserializeCore<T>(ref MessagePackReader reader, ITypeShape<T> shape, ref SerializationContext context, CancellationToken cancellationToken)
 #pragma warning restore CS1573 // Parameter has no matching param tag in the XML comment (but other parameters do)
 	{
 		Requires.NotNull(shape);
@@ -1079,7 +1079,7 @@ public partial record MessagePackSerializer
 	/// <inheritdoc cref="SerializeAsync{T}(PipeWriter, T, ITypeShape{T}, CancellationToken)"/>
 	/// <param name="startingContext">The context to base the job on.</param>
 #pragma warning disable CS1573 // Parameter has no matching param tag in the XML comment (but other parameters do)
-	private async ValueTask SerializeCoreAsync<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(PipeWriter writer, T? value, ITypeShape<T> shape, SerializationContext startingContext, CancellationToken cancellationToken)
+	private async ValueTask SerializeCoreAsync<T>(PipeWriter writer, T? value, ITypeShape<T> shape, SerializationContext startingContext, CancellationToken cancellationToken)
 #pragma warning restore CS1573 // Parameter has no matching param tag in the XML comment (but other parameters do)
 	{
 		Requires.NotNull(writer);
@@ -1121,7 +1121,7 @@ public partial record MessagePackSerializer
 	/// <inheritdoc cref="DeserializeAsync{T}(PipeReader, ITypeShape{T}, CancellationToken)"/>
 	/// <param name="startingContext">The context to base the job on.</param>
 #pragma warning disable CS1573 // Parameter has no matching param tag in the XML comment (but other parameters do)
-	private async ValueTask<T?> DeserializeCoreAsync<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(PipeReader reader, ITypeShape<T> shape, SerializationContext startingContext, CancellationToken cancellationToken)
+	private async ValueTask<T?> DeserializeCoreAsync<T>(PipeReader reader, ITypeShape<T> shape, SerializationContext startingContext, CancellationToken cancellationToken)
 #pragma warning restore CS1573 // Parameter has no matching param tag in the XML comment (but other parameters do)
 	{
 		Requires.NotNull(reader);

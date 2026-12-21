@@ -187,24 +187,24 @@ public abstract partial class StructuralEqualityComparerTests
 			[derived1C, derived2A, derived3, derived4]);
 	}
 
-	protected IEqualityComparer<T> GetEqualityComparer<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] TProvider>()
+	protected IEqualityComparer<T> GetEqualityComparer<T, TProvider>()
 #if NET
 		where TProvider : IShapeable<T> => this.GetEqualityComparer(TProvider.GetTypeShape());
 #else
 		=> this.GetEqualityComparer(TypeShapeResolver.ResolveDynamicOrThrow<T, TProvider>());
 #endif
 
-	protected IEqualityComparer<T> GetEqualityComparer<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T>()
+	protected IEqualityComparer<T> GetEqualityComparer<T>()
 #if NET
 		where T : IShapeable<T> => this.GetEqualityComparer<T>(T.GetTypeShape());
 #else
 		=> this.GetEqualityComparer(Witness.GeneratedTypeShapeProvider.GetTypeShape<T>());
 #endif
 
-	protected abstract IEqualityComparer<T> GetEqualityComparer<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(ITypeShape<T> shape);
+	protected abstract IEqualityComparer<T> GetEqualityComparer<T>(ITypeShape<T> shape);
 
 	/// <inheritdoc cref="AssertEqualityComparerBehavior{T, TProvider}(T[], T[])"/>
-	private void AssertEqualityComparerBehavior<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(T[] equivalent, T[] different)
+	private void AssertEqualityComparerBehavior<T>(T[] equivalent, T[] different)
 #if NET
 		where T : notnull, IShapeable<T> => this.AssertEqualityComparerBehavior<T, T>(equivalent, different);
 #else
@@ -218,7 +218,7 @@ public abstract partial class StructuralEqualityComparerTests
 	/// <typeparam name="TProvider">The witness type for the data type.</typeparam>
 	/// <param name="equivalent">An array of values that should all be considered equivalent.</param>
 	/// <param name="different">An array of values that are each distinct from any of the values in the <paramref name="equivalent"/> array.</param>
-	private void AssertEqualityComparerBehavior<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] TProvider>(T[] equivalent, T[] different)
+	private void AssertEqualityComparerBehavior<T, TProvider>(T[] equivalent, T[] different)
 #if NET
 		where TProvider : IShapeable<T>
 #endif
@@ -263,7 +263,7 @@ public abstract partial class StructuralEqualityComparerTests
 			Assert.Equal(obj.SpecialCode, this.GetEqualityComparer<CustomHasher>().GetHashCode(obj));
 		}
 
-		protected override IEqualityComparer<T> GetEqualityComparer<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(ITypeShape<T> shape)
+		protected override IEqualityComparer<T> GetEqualityComparer<T>(ITypeShape<T> shape)
 			=> StructuralEqualityComparer.GetDefault(shape);
 	}
 
@@ -349,7 +349,7 @@ public abstract partial class StructuralEqualityComparerTests
 			Assert.Equal(obj.SpecialCode * 2, this.GetEqualityComparer<CustomHasher, Witness>().GetHashCode(obj));
 		}
 
-		protected override IEqualityComparer<T> GetEqualityComparer<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(ITypeShape<T> shape)
+		protected override IEqualityComparer<T> GetEqualityComparer<T>(ITypeShape<T> shape)
 			=> StructuralEqualityComparer.GetHashCollisionResistant(shape);
 	}
 

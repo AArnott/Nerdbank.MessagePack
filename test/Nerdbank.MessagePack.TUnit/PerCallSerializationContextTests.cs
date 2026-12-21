@@ -159,6 +159,9 @@ public partial class PerCallSerializationContextTests : MessagePackSerializerTes
 	public void MaxDepthComesFromContext()
 	{
 		Outer value = new(new Inner(3));
+		GeneratedObjectConverterFacts.PreserveObjectFactory<Outer>();
+		GeneratedObjectConverterFacts.PreserveObjectFactory<Inner>();
+		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<Witness>();
 
 		// The serializer's own StartingContext permits this depth.
 		this.Roundtrip(value, OuterShape);

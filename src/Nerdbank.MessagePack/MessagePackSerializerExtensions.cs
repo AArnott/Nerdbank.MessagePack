@@ -39,7 +39,7 @@ public static partial class MessagePackSerializerExtensions
 	[EditorBrowsable(EditorBrowsableState.Never)]
 	[Obsolete("Use the MessagePackSerializer.GetJsonSchema<T>() instance method instead. If using the extension method syntax, check that your type argument actually has a [GenerateShape] attribute or otherwise implements IShapeable<T> to avoid a runtime failure.", error: true)]
 #endif
-	public static JsonObject GetJsonSchema<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(this MessagePackSerializer self)
+	public static JsonObject GetJsonSchema<T>(this MessagePackSerializer self)
 		=> Requires.NotNull(self).GetJsonSchema(ResolveTypeShapeOrThrow<T>(self.ConverterCache));
 
 	/// <summary>
@@ -60,7 +60,7 @@ public static partial class MessagePackSerializerExtensions
 	[EditorBrowsable(EditorBrowsableState.Never)]
 	[Obsolete("Use the MessagePackSerializer.GetJsonSchema<T>(JsonSchemaOptions) instance method instead. If using the extension method syntax, check that your type argument actually has a [GenerateShape] attribute or otherwise implements IShapeable<T> to avoid a runtime failure.", error: true)]
 #endif
-	public static JsonObject GetJsonSchema<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(this MessagePackSerializer self, JsonSchemaOptions options)
+	public static JsonObject GetJsonSchema<T>(this MessagePackSerializer self, JsonSchemaOptions options)
 		=> Requires.NotNull(self).GetJsonSchema(ResolveTypeShapeOrThrow<T>(self.ConverterCache), options);
 
 	/// <summary>
@@ -80,7 +80,7 @@ public static partial class MessagePackSerializerExtensions
 	[EditorBrowsable(EditorBrowsableState.Never)]
 	[Obsolete("Use the MessagePackSerializer.GetJsonSchema<T, TProvider>() instance method instead. If using the extension method syntax, check that your type argument actually has a [GenerateShape] attribute or otherwise implements IShapeable<T> to avoid a runtime failure.", error: true)]
 #endif
-	public static JsonObject GetJsonSchema<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] TProvider>(this MessagePackSerializer self)
+	public static JsonObject GetJsonSchema<T, TProvider>(this MessagePackSerializer self)
 		=> Requires.NotNull(self).GetJsonSchema(ResolveTypeShapeOrThrow<T, TProvider>(self.ConverterCache));
 
 	/// <summary>
@@ -101,7 +101,7 @@ public static partial class MessagePackSerializerExtensions
 	[EditorBrowsable(EditorBrowsableState.Never)]
 	[Obsolete("Use the MessagePackSerializer.GetJsonSchema<T, TProvider>(JsonSchemaOptions) instance method instead. If using the extension method syntax, check that your type argument actually has a [GenerateShape] attribute or otherwise implements IShapeable<T> to avoid a runtime failure.", error: true)]
 #endif
-	public static JsonObject GetJsonSchema<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] TProvider>(this MessagePackSerializer self, JsonSchemaOptions options)
+	public static JsonObject GetJsonSchema<T, TProvider>(this MessagePackSerializer self, JsonSchemaOptions options)
 		=> Requires.NotNull(self).GetJsonSchema(ResolveTypeShapeOrThrow<T, TProvider>(self.ConverterCache), options);
 
 	/// <inheritdoc cref="SerializationContext.GetConverter{T}(ITypeShape{T})"/>
@@ -116,7 +116,7 @@ public static partial class MessagePackSerializerExtensions
 	[EditorBrowsable(EditorBrowsableState.Never)]
 	[Obsolete("Use the SerializationContext.GetConverter<T>() instance method instead. If using the extension method syntax, check that your type argument actually has a [GenerateShape] attribute or otherwise implements IShapeable<T> to avoid a runtime failure.", error: true)]
 #endif
-	public static MessagePackConverter<T> GetConverter<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(this SerializationContext context)
+	public static MessagePackConverter<T> GetConverter<T>(this SerializationContext context)
 		=> context.GetConverter(ResolveTypeShapeOrThrow<T>(context.Cache, contextualCall: true));
 
 	/// <inheritdoc cref="SerializationContext.GetConverter{T}(ITypeShape{T})"/>
@@ -130,7 +130,7 @@ public static partial class MessagePackSerializerExtensions
 	[EditorBrowsable(EditorBrowsableState.Never)]
 	[Obsolete("Use the SerializationContext.GetConverter<T, TProvider>() instance method instead. If using the extension method syntax, check that your type argument actually has a [GenerateShape] attribute or otherwise implements IShapeable<T> to avoid a runtime failure.", error: true)]
 #endif
-	public static MessagePackConverter<T> GetConverter<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] TProvider>(this SerializationContext context)
+	public static MessagePackConverter<T> GetConverter<T, TProvider>(this SerializationContext context)
 		=> context.GetConverter(ResolveTypeShapeOrThrow<T, TProvider>(context.Cache, contextualCall: true));
 
 	/// <inheritdoc cref="ConverterContext.GetConverter{T}(ITypeShape{T})"/>
@@ -145,7 +145,7 @@ public static partial class MessagePackSerializerExtensions
 	[EditorBrowsable(EditorBrowsableState.Never)]
 	[Obsolete("Use the ConverterContext.GetConverter<T>() instance method instead. If using the extension method syntax, check that your type argument actually has a [GenerateShape] attribute or otherwise implements IShapeable<T> to avoid a runtime failure.", error: true)]
 #endif
-	public static MessagePackConverter<T> GetConverter<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(this ConverterContext context)
+	public static MessagePackConverter<T> GetConverter<T>(this ConverterContext context)
 		=> context.GetConverter(ResolveTypeShapeOrThrow<T>(context.Cache, contextualCall: true));
 
 	/// <inheritdoc cref="SerializationContext.GetConverter{T}(ITypeShape{T})"/>
@@ -159,7 +159,7 @@ public static partial class MessagePackSerializerExtensions
 	[EditorBrowsable(EditorBrowsableState.Never)]
 	[Obsolete("Use the ConverterContext.GetConverter<T, TProvider>() instance method instead. If using the extension method syntax, check that your type argument actually has a [GenerateShape] attribute or otherwise implements IShapeable<T> to avoid a runtime failure.", error: true)]
 #endif
-	public static MessagePackConverter<T> GetConverter<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] TProvider>(this ConverterContext context)
+	public static MessagePackConverter<T> GetConverter<T, TProvider>(this ConverterContext context)
 		=> context.GetConverter(ResolveTypeShapeOrThrow<T, TProvider>(context.Cache, contextualCall: true));
 
 	/// <summary>

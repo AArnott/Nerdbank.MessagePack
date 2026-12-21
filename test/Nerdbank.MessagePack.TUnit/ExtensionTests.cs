@@ -33,6 +33,6 @@ public partial class ExtensionTests
 		Assert.NotEqual(GetSecureHashCode(this.ext1a), GetSecureHashCode(this.ext3));
 	}
 
-	private static long GetSecureHashCode<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(T expected)
+	private static long GetSecureHashCode<T>(T expected)
 		where T : IStructuralSecureEqualityComparer<T> => expected.GetSecureHashCode();
 }

@@ -21,7 +21,7 @@ public partial class CSharpUnionTests : MessagePackSerializerTestBase
 {
 	public CSharpUnionTests()
 	{
-		GeneratedObjectConverterFacts.PreserveProviderFactories<ExternalUnionWitness>();
+		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<ExternalUnionWitness>();
 	}
 
 	[Test]
@@ -766,8 +766,8 @@ public partial class CSharpUnionTests : MessagePackSerializerTestBase
 			input = union;
 		}
 
-		GeneratedObjectConverterFacts.PreserveFactory<NullableReferences>();
-		GeneratedObjectConverterFacts.PreserveProviderFactories<OptionalUnionWitness>();
+		GeneratedObjectConverterFacts.PreserveObjectFactory<NullableReferences>();
+		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<OptionalUnionWitness>();
 		ITypeShape<NullableReferences?> shape = (ITypeShape<NullableReferences?>)OptionalUnionWitness.GeneratedTypeShapeProvider.GetTypeShapeOrThrow(typeof(NullableReferences?));
 		if (present)
 		{

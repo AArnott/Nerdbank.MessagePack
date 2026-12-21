@@ -256,7 +256,7 @@ public partial class ConstructorAcronymReproTests : MessagePackSerializerTestBas
 		Assert.Equal(42, result.ILDelta);
 	}
 
-	private static void AssertConflictMessage<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(Exception exception, params string[] fragments)
+	private static void AssertConflictMessage<T>(Exception exception, params string[] fragments)
 	{
 		string message = GetFullMessage(exception);
 		Assert.Contains(typeof(T).FullName!, message);

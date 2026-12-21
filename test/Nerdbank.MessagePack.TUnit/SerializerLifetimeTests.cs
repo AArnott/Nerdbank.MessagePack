@@ -146,6 +146,11 @@ public partial class SerializerLifetimeTests
 		MessagePackSerializer serializer = new() { ConverterFactories = [factory], PreserveReferences = preserveReferences };
 		connection.Serializer = serializer;
 
+		GeneratedObjectConverterFacts.PreserveObjectFactory<Ping>();
+		GeneratedObjectConverterFacts.PreserveObjectFactory<Child>();
+		GeneratedObjectConverterFacts.PreserveObjectFactory<Animal>();
+		GeneratedObjectConverterFacts.PreserveObjectFactory<Dog>();
+		GeneratedObjectConverterFacts.PreserveObjectFactory<Keyed>();
 		ITypeShape<Ping> shape = Provider.GetTypeShapeOrThrow<Ping>();
 		Ping original = new()
 		{
@@ -188,6 +193,8 @@ public partial class SerializerLifetimeTests
 		MessagePackSerializer serializer = new() { ConverterFactories = [factory], PreserveReferences = preserveReferences };
 		connection.Serializer = serializer;
 
+		GeneratedObjectConverterFacts.PreserveObjectFactory<Envelope>();
+		GeneratedObjectConverterFacts.PreserveObjectFactory<Token>();
 		ITypeShape<Envelope> shape = Provider.GetTypeShapeOrThrow<Envelope>();
 		Envelope original = new() { Token = new Token(3), Next = new Envelope { Token = new Token(4) } };
 		byte[] msgpack = serializer.Serialize(original, shape);

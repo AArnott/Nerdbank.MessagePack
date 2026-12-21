@@ -90,7 +90,7 @@ public partial class SharedTestCases : MessagePackSerializerTestBase
 		return true;
 	}
 
-	private void RoundtripValueCore<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(ITestCase testCase)
+	private void RoundtripValueCore<T>(ITestCase testCase)
 	{
 		// Avoid using our secure hash algorithm because that messes with the order of elements
 		// in unordered collections, causing our equality testing to fail.

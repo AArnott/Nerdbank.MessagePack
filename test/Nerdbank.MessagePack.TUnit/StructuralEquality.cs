@@ -3,7 +3,7 @@
 
 internal static partial class StructuralEquality
 {
-	internal static bool Equal<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] TKey, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] TValue>(IReadOnlyDictionary<TKey, TValue>? left, IReadOnlyDictionary<TKey, TValue>? right, IEqualityComparer<TValue>? valueComparer = null)
+	internal static bool Equal<TKey, TValue>(IReadOnlyDictionary<TKey, TValue>? left, IReadOnlyDictionary<TKey, TValue>? right, IEqualityComparer<TValue>? valueComparer = null)
 	{
 		if (left is null || right is null)
 		{
@@ -27,9 +27,9 @@ internal static partial class StructuralEquality
 		return true;
 	}
 
-	internal static bool Equal<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(IEnumerable<T>? left, IEnumerable<T>? right, IEqualityComparer<T>? equalityComparer = null) => Equal((Array?)left?.ToArray(), right?.ToArray(), equalityComparer);
+	internal static bool Equal<T>(IEnumerable<T>? left, IEnumerable<T>? right, IEqualityComparer<T>? equalityComparer = null) => Equal((Array?)left?.ToArray(), right?.ToArray(), equalityComparer);
 
-	internal static bool Equal<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(IReadOnlyList<T>? left, IReadOnlyList<T>? right, IEqualityComparer<T>? equalityComparer = null)
+	internal static bool Equal<T>(IReadOnlyList<T>? left, IReadOnlyList<T>? right, IEqualityComparer<T>? equalityComparer = null)
 	{
 		equalityComparer ??= EqualityComparer<T>.Default;
 
@@ -54,7 +54,7 @@ internal static partial class StructuralEquality
 		return true;
 	}
 
-	internal static bool Equal<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(ImmutableArray<T>? left, ImmutableArray<T>? right, IEqualityComparer<T>? equalityComparer = null)
+	internal static bool Equal<T>(ImmutableArray<T>? left, ImmutableArray<T>? right, IEqualityComparer<T>? equalityComparer = null)
 	{
 		equalityComparer ??= EqualityComparer<T>.Default;
 
@@ -79,7 +79,7 @@ internal static partial class StructuralEquality
 		return true;
 	}
 
-	internal static bool Equal<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(ReadOnlySpan<T> left, ReadOnlySpan<T> right, IEqualityComparer<T>? equalityComparer = null)
+	internal static bool Equal<T>(ReadOnlySpan<T> left, ReadOnlySpan<T> right, IEqualityComparer<T>? equalityComparer = null)
 	{
 		equalityComparer ??= EqualityComparer<T>.Default;
 
@@ -99,7 +99,7 @@ internal static partial class StructuralEquality
 		return true;
 	}
 
-	internal static bool Equal<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(Array? left, Array? right, IEqualityComparer<T>? equalityComparer = null)
+	internal static bool Equal<T>(Array? left, Array? right, IEqualityComparer<T>? equalityComparer = null)
 	{
 		equalityComparer ??= EqualityComparer<T>.Default;
 

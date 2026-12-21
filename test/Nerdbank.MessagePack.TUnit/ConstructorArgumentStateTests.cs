@@ -23,6 +23,7 @@ public partial class ConstructorArgumentStateTests : MessagePackSerializerTestBa
 		}
 
 		this.Serializer = this.Serializer with { PerfOverSchemaStability = indexed };
+		GeneratedObjectConverterFacts.PreserveObjectFactory<Model>();
 		TrackingArgumentState state = new() { AreRequiredArgumentsSet = outcome != ReadOutcome.MissingRequiredArgument };
 		InvalidOperationException constructorException = new("Constructor failed.");
 		using CancellationTokenSource cancellationSource = new();

@@ -125,7 +125,7 @@ public partial class ArraysOfPrimitivesTests : MessagePackSerializerTestBase
 		this.Roundtrip<IEnumerable<int>, Witness>(model);
 	}
 
-	private static unsafe T[]? GetRandomValues<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(int length)
+	private static unsafe T[]? GetRandomValues<T>(int length)
 		where T : unmanaged
 	{
 		if (length < 0)

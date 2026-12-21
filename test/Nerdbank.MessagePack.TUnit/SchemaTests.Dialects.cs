@@ -15,8 +15,8 @@ public partial class SchemaTests
 	public void DialectOptions_AllOverloads(JsonSchemaDialect dialect)
 	{
 		JsonSchemaOptions options = new() { Dialect = dialect };
-		GeneratedObjectConverterFacts.PreserveFactory<BasicObject>();
-		GeneratedObjectConverterFacts.PreserveProviderFactories<DialectWitness>();
+		GeneratedObjectConverterFacts.PreserveObjectFactory<BasicObject>();
+		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<DialectWitness>();
 		ITypeShape<BasicObject> shape = DialectWitness.GeneratedTypeShapeProvider.GetTypeShapeOrThrow<BasicObject>();
 		JsonObject expected = this.Serializer.GetJsonSchema(shape, options);
 		Assert.True(JsonNode.DeepEquals(expected, this.Serializer.GetJsonSchema<BasicObject>(options)));
@@ -202,8 +202,8 @@ public partial class SchemaTests
 
 	private JSchema AssertDialectSchema<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(T value, JsonSchemaDialect dialect)
 	{
-		GeneratedObjectConverterFacts.PreserveFactory<T>();
-		GeneratedObjectConverterFacts.PreserveProviderFactories<DialectWitness>();
+		GeneratedObjectConverterFacts.PreserveObjectFactory<T>();
+		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<DialectWitness>();
 		ITypeShape<T> shape = DialectWitness.GeneratedTypeShapeProvider.GetTypeShapeOrThrow<T>();
 		JsonObject schema = this.Serializer.GetJsonSchema(shape, new JsonSchemaOptions { Dialect = dialect });
 		string definitions = dialect < JsonSchemaDialect.Draft2020_12 ? "definitions" : "$defs";

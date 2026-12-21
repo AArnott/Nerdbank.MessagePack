@@ -372,7 +372,7 @@ public partial class UnionTypeAliasProviderTests : MessagePackSerializerTestBase
 		Assert.Null(mappings.GetAlias(shape, shape.UnionCases[0]));
 	}
 
-	private static ITypeShape<T> GetShape<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T>()
+	private static ITypeShape<T> GetShape<T>()
 #if NET
 		where T : IShapeable<T> => T.GetTypeShape();
 #else

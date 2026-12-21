@@ -49,13 +49,18 @@ void WriteClass(bool targetNET) {
             _ => throw new NotSupportedException(),
         };
         typeConstraint = typeConstraint is null ? "" : $"where {typeConstraint} ";
-        const string Dam = "[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] ";
-        string preservedGenericTypeParameters = shapeSource == ShapeSource.TProvider ? Dam + "T, " + Dam + "TProvider" : Dam + "T";
-        string preservedGenericTypeParametersWithElement = shapeSource == ShapeSource.TProvider ? Dam + "T, " + Dam + "TElement, " + Dam + "TProvider" : Dam + "T, " + Dam + "TElement";
+        const string Dam = targetNET ? "[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] " : "";
+        // Witness overloads must not annotate T or TElement. Those type arguments can be BCL types
+        // such as JsonNode, Guid, and BigInteger, and nested-member analysis of those types produces IL3050.
+        // The witness type carries the nested preserver that keeps generated object factories.
+        string preservedGenericTypeParameters = shapeSource == ShapeSource.TProvider ? "T, " + Dam + "TProvider" : Dam + "T";
+        string preservedGenericTypeParametersWithElement = shapeSource == ShapeSource.TProvider ? "T, TElement, " + Dam + "TProvider" : Dam + "T, " + Dam + "TElement";
         string preserveStatement = shapeSource == ShapeSource.TProvider
-            ? "GeneratedObjectConverterFacts.PreserveFactory<T>();\n\t\tGeneratedObjectConverterFacts.PreserveProviderFactories<TProvider>();"
-            : "GeneratedObjectConverterFacts.PreserveFactory<T>();";
-        string preservePathStatement = preserveStatement + "\n\t\tGeneratedObjectConverterFacts.PreserveFactory<TElement>();";
+            ? "GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();"
+            : "GeneratedObjectConverterFacts.PreserveObjectFactory<T>();";
+        string preservePathStatement = shapeSource == ShapeSource.TProvider
+            ? preserveStatement
+            : preserveStatement + "\n\t\tGeneratedObjectConverterFacts.PreserveObjectFactory<TElement>();";
         string constraintLine = typeConstraint.Length == 0 ? "" : "\t\t" + typeConstraint.TrimEnd() + "\n";
 
         string serializerClassQualifier = targetNET ? "" : "MessagePackSerializer.";

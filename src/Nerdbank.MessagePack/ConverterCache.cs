@@ -140,7 +140,7 @@ internal class ConverterCache(SerializerConfiguration configuration)
 	/// <typeparam name="T">The data type to convert.</typeparam>
 	/// <param name="shape">The shape of the type to convert.</param>
 	/// <returns>A msgpack converter.</returns>
-	internal ConverterResult GetOrAddConverter<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(ITypeShape<T> shape)
+	internal ConverterResult GetOrAddConverter<T>(ITypeShape<T> shape)
 	{
 		GeneratedObjectConverterFacts.PreserveFactory<T>();
 		GeneratedObjectConverterFacts.PreserveProviderFactories(shape.Provider);
@@ -169,7 +169,7 @@ internal class ConverterCache(SerializerConfiguration configuration)
 	/// <returns>A msgpack converter.</returns>
 	/// <exception cref="MessagePackSerializationException">Thrown if converter construction failed.</exception>
 	[MethodImpl(MethodImplOptions.AggressiveInlining)]
-	internal MessagePackConverter<T> GetOrAddConverterValue<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(ITypeShape<T> shape)
+	internal MessagePackConverter<T> GetOrAddConverterValue<T>(ITypeShape<T> shape)
 	{
 		GeneratedObjectConverterFacts.PreserveFactory<T>();
 		GeneratedObjectConverterFacts.PreserveProviderFactories(shape.Provider);
@@ -203,7 +203,7 @@ internal class ConverterCache(SerializerConfiguration configuration)
 	/// <typeparam name="T">The type to convert.</typeparam>
 	/// <param name="provider">The type shape provider.</param>
 	/// <returns>A msgpack converter.</returns>
-	internal ConverterResult GetOrAddConverter<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(ITypeShapeProvider provider)
+	internal ConverterResult GetOrAddConverter<T>(ITypeShapeProvider provider)
 	{
 		GeneratedObjectConverterFacts.PreserveFactory<T>();
 		GeneratedObjectConverterFacts.PreserveProviderFactories(provider);
@@ -355,7 +355,7 @@ internal class ConverterCache(SerializerConfiguration configuration)
 		=> throw converter.Error!.ThrowException();
 
 	[MethodImpl(MethodImplOptions.NoInlining)]
-	private MessagePackConverter<T> GetOrAddConverterValueSlow<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(ITypeShape<T> shape)
+	private MessagePackConverter<T> GetOrAddConverterValueSlow<T>(ITypeShape<T> shape)
 	{
 		ConverterResult converter = this.GetOrAddConverter(shape);
 		return (MessagePackConverter<T>)converter.ValueOrThrow;

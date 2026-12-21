@@ -7,9 +7,9 @@ public partial class DerivedTypeDuckTypingTests : MessagePackSerializerTestBase
 {
 	public DerivedTypeDuckTypingTests()
 	{
-		GeneratedObjectConverterFacts.PreserveFactory<Animal>();
-		GeneratedObjectConverterFacts.PreserveFactory<Dog>();
-		GeneratedObjectConverterFacts.PreserveFactory<Cat>();
+		GeneratedObjectConverterFacts.PreserveObjectFactory<Animal>();
+		GeneratedObjectConverterFacts.PreserveObjectFactory<Dog>();
+		GeneratedObjectConverterFacts.PreserveObjectFactory<Cat>();
 		this.Serializer = this.Serializer with
 		{
 #if NET

@@ -315,7 +315,7 @@ public partial class AllocationAmplificationTests
 		/// <param name="action">The deserialization to attempt. It is invoked more than once.</param>
 		/// <param name="allocationBudget">The maximum number of bytes that may be allocated by <paramref name="action"/>.</param>
 		/// <param name="payloadLength">The length of the attack payload, for diagnostic messages.</param>
-		private static void AssertRejectedWithinAllocationBudget<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] TException>(Action action, long allocationBudget, int payloadLength)
+		private static void AssertRejectedWithinAllocationBudget<TException>(Action action, long allocationBudget, int payloadLength)
 			where TException : Exception
 		{
 			// Warm up so JIT and first-use allocations are not attributed to the measurement.

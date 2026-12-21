@@ -375,7 +375,7 @@ public partial class MessagePackReaderTests
 	[Test]
 	public void Read_WithInsufficientBytesLeft()
 	{
-		void AssertIncomplete<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(WriterEncoder encoder, ReadOperation<T> decoder, bool validMsgPack = true)
+		void AssertIncomplete<T>(WriterEncoder encoder, ReadOperation<T> decoder, bool validMsgPack = true)
 		{
 			ReadOnlySequence<byte> sequence = Encode(encoder);
 
@@ -446,7 +446,7 @@ public partial class MessagePackReaderTests
 		});
 	}
 
-	private static void AssertThrowsEndOfStreamException<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(ReadOnlySequence<byte> sequence, ReadOperation<T> readOperation)
+	private static void AssertThrowsEndOfStreamException<T>(ReadOnlySequence<byte> sequence, ReadOperation<T> readOperation)
 	{
 		Assert.Throws<EndOfStreamException>(() =>
 		{
@@ -454,7 +454,7 @@ public partial class MessagePackReaderTests
 		});
 	}
 
-	private static T Decode<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(ReadOnlySequence<byte> sequence, ReadOperation<T> readOperation)
+	private static T Decode<T>(ReadOnlySequence<byte> sequence, ReadOperation<T> readOperation)
 	{
 		var reader = new MessagePackReader(sequence);
 		return readOperation(ref reader);
