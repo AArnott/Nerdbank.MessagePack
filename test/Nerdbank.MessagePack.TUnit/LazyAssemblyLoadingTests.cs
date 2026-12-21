@@ -1,8 +1,10 @@
 // Copyright (c) Andrew Arnott. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+#if NET
 using System.Diagnostics;
 using System.Reflection;
+#endif
 
 /// <summary>
 /// Verifies that generated converter hooks do not load <c>Nerdbank.MessagePack</c> until serialization runs.
@@ -23,9 +25,9 @@ public partial class LazyAssemblyLoadingTests
 		}
 #else
 		Skip.Test("Lazy assembly-loading verification launches a modern .NET consumer process.");
-		return;
 #endif
 
+#if NET
 		string consumerPath = GetConsumerAssemblyPath();
 		ProcessResult touch = RunConsumer(consumerPath, "touch");
 		Assert.Equal(0, touch.ExitCode);
@@ -46,8 +48,10 @@ public partial class LazyAssemblyLoadingTests
 		Assert.Equal(0, serialize.ExitCode);
 		Assert.Contains("Nerdbank.MessagePack", serialize.Assemblies);
 		Assert.Contains("LazyLoading.Unrelated", serialize.Assemblies);
+#endif
 	}
 
+#if NET
 	private static string GetConsumerAssemblyPath()
 	{
 		string? configuredPath = typeof(LazyAssemblyLoadingTests).Assembly
@@ -89,4 +93,5 @@ public partial class LazyAssemblyLoadingTests
 	}
 
 	private sealed partial record ProcessResult(int ExitCode, HashSet<string> Assemblies);
+#endif
 }
