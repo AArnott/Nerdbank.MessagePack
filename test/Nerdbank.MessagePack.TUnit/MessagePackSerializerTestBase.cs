@@ -57,16 +57,15 @@ public abstract partial class MessagePackSerializerTestBase
 	}
 
 	/// <summary>
-	/// Skips a test when NativeAOT cannot switch a generated object converter between map and array encodings.
+	/// Previously skipped NativeAOT tests that switch object encodings.
 	/// </summary>
+	/// <remarks>
+	/// This test assembly opts into <see cref="Nerdbank.MessagePack.ObjectEncoding.Both"/>, so generated factories include both encodings
+	/// and NativeAOT can switch when <see cref="MessagePackSerializer.PerfOverSchemaStability"/> or
+	/// <see cref="MessagePackSerializer.IgnoreKeyAttributes"/> requires it.
+	/// </remarks>
 	public static void SkipIfNativeAotCannotSwitchObjectEncoding()
 	{
-#if NET
-		if (!System.Runtime.CompilerServices.RuntimeFeature.IsDynamicCodeSupported)
-		{
-			Skip.Test("NativeAOT binds each generated object converter to one map or array encoding.");
-		}
-#endif
 	}
 
 	internal static ValueTask<ReadResult> FetchOneByteAtATimeAsync(object? state, SequencePosition consumed, SequencePosition examined, CancellationToken cancellationToken)

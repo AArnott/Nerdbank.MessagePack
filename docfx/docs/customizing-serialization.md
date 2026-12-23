@@ -250,6 +250,23 @@ So instead, we serialize as a map automatically, which pays only 1 byte to add t
 > This estimate will not always lead to the most compact outcome, but should generally be optimal when the difference is significant.
 > Calculating the precise length of both options would significantly slow serialization and is why we use a fairly accurate estimate instead.
 
+## Generated object encodings
+
+The source generator emits one converter factory per shaped type.
+By default that factory matches the type's natural encoding: a map when members have no <xref:Nerdbank.MessagePack.KeyAttribute>, and an array when they do.
+NativeAOT can then omit the unused converter.
+
+<xref:Nerdbank.MessagePack.MessagePackSerializer.PerfOverSchemaStability> and <xref:Nerdbank.MessagePack.MessagePackSerializer.IgnoreKeyAttributes> can ask for the other encoding.
+Opt in with <xref:Nerdbank.MessagePack.MessagePackObjectEncodingAttribute> on the type, a witness, or the assembly.
+<xref:Nerdbank.MessagePack.ObjectEncoding.Map> or <xref:Nerdbank.MessagePack.ObjectEncoding.Array> emits only that factory.
+<xref:Nerdbank.MessagePack.ObjectEncoding.Both> emits both.
+A type attribute overrides a witness attribute, and a witness attribute overrides an assembly attribute.
+
+[!code-csharp[](../../samples/cs/CustomizingSerialization.cs#GeneratedObjectEncoding)]
+
+If a generated type is missing the requested factory, serialization throws <xref:System.NotSupportedException> on both JIT and NativeAOT.
+The [NBMsgPack130](../analyzers/NBMsgPack130.md) analyzer warns when those serializer properties are set to `true` or to a non-constant value and the compilation has no matching encoding opt-in.
+
 ## Multi-dimensional arrays
 
 The msgpack binary format does not specify how multi-dimensional arrays are to be encoded.

@@ -38,16 +38,6 @@ internal partial class StandardVisitor
 			return failure;
 		}
 
-		if (gathered.PropertyAccessors is not null)
-		{
-			if (!DynamicCodeSupported)
-			{
-				throw new NotSupportedException($"The generated MessagePack converter for '{typeof(T)}' does not match the serializer's current map/array encoding settings.");
-			}
-
-			return this.InvokeMismatchedBuilder(nameof(this.BuildArrayObjectConverter), objectShape);
-		}
-
 		MapConstructorVisitorInputs<T>? constructorInputs = null;
 		if (objectShape.Constructor is not null)
 		{
@@ -66,6 +56,9 @@ internal partial class StandardVisitor
 	}
 
 	/// <inheritdoc/>
+	public bool UseArrayEncoding<T>(IObjectTypeShape<T> objectShape) => this.DetermineRuntimeArrayEncoding(objectShape);
+
+	/// <inheritdoc/>
 	public object? BuildArrayObjectConverter<T>(IObjectTypeShape<T> objectShape)
 	{
 		if (!this.TryGatherObjectMembers(objectShape, out GatheredObjectMembers<T> gathered, out ConverterResult? failure))
@@ -73,22 +66,13 @@ internal partial class StandardVisitor
 			return failure;
 		}
 
-		if (gathered.PropertyAccessors is null)
-		{
-			if (!DynamicCodeSupported)
-			{
-				throw new NotSupportedException($"The generated MessagePack converter for '{typeof(T)}' does not match the serializer's current map/array encoding settings.");
-			}
-
-			return this.InvokeMismatchedBuilder(nameof(this.BuildMapObjectConverter), objectShape);
-		}
-
+		List<(string Name, PropertyAccessors<T> Accessors)?> propertyAccessors = gathered.PropertyAccessors ?? [];
 		if (gathered.Serializable is { Count: > 0 })
 		{
-			throw new MessagePackSerializationException(PrepareInconsistentKeyMessage(objectShape.Type.FullName, gathered.PropertyAccessors, gathered.Serializable));
+			throw new MessagePackSerializationException(PrepareInconsistentKeyMessage(objectShape.Type.FullName, propertyAccessors, gathered.Serializable));
 		}
 
-		ArrayConstructorVisitorInputs<T> inputs = new(gathered.PropertyAccessors, gathered.ParameterMapping, gathered.UnusedDataPropertyAccess);
+		ArrayConstructorVisitorInputs<T> inputs = new(propertyAccessors, gathered.ParameterMapping, gathered.UnusedDataPropertyAccess);
 		if (objectShape.Constructor is not null)
 		{
 			return objectShape.Constructor.Accept(new ArrayConstructorConverterVisitor(this), inputs);
@@ -140,6 +124,7 @@ internal partial class StandardVisitor
 	/// </summary>
 	/// <typeparam name="T">The object type.</typeparam>
 	/// <param name="objectShape">The object shape being visited.</param>
+	/// <param name="arrayEncoding"><see langword="true"/> to look up the array factory; otherwise the map factory.</param>
 	/// <param name="factory">Receives the generated factory when one is available.</param>
 	/// <returns><see langword="true"/> when a generated factory is available.</returns>
 	/// <remarks>
@@ -147,15 +132,15 @@ internal partial class StandardVisitor
 	/// actually constructs a converter. That keeps touching a shaped type, or even retrieving
 	/// its PolyType shape, from loading this assembly.
 	/// </remarks>
-	private static bool TryGetGeneratedFactory<T>(IObjectTypeShape<T> objectShape, [NotNullWhen(true)] out IGeneratedObjectConverterFactory? factory)
+	private static bool TryGetGeneratedFactory<T>(IObjectTypeShape<T> objectShape, bool arrayEncoding, [NotNullWhen(true)] out IGeneratedObjectConverterFactory? factory)
 	{
-		if (GeneratedObjectConverterFacts.TryGetPreservedFactory<T>(out factory))
+		if (GeneratedObjectConverterFacts.TryGetPreservedFactory<T>(arrayEncoding, out factory))
 		{
 			return true;
 		}
 
 		// Nested factories can be discovered reflectively when the JIT has preserved them.
-		if (TryGetNestedFactoryJit<T>(out factory))
+		if (TryGetNestedFactoryJit<T>(arrayEncoding, out factory))
 		{
 			return true;
 		}
@@ -164,24 +149,24 @@ internal partial class StandardVisitor
 		// statically references every generated factory, so NativeAOT must not call it.
 		if (DynamicCodeSupported)
 		{
-			if (TryGetFactoryFromCatalog<T>(objectShape.Provider as IGeneratedObjectConverterCatalog, out factory))
+			if (TryGetFactoryFromCatalog<T>(objectShape.Provider as IGeneratedObjectConverterCatalog, arrayEncoding, out factory))
 			{
 				return true;
 			}
 
-			if (TryGetFactoryFromCatalog<T>(GetCatalog(typeof(T).Assembly), out factory))
+			if (TryGetFactoryFromCatalog<T>(GetCatalog(typeof(T).Assembly), arrayEncoding, out factory))
 			{
 				return true;
 			}
 
-			if (TryGetFactoryFromCatalog(GetCatalog(typeof(T).Assembly), typeof(T), out factory))
+			if (TryGetFactoryFromCatalog(GetCatalog(typeof(T).Assembly), typeof(T), arrayEncoding, out factory))
 			{
 				return true;
 			}
 
 			foreach (Assembly assembly in AppDomain.CurrentDomain.GetAssemblies())
 			{
-				if (TryGetFactoryFromCatalog(GetCatalog(assembly), typeof(T), out factory))
+				if (TryGetFactoryFromCatalog(GetCatalog(assembly), typeof(T), arrayEncoding, out factory))
 				{
 					return true;
 				}
@@ -193,9 +178,45 @@ internal partial class StandardVisitor
 	}
 
 	/// <summary>
+	/// Returns whether <typeparamref name="T"/> has any v2-generated map or array factory.
+	/// </summary>
+	/// <typeparam name="T">The object type.</typeparam>
+	/// <param name="objectShape">The object shape being visited.</param>
+	/// <returns><see langword="true"/> when at least one generated factory exists.</returns>
+	private static bool HasAnyGeneratedFactory<T>(IObjectTypeShape<T> objectShape)
+	{
+		if (GeneratedObjectConverterFacts.HasGeneratedFactory<T>())
+		{
+			return true;
+		}
+
+		if (TryGetGeneratedFactory(objectShape, arrayEncoding: false, out _) ||
+			TryGetGeneratedFactory(objectShape, arrayEncoding: true, out _))
+		{
+			return true;
+		}
+
+		return false;
+	}
+
+	/// <summary>
+	/// Creates the exception thrown when a v2-generated type is missing the requested encoding factory.
+	/// </summary>
+	/// <typeparam name="T">The object type.</typeparam>
+	/// <param name="arrayEncoding"><see langword="true"/> when array encoding was requested.</param>
+	/// <returns>The exception to throw.</returns>
+	private static NotSupportedException CreateMissingEncodingException<T>(bool arrayEncoding)
+	{
+		string requested = arrayEncoding ? nameof(ObjectEncoding.Array) : nameof(ObjectEncoding.Map);
+		return new NotSupportedException(
+			$"No generated MessagePack {requested} converter factory was registered for '{typeof(T)}'. Apply [MessagePackObjectEncoding(ObjectEncoding.{requested})] or [MessagePackObjectEncoding(ObjectEncoding.Both)] to the type, its witness, or the assembly, and recompile.");
+	}
+
+	/// <summary>
 	/// Looks up a converter factory nested on <typeparamref name="T"/>.
 	/// </summary>
 	/// <typeparam name="T">The object type.</typeparam>
+	/// <param name="arrayEncoding"><see langword="true"/> to look up the array factory; otherwise the map factory.</param>
 	/// <param name="factory">Receives the nested factory when one is generated.</param>
 	/// <returns><see langword="true"/> when a nested factory is found.</returns>
 	/// <remarks>
@@ -208,12 +229,17 @@ internal partial class StandardVisitor
 	[UnconditionalSuppressMessage("Trimming", "IL2072", Justification = "Nested factory lookup only succeeds when the declaring type's nested members were preserved.")]
 	[UnconditionalSuppressMessage("Trimming", "IL2067", Justification = "Nested factory lookup only succeeds when the declaring type's nested members were preserved.")]
 	[UnconditionalSuppressMessage("Trimming", "IL2087", Justification = "Nested factory lookup only succeeds when the declaring type's nested members were preserved.")]
-	private static bool TryGetNestedFactoryJit<T>([NotNullWhen(true)] out IGeneratedObjectConverterFactory? factory)
+	private static bool TryGetNestedFactoryJit<T>(bool arrayEncoding, [NotNullWhen(true)] out IGeneratedObjectConverterFactory? factory)
 	{
 		if (GeneratedObjectConverterFacts.TryCreateNestedFactory(typeof(T)) is IGeneratedObjectConverterFactory nestedFactory)
 		{
-			factory = nestedFactory;
-			return true;
+			GeneratedObjectConverterFacts.RememberFactory(typeof(T), nestedFactory);
+			ObjectEncoding requested = arrayEncoding ? ObjectEncoding.Array : ObjectEncoding.Map;
+			if ((nestedFactory.Encodings & requested) != 0)
+			{
+				factory = nestedFactory;
+				return true;
+			}
 		}
 
 		factory = null;
@@ -225,12 +251,14 @@ internal partial class StandardVisitor
 	/// </summary>
 	/// <typeparam name="T">The data type.</typeparam>
 	/// <param name="catalog">The catalog to query.</param>
+	/// <param name="arrayEncoding"><see langword="true"/> to look up the array factory; otherwise the map factory.</param>
 	/// <param name="factory">Receives the factory when found.</param>
 	/// <returns><see langword="true"/> when a factory is found.</returns>
-	private static bool TryGetFactoryFromCatalog<T>(IGeneratedObjectConverterCatalog? catalog, [NotNullWhen(true)] out IGeneratedObjectConverterFactory? factory)
+	private static bool TryGetFactoryFromCatalog<T>(IGeneratedObjectConverterCatalog? catalog, bool arrayEncoding, [NotNullWhen(true)] out IGeneratedObjectConverterFactory? factory)
 	{
-		if (catalog is not null && catalog.TryGetFactory<T>(out factory))
+		if (catalog is not null && catalog.TryGetFactory<T>(arrayEncoding, out factory))
 		{
+			GeneratedObjectConverterFacts.RememberFactory(typeof(T), factory);
 			return true;
 		}
 
@@ -243,12 +271,14 @@ internal partial class StandardVisitor
 	/// </summary>
 	/// <param name="catalog">The catalog to query.</param>
 	/// <param name="dataType">The data type.</param>
+	/// <param name="arrayEncoding"><see langword="true"/> to look up the array factory; otherwise the map factory.</param>
 	/// <param name="factory">Receives the factory when found.</param>
 	/// <returns><see langword="true"/> when a factory is found.</returns>
-	private static bool TryGetFactoryFromCatalog(IGeneratedObjectConverterCatalog? catalog, Type dataType, [NotNullWhen(true)] out IGeneratedObjectConverterFactory? factory)
+	private static bool TryGetFactoryFromCatalog(IGeneratedObjectConverterCatalog? catalog, Type dataType, bool arrayEncoding, [NotNullWhen(true)] out IGeneratedObjectConverterFactory? factory)
 	{
-		if (catalog is not null && catalog.TryGetFactory(dataType, out factory))
+		if (catalog is not null && catalog.TryGetFactory(dataType, arrayEncoding, out factory))
 		{
+			GeneratedObjectConverterFacts.RememberFactory(dataType, factory);
 			return true;
 		}
 
@@ -307,7 +337,7 @@ internal partial class StandardVisitor
 	}
 
 	/// <summary>
-	/// Invokes the other encoding builder when serializer settings disagree with the generated factory.
+	/// Invokes a map or array builder through reflection for a type that has no v2-generated factory.
 	/// </summary>
 	/// <typeparam name="T">The object type.</typeparam>
 	/// <param name="methodName">The builder method to invoke.</param>
@@ -315,15 +345,16 @@ internal partial class StandardVisitor
 	/// <returns>The converter creation result.</returns>
 	/// <remarks>
 	/// Reflection is confined to a dynamic-code path so NativeAOT can trim the unused encoding.
+	/// Types compiled against a library version that did not generate factories keep this JIT fallback.
 	/// </remarks>
-	[UnconditionalSuppressMessage("Trimming", "IL2060", Justification = "The mismatched encoding path is a reflection fallback used only when dynamic code is supported.")]
-	[UnconditionalSuppressMessage("AOT", "IL3050", Justification = "The mismatched encoding path is a reflection fallback used only when dynamic code is supported.")]
+	[UnconditionalSuppressMessage("Trimming", "IL2060", Justification = "The ungenerated-type path is a reflection fallback used only when dynamic code is supported.")]
+	[UnconditionalSuppressMessage("AOT", "IL3050", Justification = "The ungenerated-type path is a reflection fallback used only when dynamic code is supported.")]
 	[UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "The builder methods are public instance methods declared on this type.")]
 	private object? InvokeMismatchedBuilder<T>(string methodName, IObjectTypeShape<T> objectShape)
 	{
 		if (!DynamicCodeSupported)
 		{
-			throw new NotSupportedException($"The generated MessagePack converter for '{typeof(T)}' does not match the serializer's current map/array encoding settings. Recompile with matching settings, or run on a runtime that supports dynamic code.");
+			throw new NotSupportedException($"No generated MessagePack object converter factory was registered for '{typeof(T)}'. NativeAOT applications must compile with the Nerdbank.MessagePack source generator so each user-defined type roots only the map or array converter it needs.");
 		}
 
 		MethodInfo method = typeof(StandardVisitor).GetMethod(methodName, BindingFlags.Instance | BindingFlags.Public)!;

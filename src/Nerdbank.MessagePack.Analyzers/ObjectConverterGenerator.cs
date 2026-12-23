@@ -17,6 +17,33 @@ namespace Nerdbank.MessagePack.Analyzers;
 [Generator]
 public sealed class ObjectConverterGenerator : IIncrementalGenerator
 {
+	/// <summary>
+	/// Encodings a generated factory can build.
+	/// </summary>
+	[Flags]
+	private enum FactoryEncodings
+	{
+		/// <summary>
+		/// No explicit encoding request.
+		/// </summary>
+		Default = 0,
+
+		/// <summary>
+		/// Map encoding.
+		/// </summary>
+		Map = 1,
+
+		/// <summary>
+		/// Array encoding.
+		/// </summary>
+		Array = 2,
+
+		/// <summary>
+		/// Both map and array encodings.
+		/// </summary>
+		Both = Map | Array,
+	}
+
 	/// <inheritdoc/>
 	public void Initialize(IncrementalGeneratorInitializationContext context)
 	{
@@ -80,8 +107,10 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 
 		IncludeMarshalerSurrogates(generator, marshalerInterface);
 
-		List<(string TypeName, string SwitchKey, bool ArrayEncoding, INamedTypeSymbol? Type)> types = [];
+		List<(string TypeName, string SwitchKey, FactoryEncodings Encodings, INamedTypeSymbol? Type)> types = [];
 		Dictionary<ITypeSymbol, TypeDataModel> modelsByType = new(SymbolEqualityComparer.Default);
+		Dictionary<INamedTypeSymbol, FactoryEncodings> witnessEncodings = CollectWitnessEncodings(compilation, referenceSymbols);
+		FactoryEncodings assemblyEncodings = ReadRequestedEncodings(compilation.Assembly);
 		bool needsObjectFactory = false;
 		foreach (TypeDataModel model in generator.GeneratedModels.Values)
 		{
@@ -112,13 +141,14 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 			}
 
 			string typeName = namedType.GetFullyQualifiedName();
-			bool arrayEncoding = model is TupleDataModel || IsSystemTupleType(namedType) || UsesArrayEncoding(model, referenceSymbols);
-			types.Add((typeName, GetRuntimeTypeName(namedType), arrayEncoding, namedType));
+			FactoryEncodings encodings = ResolveFactoryEncodings(namedType, model, referenceSymbols, assemblyEncodings, witnessEncodings);
+			types.Add((typeName, GetRuntimeTypeName(namedType), encodings, namedType));
 		}
 
 		if (needsObjectFactory || shapeRoots.Any(static root => root.SpecialType == SpecialType.System_Object))
 		{
-			types.Add(("object", "System.Object", false, null));
+			FactoryEncodings objectEncodings = assemblyEncodings == FactoryEncodings.Default ? FactoryEncodings.Map : assemblyEncodings;
+			types.Add(("object", "System.Object", objectEncodings, null));
 		}
 
 		if (types.Count == 0)
@@ -143,7 +173,7 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 		source.AppendLine("		internal static readonly ObjectConverterCatalog Instance = new();");
 		source.AppendLine();
 		source.AppendLine("		/// <inheritdoc/>");
-		source.AppendLine("		public bool TryGetFactory(Type dataType, [NotNullWhen(true)] out IGeneratedObjectConverterFactory? factory)");
+		source.AppendLine("		public bool TryGetFactory(Type dataType, bool arrayEncoding, [NotNullWhen(true)] out IGeneratedObjectConverterFactory? factory)");
 		source.AppendLine("		{");
 		source.AppendLine("			// Do not statically reference generated factories here. NativeAOT keeps every");
 		source.AppendLine("			// catalog method, and a Type switch would root unused map and array converters.");
@@ -153,18 +183,22 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 		source.AppendLine("				return false;");
 		source.AppendLine("			}");
 		source.AppendLine();
-		source.AppendLine("			return GeneratedObjectConverterFacts.TryGetRegisteredFactory(dataType, out factory);");
+		source.AppendLine("			return GeneratedObjectConverterFacts.TryGetRegisteredFactory(dataType, arrayEncoding, out factory);");
 		source.AppendLine("		}");
 		source.AppendLine();
 		source.AppendLine("		/// <inheritdoc/>");
-		source.AppendLine("		public bool TryGetFactory<T>([NotNullWhen(true)] out IGeneratedObjectConverterFactory? factory)");
+		source.AppendLine("		public bool TryGetFactory<T>(bool arrayEncoding, [NotNullWhen(true)] out IGeneratedObjectConverterFactory? factory)");
 		source.AppendLine("		{");
 		for (int i = 0; i < types.Count; i++)
 		{
 			source.AppendLine($"			if (typeof(T) == typeof({types[i].TypeName}))");
 			source.AppendLine("			{");
 			source.AppendLine($"				factory = global::Nerdbank.MessagePack.Generated.Factory{i}.Instance;");
-			source.AppendLine("				return true;");
+			source.AppendLine(types[i].Encodings == FactoryEncodings.Both
+				? "				return true;"
+				: types[i].Encodings == FactoryEncodings.Array
+					? "				return arrayEncoding;"
+					: "				return !arrayEncoding;");
 			source.AppendLine("			}");
 			source.AppendLine();
 		}
@@ -178,7 +212,6 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 
 		for (int i = 0; i < types.Count; i++)
 		{
-			string builder = types[i].ArrayEncoding ? "BuildArrayObjectConverter" : "BuildMapObjectConverter";
 			List<string> factoryDependencies = types[i].Type is INamedTypeSymbol factoryDependencyType
 				? CollectClosedTypeDependencyNames(factoryDependencyType, modelsByType, generator.GeneratedModels, marshalerInterface)
 				: [];
@@ -188,10 +221,12 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 			source.AppendLine("	{");
 			source.AppendLine($"		internal static readonly Factory{i} Instance = new();");
 			source.AppendLine();
+			source.AppendLine($"		public global::Nerdbank.MessagePack.ObjectEncoding Encodings => global::Nerdbank.MessagePack.ObjectEncoding.{types[i].Encodings};");
+			source.AppendLine();
 			source.AppendLine("		public object? Create(object visitor, object objectShape)");
 			source.AppendLine("		{");
 			AppendFactoryPreservationCalls(source, "			", factoryDependencies, factoryBindings);
-			source.AppendLine($"			return ((IGeneratedObjectConverterContext)visitor).{builder}<{types[i].TypeName}>((IObjectTypeShape<{types[i].TypeName}>)objectShape);");
+			AppendFactoryCreateReturn(source, "			", types[i].TypeName, types[i].Encodings, qualified: false);
 			source.AppendLine("		}");
 			source.AppendLine("	}");
 			source.AppendLine("}");
@@ -201,7 +236,7 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 		context.AddSource("Nerdbank.MessagePack.ObjectConverterFactories.g.cs", SourceText.From(source.ToString(), Encoding.UTF8));
 
 		Dictionary<INamedTypeSymbol, List<INamedTypeSymbol>> closedTypesByHost = new(SymbolEqualityComparer.Default);
-		foreach ((string TypeName, string SwitchKey, bool ArrayEncoding, INamedTypeSymbol? Type) type in types)
+		foreach ((string TypeName, string SwitchKey, FactoryEncodings Encodings, INamedTypeSymbol? Type) type in types)
 		{
 			if (type.Type is null)
 			{
@@ -219,7 +254,7 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 		}
 
 		HashSet<INamedTypeSymbol> emittedFactoryDefinitions = new(SymbolEqualityComparer.Default);
-		foreach ((string TypeName, string SwitchKey, bool ArrayEncoding, INamedTypeSymbol? Type) type in types)
+		foreach ((string TypeName, string SwitchKey, FactoryEncodings Encodings, INamedTypeSymbol? Type) type in types)
 		{
 			if (type.Type is null)
 			{
@@ -233,9 +268,15 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 			}
 
 			string factoryTypeName = factoryHost.GetFullyQualifiedName();
+			FactoryEncodings hostEncodings = type.Encodings;
+			if (modelsByType.TryGetValue(factoryHost, out TypeDataModel? hostModel))
+			{
+				hostEncodings = ResolveFactoryEncodings(factoryHost, hostModel, referenceSymbols, assemblyEncodings, witnessEncodings);
+			}
+
 			context.AddSource(
 				"Nerdbank.MessagePack.NestedFactory." + SanitizeIdentifier(factoryHost.ToDisplayString()) + ".g.cs",
-				SourceText.From(GenerateNestedFactory(factoryHost, factoryTypeName, type.ArrayEncoding, CollectDependencyTypeNames(factoryHost, closedTypesByHost[factoryHost], modelsByType, generator.GeneratedModels, marshalerInterface), factoryBindings, compilation), Encoding.UTF8));
+				SourceText.From(GenerateNestedFactory(factoryHost, factoryTypeName, hostEncodings, CollectDependencyTypeNames(factoryHost, closedTypesByHost[factoryHost], modelsByType, generator.GeneratedModels, marshalerInterface), factoryBindings, compilation), Encoding.UTF8));
 		}
 
 		foreach (INamedTypeSymbol witness in CollectWitnessTypes(compilation, referenceSymbols))
@@ -263,7 +304,7 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 	/// <param name="types">The generated object converter types, already sorted.</param>
 	/// <param name="compilation">The current compilation.</param>
 	/// <returns>The factory bindings.</returns>
-	private static Dictionary<string, FactoryBinding> BuildFactoryBindings(List<(string TypeName, string SwitchKey, bool ArrayEncoding, INamedTypeSymbol? Type)> types, Compilation compilation)
+	private static Dictionary<string, FactoryBinding> BuildFactoryBindings(List<(string TypeName, string SwitchKey, FactoryEncodings Encodings, INamedTypeSymbol? Type)> types, Compilation compilation)
 	{
 		Dictionary<string, FactoryBinding> bindings = new(StringComparer.Ordinal);
 		for (int i = 0; i < types.Count; i++)
@@ -357,14 +398,13 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 	/// </summary>
 	/// <param name="type">The partial data type.</param>
 	/// <param name="typeName">The fully qualified type name.</param>
-	/// <param name="arrayEncoding">Whether the factory should build an array converter.</param>
+	/// <param name="encodings">The encodings the factory should build.</param>
 	/// <param name="dependencyTypeNames">Dependent types whose nested factories must be preserved.</param>
 	/// <param name="factoryBindings">Factory preservation bindings for this compilation.</param>
 	/// <param name="compilation">The current compilation.</param>
 	/// <returns>The generated source.</returns>
-	private static string GenerateNestedFactory(INamedTypeSymbol type, string typeName, bool arrayEncoding, IReadOnlyList<string> dependencyTypeNames, IReadOnlyDictionary<string, FactoryBinding> factoryBindings, Compilation compilation)
+	private static string GenerateNestedFactory(INamedTypeSymbol type, string typeName, FactoryEncodings encodings, IReadOnlyList<string> dependencyTypeNames, IReadOnlyDictionary<string, FactoryBinding> factoryBindings, Compilation compilation)
 	{
-		string builder = arrayEncoding ? "BuildArrayObjectConverter" : "BuildMapObjectConverter";
 		StringBuilder source = new();
 		source.AppendLine("// <auto-generated />");
 		source.AppendLine("#nullable enable");
@@ -397,11 +437,12 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 		source.AppendLine();
 		source.AppendLine($"{new string('\t', indent)}private sealed {GetNewModifier(type, compilation)}class __MessagePackFactory : global::Nerdbank.MessagePack.IGeneratedObjectConverterFactory");
 		source.AppendLine($"{new string('\t', indent)}{{");
+		source.AppendLine($"{new string('\t', indent + 1)}public global::Nerdbank.MessagePack.ObjectEncoding Encodings => global::Nerdbank.MessagePack.ObjectEncoding.{encodings};");
+		source.AppendLine();
 		source.AppendLine($"{new string('\t', indent + 1)}public object? Create(object visitor, object objectShape)");
 		source.AppendLine($"{new string('\t', indent + 1)}{{");
 		AppendFactoryPreservationCalls(source, new string('\t', indent + 2), dependencyTypeNames, factoryBindings);
-
-		source.AppendLine($"{new string('\t', indent + 2)}return ((global::Nerdbank.MessagePack.IGeneratedObjectConverterContext)visitor).{builder}<{typeName}>((global::PolyType.Abstractions.IObjectTypeShape<{typeName}>)objectShape);");
+		AppendFactoryCreateReturn(source, new string('\t', indent + 2), typeName, encodings, qualified: true);
 		source.AppendLine($"{new string('\t', indent + 1)}}}");
 		source.AppendLine($"{new string('\t', indent)}}}");
 
@@ -888,22 +929,10 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 			return false;
 		}
 
-		ConstructorDataModel constructor = objectModel.Constructors
-			.FirstOrDefault(candidate => candidate.Constructor is not null && candidate.Constructor.FindAttributes(referenceSymbols.ConstructorShapeAttribute).Any());
-		if (constructor.Constructor is null)
-		{
-			constructor = objectModel.Constructors.Length == 1
-				? objectModel.Constructors[0]
-				: objectModel.Constructors.FirstOrDefault(candidate => candidate.Constructor is { Parameters.Length: 0 });
-		}
-
+		// Match DetermineRuntimeArrayEncoding: any shaped property with [Key] selects array encoding,
+		// including getter-only members on union bases that have no deserializing constructor.
 		foreach (PropertyDataModel property in objectModel.Properties)
 		{
-			if (!IsRuntimeSerializedProperty(property, constructor))
-			{
-				continue;
-			}
-
 			if (HasKeyAttribute(property.PropertySymbol, referenceSymbols) ||
 				(property.BaseSymbol is not null && HasKeyAttribute(property.BaseSymbol, referenceSymbols)))
 			{
@@ -912,33 +941,6 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 		}
 
 		return false;
-	}
-
-	private static bool IsRuntimeSerializedProperty(PropertyDataModel property, ConstructorDataModel constructor)
-	{
-		if (!property.IncludeGetter && !property.IncludeSetter)
-		{
-			return false;
-		}
-
-		if (property.IncludeSetter)
-		{
-			return true;
-		}
-
-		if (constructor.Constructor is not null)
-		{
-			foreach (ParameterDataModel parameter in constructor.Parameters)
-			{
-				if (string.Equals(parameter.Parameter.Name, property.Name, StringComparison.OrdinalIgnoreCase) ||
-					(property.LogicalName is not null && string.Equals(parameter.Parameter.Name, property.LogicalName, StringComparison.OrdinalIgnoreCase)))
-				{
-					return true;
-				}
-			}
-		}
-
-		return property.IncludeGetter && KeyAttributeUseAnalyzer.IsLikelyMutableCollectionType(property.PropertyType);
 	}
 
 	private static bool HasKeyAttribute(ISymbol symbol, ReferenceSymbols referenceSymbols)
@@ -1185,6 +1187,165 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 		}
 
 		return patternIndex == pattern.Length;
+	}
+
+	/// <summary>
+	/// Emits the converter construction call for a generated factory.
+	/// </summary>
+	/// <param name="source">The generated source builder.</param>
+	/// <param name="indent">The indent to use.</param>
+	/// <param name="typeName">The fully qualified data type name.</param>
+	/// <param name="encodings">The encodings this factory builds.</param>
+	/// <param name="qualified">Whether to emit fully qualified type names.</param>
+	private static void AppendFactoryCreateReturn(StringBuilder source, string indent, string typeName, FactoryEncodings encodings, bool qualified)
+	{
+		string contextType = qualified ? "global::Nerdbank.MessagePack.IGeneratedObjectConverterContext" : "IGeneratedObjectConverterContext";
+		string shapeType = qualified ? $"global::PolyType.Abstractions.IObjectTypeShape<{typeName}>" : $"IObjectTypeShape<{typeName}>";
+		if (encodings == FactoryEncodings.Both)
+		{
+			source.AppendLine($"{indent}{contextType} context = ({contextType})visitor;");
+			source.AppendLine($"{indent}{shapeType} shape = ({shapeType})objectShape;");
+			source.AppendLine($"{indent}return context.UseArrayEncoding(shape) ? context.BuildArrayObjectConverter(shape) : context.BuildMapObjectConverter(shape);");
+			return;
+		}
+
+		string builder = encodings == FactoryEncodings.Array ? "BuildArrayObjectConverter" : "BuildMapObjectConverter";
+		source.AppendLine($"{indent}return (({contextType})visitor).{builder}<{typeName}>(({shapeType})objectShape);");
+	}
+
+	/// <summary>
+	/// Resolves the encodings to generate for <paramref name="type"/>.
+	/// </summary>
+	/// <param name="type">The data type.</param>
+	/// <param name="model">The generated model for <paramref name="type"/>.</param>
+	/// <param name="referenceSymbols">Known serialization attributes.</param>
+	/// <param name="assemblyEncodings">The assembly-level encoding request, or <see cref="FactoryEncodings.Default"/>.</param>
+	/// <param name="witnessEncodings">Witness-level encoding requests keyed by shaped type.</param>
+	/// <returns>The map, array, or both encodings to emit.</returns>
+	private static FactoryEncodings ResolveFactoryEncodings(
+		INamedTypeSymbol type,
+		TypeDataModel model,
+		ReferenceSymbols referenceSymbols,
+		FactoryEncodings assemblyEncodings,
+		IReadOnlyDictionary<INamedTypeSymbol, FactoryEncodings> witnessEncodings)
+	{
+		FactoryEncodings typeEncodings = ReadRequestedEncodings(type);
+		if (typeEncodings != FactoryEncodings.Default)
+		{
+			return typeEncodings;
+		}
+
+		if (witnessEncodings.TryGetValue(type, out FactoryEncodings witnessRequested) && witnessRequested != FactoryEncodings.Default)
+		{
+			return witnessRequested;
+		}
+
+		if (assemblyEncodings != FactoryEncodings.Default)
+		{
+			return assemblyEncodings;
+		}
+
+		bool arrayEncoding = model is TupleDataModel || IsSystemTupleType(type) || UsesArrayEncoding(model, referenceSymbols);
+		return arrayEncoding ? FactoryEncodings.Array : FactoryEncodings.Map;
+	}
+
+	/// <summary>
+	/// Collects witness-level encoding requests for shaped types.
+	/// </summary>
+	/// <param name="compilation">The current compilation.</param>
+	/// <param name="referenceSymbols">Known serialization attributes.</param>
+	/// <returns>The requested encodings keyed by shaped type.</returns>
+	private static Dictionary<INamedTypeSymbol, FactoryEncodings> CollectWitnessEncodings(
+		Compilation compilation,
+		ReferenceSymbols referenceSymbols)
+	{
+		Dictionary<INamedTypeSymbol, FactoryEncodings> encodings = new(SymbolEqualityComparer.Default);
+		foreach (INamedTypeSymbol witness in CollectWitnessTypes(compilation, referenceSymbols))
+		{
+			FactoryEncodings witnessEncodings = ReadRequestedEncodings(witness);
+			foreach (AttributeData attribute in witness.GetAttributes())
+			{
+				ITypeSymbol? shapedType = GetShapedType(attribute, witness, referenceSymbols);
+				if (shapedType is not INamedTypeSymbol namedType || namedType.ContainsGenericParameters())
+				{
+					continue;
+				}
+
+				FactoryEncodings requested = witnessEncodings;
+				if (requested == FactoryEncodings.Default)
+				{
+					continue;
+				}
+
+				if (encodings.TryGetValue(namedType, out FactoryEncodings existing))
+				{
+					encodings[namedType] = existing | requested;
+				}
+				else
+				{
+					encodings[namedType] = requested;
+				}
+			}
+		}
+
+		return encodings;
+	}
+
+	/// <summary>
+	/// Gets the type shaped by a generate-shape attribute.
+	/// </summary>
+	/// <param name="attribute">The attribute to inspect.</param>
+	/// <param name="witness">The type that declares the attribute.</param>
+	/// <param name="referenceSymbols">Known serialization attributes.</param>
+	/// <returns>The shaped type, or <see langword="null"/>.</returns>
+	private static ITypeSymbol? GetShapedType(AttributeData attribute, INamedTypeSymbol witness, ReferenceSymbols referenceSymbols)
+	{
+		if (SymbolEqualityComparer.Default.Equals(attribute.AttributeClass, referenceSymbols.GenerateShapeAttribute))
+		{
+			return witness;
+		}
+
+		if (SymbolEqualityComparer.Default.Equals(attribute.AttributeClass, referenceSymbols.GenerateShapeForAttribute) &&
+			attribute.ConstructorArguments is [{ Kind: TypedConstantKind.Type, Value: ITypeSymbol constructorType }])
+		{
+			return constructorType;
+		}
+
+		if (attribute.AttributeClass?.TypeArguments is [{ } typeArg] &&
+			SymbolEqualityComparer.Default.Equals(attribute.AttributeClass.ConstructUnboundGenericType(), referenceSymbols.GenerateShapeForGenericAttribute))
+		{
+			return typeArg;
+		}
+
+		return null;
+	}
+
+	/// <summary>
+	/// Reads a non-default <c>MessagePackObjectEncoding</c> request from <paramref name="symbol"/>.
+	/// </summary>
+	/// <param name="symbol">The assembly or type to inspect.</param>
+	/// <returns>The requested encodings, or <see cref="FactoryEncodings.Default"/>.</returns>
+	private static FactoryEncodings ReadRequestedEncodings(ISymbol symbol)
+	{
+		foreach (AttributeData attribute in symbol.GetAttributes())
+		{
+			if (attribute.AttributeClass?.Name != "MessagePackObjectEncodingAttribute" ||
+				attribute.AttributeClass.ContainingNamespace?.ToDisplayString() != "Nerdbank.MessagePack")
+			{
+				continue;
+			}
+
+			if (attribute.ConstructorArguments is [{ Value: int value }])
+			{
+				FactoryEncodings encodings = (FactoryEncodings)value;
+				if (encodings is FactoryEncodings.Map or FactoryEncodings.Array or FactoryEncodings.Both)
+				{
+					return encodings;
+				}
+			}
+		}
+
+		return FactoryEncodings.Default;
 	}
 
 	private static string SanitizeIdentifier(string value)

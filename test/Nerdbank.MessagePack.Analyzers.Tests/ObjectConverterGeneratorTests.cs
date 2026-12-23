@@ -267,6 +267,118 @@ public class ObjectConverterGeneratorTests
 	}
 
 	[Test]
+	public async Task AssemblyEncodingBothEmitsMapAndArrayBuilders()
+	{
+		string source = await GenerateAsync(
+			"""
+			using Nerdbank.MessagePack;
+			using PolyType;
+
+			[assembly: MessagePackObjectEncoding(ObjectEncoding.Both)]
+
+			[GenerateShape]
+			public partial class Person
+			{
+				public string? Name { get; set; }
+			}
+			""",
+			"AssemblyBoth");
+
+		Assert.Contains("ObjectEncoding.Both", source);
+		Assert.Contains("BuildMapObjectConverter", source);
+		Assert.Contains("BuildArrayObjectConverter", source);
+	}
+
+	[Test]
+	public async Task TypeEncodingOverridesAssemblyEncoding()
+	{
+		string source = await GenerateAsync(
+			"""
+			using Nerdbank.MessagePack;
+			using PolyType;
+
+			[assembly: MessagePackObjectEncoding(ObjectEncoding.Both)]
+
+			[GenerateShape]
+			[MessagePackObjectEncoding(ObjectEncoding.Array)]
+			public partial class Person
+			{
+				public string? Name { get; set; }
+			}
+			""",
+			"TypeOverridesAssembly");
+
+		Assert.Contains("ObjectEncoding.Array", source);
+		Assert.Contains("BuildArrayObjectConverter<global::Person>", source);
+		Assert.DoesNotContain("BuildMapObjectConverter<global::Person>", source);
+	}
+
+	[Test]
+	public async Task KeyedGetterOnlyUnionBaseEmitsArrayFactory()
+	{
+		string source = await GenerateAsync(
+			"""
+			using Nerdbank.MessagePack;
+			using PolyType;
+
+			[GenerateShape]
+			[DerivedTypeShape(typeof(DerivedKeyed))]
+			public abstract partial class KeyedBase
+			{
+				protected KeyedBase(int id) => this.Id = id;
+
+				[Key(0)]
+				public int Id { get; private set; }
+			}
+
+			[GenerateShape]
+			public partial class DerivedKeyed : KeyedBase
+			{
+				public DerivedKeyed(int id) : base(id) { }
+			}
+			""",
+			"KeyedUnionBase");
+
+		Assert.Contains("BuildArrayObjectConverter<global::KeyedBase>", source);
+		Assert.DoesNotContain("BuildMapObjectConverter<global::KeyedBase>", source);
+		Assert.Contains("ObjectEncoding.Array", source);
+	}
+
+	[Test]
+	public async Task WitnessEncodingSelectsFactoryForExternalType()
+	{
+		CSharpCompilation library = await CreateCompilationAsync(
+			"""
+			namespace Sample
+			{
+				public class ExternalPerson
+				{
+					public string? Name { get; set; }
+				}
+			}
+			""",
+			"ExternalModels",
+			includeLibrary: false);
+
+		string source = await GenerateAsync(
+			"""
+			using Nerdbank.MessagePack;
+			using PolyType;
+			using Sample;
+
+			[GenerateShapeFor<ExternalPerson>]
+			[MessagePackObjectEncoding(ObjectEncoding.Array)]
+			public partial class Witness;
+			""",
+			"WitnessArray",
+			referencedCompilation: library);
+
+		Assert.Contains("BuildArrayObjectConverter<global::Sample.ExternalPerson>", source);
+		Assert.DoesNotContain("BuildMapObjectConverter<global::Sample.ExternalPerson>", source);
+		Assert.Contains("ObjectEncoding.Array", source);
+	}
+
+	[Test]
 	public async Task EmitsNestedFactoriesCatalogAndWitnessPreserver()
 	{
 		CSharpCompilation library = await CreateCompilationAsync(LibrarySource, "ShapeLibrary");

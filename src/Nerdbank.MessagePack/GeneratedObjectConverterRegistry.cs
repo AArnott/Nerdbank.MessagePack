@@ -22,6 +22,11 @@ namespace Nerdbank.MessagePack;
 public interface IGeneratedObjectConverterFactory
 {
 	/// <summary>
+	/// Gets the map and/or array encodings this factory can build.
+	/// </summary>
+	ObjectEncoding Encodings { get; }
+
+	/// <summary>
 	/// Creates the converter for the generated type.
 	/// </summary>
 	/// <param name="visitor">The converter-building context supplied by the serializer.</param>
@@ -54,6 +59,14 @@ public interface IGeneratedObjectConverterContext
 	/// <param name="objectShape">The object shape.</param>
 	/// <returns>The converter creation result.</returns>
 	object? BuildArrayObjectConverter<T>(IObjectTypeShape<T> objectShape);
+
+	/// <summary>
+	/// Returns whether the current serializer settings select array encoding for <typeparamref name="T"/>.
+	/// </summary>
+	/// <typeparam name="T">The object type.</typeparam>
+	/// <param name="objectShape">The object shape.</param>
+	/// <returns><see langword="true"/> when the converter should use array encoding.</returns>
+	bool UseArrayEncoding<T>(IObjectTypeShape<T> objectShape);
 }
 
 /// <summary>
@@ -74,28 +87,30 @@ public interface IGeneratedObjectConverterContext
 public interface IGeneratedObjectConverterCatalog
 {
 	/// <summary>
-	/// Looks up a generated converter factory for <paramref name="dataType"/>.
+	/// Looks up a generated converter factory for <paramref name="dataType"/> and the requested encoding.
 	/// </summary>
 	/// <param name="dataType">The user-defined type.</param>
-	/// <param name="factory">Receives the factory when one is generated for <paramref name="dataType"/>.</param>
-	/// <returns><see langword="true"/> when a factory is available.</returns>
+	/// <param name="arrayEncoding"><see langword="true"/> to look up the array factory; otherwise the map factory.</param>
+	/// <param name="factory">Receives the factory when one is generated for the requested encoding.</param>
+	/// <returns><see langword="true"/> when a factory is available for the requested encoding.</returns>
 	/// <remarks>
 	/// This runtime <see cref="Type"/> lookup is intended for reflection fallbacks.
 	/// NativeAOT callers must use <see cref="TryGetFactory{T}"/> so unused shaped types stay trimmable.
 	/// </remarks>
-	bool TryGetFactory(Type dataType, [NotNullWhen(true)] out IGeneratedObjectConverterFactory? factory);
+	bool TryGetFactory(Type dataType, bool arrayEncoding, [NotNullWhen(true)] out IGeneratedObjectConverterFactory? factory);
 
 	/// <summary>
-	/// Looks up a generated converter factory for <typeparamref name="T"/>.
+	/// Looks up a generated converter factory for <typeparamref name="T"/> and the requested encoding.
 	/// </summary>
 	/// <typeparam name="T">The user-defined type.</typeparam>
-	/// <param name="factory">Receives the factory when one is generated for <typeparamref name="T"/>.</param>
-	/// <returns><see langword="true"/> when a factory is available.</returns>
+	/// <param name="arrayEncoding"><see langword="true"/> to look up the array factory; otherwise the map factory.</param>
+	/// <param name="factory">Receives the factory when one is generated for the requested encoding.</param>
+	/// <returns><see langword="true"/> when a factory is available for the requested encoding.</returns>
 	/// <remarks>
 	/// The generic type argument lets the NativeAOT compiler discard factory branches for types
 	/// that the application never serializes.
 	/// </remarks>
-	bool TryGetFactory<T>([NotNullWhen(true)] out IGeneratedObjectConverterFactory? factory);
+	bool TryGetFactory<T>(bool arrayEncoding, [NotNullWhen(true)] out IGeneratedObjectConverterFactory? factory);
 }
 
 /// <summary>
@@ -129,9 +144,9 @@ public static class GeneratedObjectConverterFacts
 	public const string NestedPreserveMethodName = "__MessagePackCreatePreserve";
 
 	/// <summary>
-	/// Factories discovered or registered for runtime <see cref="Type"/> lookup.
+	/// Map and array factories discovered or registered for runtime <see cref="Type"/> lookup.
 	/// </summary>
-	private static readonly ConcurrentDictionary<Type, IGeneratedObjectConverterFactory> FactoriesByType = new();
+	private static readonly ConcurrentDictionary<Type, GeneratedFactorySlots> FactoriesByType = new();
 
 	/// <summary>
 	/// Ensures the generated converter factory for <typeparamref name="T"/> is available to the serializer.
@@ -153,6 +168,8 @@ public static class GeneratedObjectConverterFacts
 	/// Tuples, BCL types, and types from other assemblies cannot receive a nested factory.
 	/// Generated witness and parent-type preserves call this so NativeAOT keeps only the
 	/// external factories reachable from types the application actually serializes.
+	/// The factory fills the map slot, the array slot, or both, according to <see cref="IGeneratedObjectConverterFactory.Encodings"/>.
+	/// A later registration for the other encoding fills the empty slot and leaves the first slot unchanged.
 	/// </remarks>
 	public static void RegisterFactory<T>(IGeneratedObjectConverterFactory factory)
 	{
@@ -173,28 +190,32 @@ public static class GeneratedObjectConverterFacts
 		=> GeneratedProviderPreserveCache<TProvider>.EnsureInitialized();
 
 	/// <summary>
-	/// Gets a previously registered or nested converter factory for <paramref name="dataType"/>.
+	/// Gets a previously registered or nested converter factory for <paramref name="dataType"/> and the requested encoding.
 	/// </summary>
 	/// <param name="dataType">The data type.</param>
-	/// <param name="factory">Receives the factory when one is available.</param>
-	/// <returns><see langword="true"/> when a factory is available.</returns>
+	/// <param name="arrayEncoding"><see langword="true"/> to look up the array factory; otherwise the map factory.</param>
+	/// <param name="factory">Receives the factory when one is available for the requested encoding.</param>
+	/// <returns><see langword="true"/> when a factory is available for the requested encoding.</returns>
 	/// <remarks>
 	/// This lookup avoids statically referencing every generated factory, which keeps NativeAOT
 	/// from rooting unused map and array converters.
 	/// </remarks>
-	public static bool TryGetRegisteredFactory(Type dataType, [NotNullWhen(true)] out IGeneratedObjectConverterFactory? factory)
+	public static bool TryGetRegisteredFactory(Type dataType, bool arrayEncoding, [NotNullWhen(true)] out IGeneratedObjectConverterFactory? factory)
 	{
 		Requires.NotNull(dataType);
-		if (FactoriesByType.TryGetValue(dataType, out factory))
+		if (FactoriesByType.TryGetValue(dataType, out GeneratedFactorySlots? slots) && slots.TryGet(arrayEncoding, out factory))
 		{
 			return true;
 		}
 
-		factory = TryCreateNestedFactory(dataType);
-		if (factory is not null)
+		IGeneratedObjectConverterFactory? nested = TryCreateNestedFactory(dataType);
+		if (nested is not null)
 		{
-			FactoriesByType.TryAdd(dataType, factory);
-			return true;
+			RememberFactory(dataType, nested);
+			if (FactoriesByType.TryGetValue(dataType, out slots) && slots.TryGet(arrayEncoding, out factory))
+			{
+				return true;
+			}
 		}
 
 		factory = null;
@@ -202,17 +223,24 @@ public static class GeneratedObjectConverterFacts
 	}
 
 	/// <summary>
-	/// Gets the preserved or nested converter factory for <typeparamref name="T"/>, if one exists.
+	/// Gets the preserved converter factory for <typeparamref name="T"/> and the requested encoding, if one exists.
 	/// </summary>
 	/// <typeparam name="T">The data type.</typeparam>
-	/// <param name="factory">Receives the factory when one is available.</param>
-	/// <returns><see langword="true"/> when a factory is available.</returns>
+	/// <param name="arrayEncoding"><see langword="true"/> to look up the array factory; otherwise the map factory.</param>
+	/// <param name="factory">Receives the factory when one is available for the requested encoding.</param>
+	/// <returns><see langword="true"/> when a factory is available for the requested encoding.</returns>
 	[UnconditionalSuppressMessage("Trimming", "IL2091", Justification = "NativeAOT populates this cache through PreserveObjectFactory<T>() before converter construction. VisitObject cannot carry the nested-type annotation.")]
-	public static bool TryGetPreservedFactory<T>([NotNullWhen(true)] out IGeneratedObjectConverterFactory? factory)
-	{
-		factory = GeneratedObjectConverterCache<T>.Factory;
-		return factory is not null;
-	}
+	public static bool TryGetPreservedFactory<T>(bool arrayEncoding, [NotNullWhen(true)] out IGeneratedObjectConverterFactory? factory)
+		=> GeneratedObjectConverterCache<T>.TryGet(arrayEncoding, out factory);
+
+	/// <summary>
+	/// Returns whether any v2-generated map or array factory has been preserved or registered for <typeparamref name="T"/>.
+	/// </summary>
+	/// <typeparam name="T">The data type.</typeparam>
+	/// <returns><see langword="true"/> when at least one generated factory slot is filled.</returns>
+	[UnconditionalSuppressMessage("Trimming", "IL2091", Justification = "NativeAOT populates this cache through PreserveObjectFactory<T>() before converter construction. VisitObject cannot carry the nested-type annotation.")]
+	public static bool HasGeneratedFactory<T>()
+		=> GeneratedObjectConverterCache<T>.HasAny;
 
 	/// <summary>
 	/// Ensures the generated converter factory for an object type is available to the serializer.
@@ -257,7 +285,10 @@ public static class GeneratedObjectConverterFacts
 	/// <param name="dataType">The data type.</param>
 	/// <param name="factory">The generated factory.</param>
 	internal static void RememberFactory(Type dataType, IGeneratedObjectConverterFactory factory)
-		=> FactoriesByType.TryAdd(dataType, factory);
+	{
+		GeneratedFactorySlots slots = FactoriesByType.GetOrAdd(dataType, static _ => new GeneratedFactorySlots());
+		slots.Add(factory);
+	}
 
 	/// <summary>
 	/// Activates the nested factory preserver on <paramref name="type"/>, if one was generated.
@@ -335,20 +366,35 @@ public static class GeneratedObjectConverterFacts
 }
 
 /// <summary>
-/// Stores the generated converter factory for one data type.
+/// Stores the generated map and array converter factories for one data type.
 /// </summary>
 /// <typeparam name="T">The data type.</typeparam>
 internal static class GeneratedObjectConverterCache<T>
 {
 	/// <summary>
-	/// Gets the generated factory for <typeparamref name="T"/>, if one has been preserved.
+	/// Gets the generated map factory for <typeparamref name="T"/>, if one has been preserved.
 	/// </summary>
-	internal static IGeneratedObjectConverterFactory? Factory { get; private set; }
+	internal static IGeneratedObjectConverterFactory? MapFactory { get; private set; }
+
+	/// <summary>
+	/// Gets the generated array factory for <typeparamref name="T"/>, if one has been preserved.
+	/// </summary>
+	internal static IGeneratedObjectConverterFactory? ArrayFactory { get; private set; }
+
+	/// <summary>
+	/// Gets a value indicating whether either generated factory slot is filled.
+	/// </summary>
+	internal static bool HasAny => MapFactory is not null || ArrayFactory is not null;
 
 	/// <summary>
 	/// Gets or sets a value indicating whether the nested factory preserver for <typeparamref name="T"/> has already run.
 	/// </summary>
 	private static bool PreserveInitialized { get; set; }
+
+	/// <summary>
+	/// Gets or sets a value indicating whether the nested factory for <typeparamref name="T"/> has already been consulted.
+	/// </summary>
+	private static bool NestedFactoryInitialized { get; set; }
 
 	/// <summary>
 	/// Discovers and caches the nested factory for <typeparamref name="T"/> when one exists.
@@ -361,26 +407,48 @@ internal static class GeneratedObjectConverterCache<T>
 			GeneratedObjectConverterFacts.ActivatePreserveType(typeof(T));
 		}
 
-		if (Factory is not null)
+		if (NestedFactoryInitialized)
 		{
 			return;
 		}
 
-		Factory = GeneratedObjectConverterFacts.TryCreateNestedFactory(typeof(T));
-		if (Factory is not null)
+		NestedFactoryInitialized = true;
+		IGeneratedObjectConverterFactory? nested = GeneratedObjectConverterFacts.TryCreateNestedFactory(typeof(T));
+		if (nested is not null)
 		{
-			GeneratedObjectConverterFacts.RememberFactory(typeof(T), Factory);
+			Register(nested);
 		}
 	}
 
 	/// <summary>
-	/// Records a generated factory for a type that cannot host a nested factory.
+	/// Records a generated factory in the map slot, the array slot, or both.
 	/// </summary>
 	/// <param name="factory">The generated factory.</param>
 	internal static void Register(IGeneratedObjectConverterFactory factory)
 	{
-		Factory ??= factory;
+		if ((factory.Encodings & ObjectEncoding.Map) != 0)
+		{
+			MapFactory ??= factory;
+		}
+
+		if ((factory.Encodings & ObjectEncoding.Array) != 0)
+		{
+			ArrayFactory ??= factory;
+		}
+
 		GeneratedObjectConverterFacts.RememberFactory(typeof(T), factory);
+	}
+
+	/// <summary>
+	/// Gets the preserved factory for the requested encoding.
+	/// </summary>
+	/// <param name="arrayEncoding"><see langword="true"/> to return the array factory.</param>
+	/// <param name="factory">Receives the factory when the requested slot is filled.</param>
+	/// <returns><see langword="true"/> when the requested slot is filled.</returns>
+	internal static bool TryGet(bool arrayEncoding, [NotNullWhen(true)] out IGeneratedObjectConverterFactory? factory)
+	{
+		factory = arrayEncoding ? ArrayFactory : MapFactory;
+		return factory is not null;
 	}
 }
 
@@ -407,5 +475,50 @@ internal static class GeneratedProviderPreserveCache<TProvider>
 
 		Initialized = true;
 		GeneratedObjectConverterFacts.ActivatePreserveType(typeof(TProvider));
+	}
+}
+
+/// <summary>
+/// Map and array factory slots for one runtime <see cref="Type"/>.
+/// </summary>
+internal sealed class GeneratedFactorySlots
+{
+	/// <summary>
+	/// Gets or sets the map factory.
+	/// </summary>
+	internal IGeneratedObjectConverterFactory? MapFactory { get; set; }
+
+	/// <summary>
+	/// Gets or sets the array factory.
+	/// </summary>
+	internal IGeneratedObjectConverterFactory? ArrayFactory { get; set; }
+
+	/// <summary>
+	/// Fills any empty slot that <paramref name="factory"/> can serve.
+	/// </summary>
+	/// <param name="factory">The generated factory.</param>
+	internal void Add(IGeneratedObjectConverterFactory factory)
+	{
+		if ((factory.Encodings & ObjectEncoding.Map) != 0)
+		{
+			this.MapFactory ??= factory;
+		}
+
+		if ((factory.Encodings & ObjectEncoding.Array) != 0)
+		{
+			this.ArrayFactory ??= factory;
+		}
+	}
+
+	/// <summary>
+	/// Gets the factory for the requested encoding.
+	/// </summary>
+	/// <param name="arrayEncoding"><see langword="true"/> to return the array factory.</param>
+	/// <param name="factory">Receives the factory when the requested slot is filled.</param>
+	/// <returns><see langword="true"/> when the requested slot is filled.</returns>
+	internal bool TryGet(bool arrayEncoding, [NotNullWhen(true)] out IGeneratedObjectConverterFactory? factory)
+	{
+		factory = arrayEncoding ? this.ArrayFactory : this.MapFactory;
+		return factory is not null;
 	}
 }

@@ -76,6 +76,12 @@
   </ItemGroup>
 
   <Import Project="$(RepoRootPath)test/AnalyzerConsumer.targets" />
+  <ItemGroup>
+    <ProjectReference Include="..\ObjectEncoding.Models\ObjectEncoding.Models.csproj" />
+    <ProjectReference Include="..\ObjectEncoding.MapWitness\ObjectEncoding.MapWitness.csproj" />
+    <ProjectReference Include="..\ObjectEncoding.ArrayWitness\ObjectEncoding.ArrayWitness.csproj" />
+    <ProjectReference Include="..\ObjectEncoding.V1Models\ObjectEncoding.V1Models.csproj" />
+  </ItemGroup>
 
   <ItemGroup Condition="'$(TargetFrameworkIdentifier)'=='.NETCoreApp'">
     <AssemblyMetadata Include="LazyLoadingConsumerPath">
