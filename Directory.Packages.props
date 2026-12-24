@@ -45,7 +45,7 @@
     <PackageVersion Include="PolyType" Version="$(PolyTypeVersion)" />
     <PackageVersion Include="PolyType.Roslyn" Version="$(PolyTypeUnstableVersion)" />
     <PackageVersion Include="PolyType.TestCases" Version="$(PolyTypeUnstableVersion)" />
-    <PackageVersion Include="System.IO.Pipelines" Version="10.0.14" />
+    <PackageVersion Include="System.IO.Pipelines" Version="10.0.16" />
     <PackageVersion Include="System.Memory.Data" Version="10.0.14" />
     <PackageVersion Include="System.Security.Cryptography.Pkcs" Version="11.0.0" />
     <PackageVersion Include="TUnit" Version="1.90.6" />
@@ -60,7 +60,7 @@
          dependency than they were expecting or needlessly bring in an 11.0 assembly to a 10.0 runtime. -->
     <PackageVersion Include="Microsoft.Bcl.HashCode" Version="6.0.0" />
     <PackageVersion Include="System.Collections.Immutable" Version="10.0.14" />
-    <PackageVersion Include="System.Text.Json" Version="10.0.14" />
+    <PackageVersion Include="System.Text.Json" Version="10.0.16" />
   </ItemGroup>
   <ItemGroup Condition="'$(IsAnalyzerProject)'=='true'">
     <!-- Match the version used by the minimum supported Roslyn host. -->
@@ -70,8 +70,8 @@
   </ItemGroup>
   <ItemGroup Condition="'$(IsTestProject)'=='true' or '$(MSBuildProjectName)'=='Benchmarks'">
     <PackageVersion Update="System.Collections.Immutable" Version="10.0.14" />
-    <PackageVersion Update="System.IO.Pipelines" Version="11.0.0-rc.3.26522.148" />
-    <PackageVersion Update="System.Text.Json" Version="11.0.0-rc.3.26522.148" />
+    <PackageVersion Update="System.IO.Pipelines" Version="11.0.1" />
+    <PackageVersion Update="System.Text.Json" Version="11.0.1" />
   </ItemGroup>
   <ItemGroup Label="Library.Template">
     <PackageVersion Include="Microsoft.Testing.Extensions.CodeCoverage" Version="18.12.0" />
