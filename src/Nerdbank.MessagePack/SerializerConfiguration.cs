@@ -21,6 +21,7 @@ internal record SerializerConfiguration
 	private ImmutableArray<IMessagePackConverterFactory> converterFactories = [];
 	private DerivedTypeUnionCollection derivedTypeUnions = [];
 	private IUnionTypeAliasProvider? unionTypeAliasProvider;
+	private IPropertySerializationPolicy? propertySerializationPolicy;
 	private bool perfOverSchemaStability;
 	private bool ignoreKeyAttributes;
 	private bool serializeEnumValuesByName;
@@ -105,6 +106,26 @@ internal record SerializerConfiguration
 	{
 		get => this.unionTypeAliasProvider;
 		init => this.ChangeSetting(ref this.unionTypeAliasProvider, value);
+	}
+
+	/// <summary>
+	/// Gets a policy that customizes per-property conditional serialization and missing-value deserialization behavior.
+	/// </summary>
+	/// <value>The default is <see langword="null"/>, which uses <see cref="MessagePackSerializer.SerializeDefaultValues"/> and <see cref="MessagePackSerializer.DeserializeDefaultValues"/> for all properties.</value>
+	/// <remarks>
+	/// <para>
+	/// When configured, behaviors returned by this policy take precedence over <see cref="MessagePackSerializer.SerializeDefaultValues"/> for the targeted properties,
+	/// while returning <see cref="PropertySerializationBehavior.Default"/> defers to the global <see cref="MessagePackSerializer.SerializeDefaultValues"/> and <see cref="MessagePackSerializer.DeserializeDefaultValues"/> policies.
+	/// </para>
+	/// <para>
+	/// Use <see cref="DelegatePropertySerializationPolicy"/> for simple predicate-based configuration,
+	/// or implement <see cref="IPropertySerializationPolicy"/> directly. Implementations must be thread-safe and return consistent results.
+	/// </para>
+	/// </remarks>
+	public IPropertySerializationPolicy? PropertySerializationPolicy
+	{
+		get => this.propertySerializationPolicy;
+		init => this.ChangeSetting(ref this.propertySerializationPolicy, value);
 	}
 
 	/// <summary>

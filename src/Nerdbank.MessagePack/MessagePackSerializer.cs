@@ -158,6 +158,13 @@ public partial record MessagePackSerializer
 		init => this.configuration = this.configuration with { UnionTypeAliasProvider = value };
 	}
 
+	/// <inheritdoc cref="SerializerConfiguration.PropertySerializationPolicy"/>
+	public IPropertySerializationPolicy? PropertySerializationPolicy
+	{
+		get => this.configuration.PropertySerializationPolicy;
+		init => this.configuration = this.configuration with { PropertySerializationPolicy = value };
+	}
+
 	/// <inheritdoc cref="SerializerConfiguration.UseDiscriminatorObjects"/>
 	public bool UseDiscriminatorObjects
 	{

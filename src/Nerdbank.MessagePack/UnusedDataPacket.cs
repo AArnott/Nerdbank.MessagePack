@@ -96,13 +96,43 @@ public abstract class UnusedDataPacket
 		internal void Add(ReadOnlyMemory<byte> propertyName, in RawMessagePack value) => this.values.Add(propertyName, value.ToOwned());
 
 		/// <summary>
+		/// Counts the number of preserved properties excluding any whose names appear in <paramref name="excludedPropertyNames"/>.
+		/// </summary>
+		/// <param name="excludedPropertyNames">An optional set of UTF-8 property names to exclude.</param>
+		/// <returns>The number of preserved properties to write.</returns>
+		internal int CountExcluding(HashSet<ReadOnlyMemory<byte>>? excludedPropertyNames)
+		{
+			if (excludedPropertyNames is null || this.values.Count == 0)
+			{
+				return this.values.Count;
+			}
+
+			int count = 0;
+			foreach (ReadOnlyMemory<byte> key in this.values.Keys)
+			{
+				if (!excludedPropertyNames.Contains(key))
+				{
+					count++;
+				}
+			}
+
+			return count;
+		}
+
+		/// <summary>
 		/// Writes the property name/value pairs to the writer.
 		/// </summary>
 		/// <param name="writer">The writer to use.</param>
-		internal void WriteTo(ref MessagePackWriter writer)
+		/// <param name="excludedPropertyNames">An optional set of UTF-8 property names to omit.</param>
+		internal void WriteTo(ref MessagePackWriter writer, HashSet<ReadOnlyMemory<byte>>? excludedPropertyNames = null)
 		{
 			foreach (KeyValuePair<ReadOnlyMemory<byte>, RawMessagePack> kvp in this.values)
 			{
+				if (excludedPropertyNames?.Contains(kvp.Key) is true)
+				{
+					continue;
+				}
+
 				writer.WriteString(kvp.Key.Span);
 				writer.WriteRaw(kvp.Value);
 			}
@@ -159,18 +189,5 @@ public abstract class UnusedDataPacket
 		/// <param name="index">The index.</param>
 		/// <returns><see langword="true"/> if a value is defined at the index; <see langword="false" /> otherwise.</returns>
 		internal bool ContainsKey(int index) => this.values.ContainsKey(index);
-
-		/// <summary>
-		/// Writes the index/value pairs to the writer (for map mode).
-		/// </summary>
-		/// <param name="writer">The writer to use.</param>
-		internal void WriteMapTo(ref MessagePackWriter writer)
-		{
-			foreach (KeyValuePair<int, RawMessagePack> kvp in this.values)
-			{
-				writer.Write(kvp.Key);
-				writer.WriteRaw(kvp.Value);
-			}
-		}
 	}
 }
