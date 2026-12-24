@@ -262,7 +262,6 @@ public partial record MessagePackSerializer
 	/// <param name="cancellationToken">A cancellation token.</param>
 	public void Serialize<T>(ref MessagePackWriter writer, in T? value, ITypeShape<T> shape, CancellationToken cancellationToken = default)
 	{
-		GeneratedObjectConverterFacts.PreserveFactory<T>();
 		SerializationContext context = this.StartingContext;
 		this.SerializeCore(ref writer, value, shape, ref context, cancellationToken);
 	}
@@ -279,7 +278,6 @@ public partial record MessagePackSerializer
 	[OverloadResolutionPriority(-1)] // prefer the CancellationToken overload when the caller passes `default`.
 	public void Serialize<T>(ref MessagePackWriter writer, in T? value, ITypeShape<T> shape, SerializationContext startingContext)
 	{
-		GeneratedObjectConverterFacts.PreserveFactory<T>();
 		startingContext.ThrowIfInitialized(nameof(startingContext));
 		this.SerializeCore(ref writer, value, shape, ref startingContext, startingContext.CancellationToken);
 	}
@@ -387,7 +385,6 @@ public partial record MessagePackSerializer
 	/// <returns>The deserialized value.</returns>
 	public T? Deserialize<T>(ref MessagePackReader reader, ITypeShape<T> shape, CancellationToken cancellationToken = default)
 	{
-		GeneratedObjectConverterFacts.PreserveFactory<T>();
 		SerializationContext context = this.StartingContext;
 		return this.DeserializeCore(ref reader, shape, ref context, cancellationToken);
 	}
@@ -404,7 +401,6 @@ public partial record MessagePackSerializer
 	[OverloadResolutionPriority(-1)] // prefer the CancellationToken overload when the caller passes `default`.
 	public T? Deserialize<T>(ref MessagePackReader reader, ITypeShape<T> shape, SerializationContext startingContext)
 	{
-		GeneratedObjectConverterFacts.PreserveFactory<T>();
 		startingContext.ThrowIfInitialized(nameof(startingContext));
 		return this.DeserializeCore(ref reader, shape, ref startingContext, startingContext.CancellationToken);
 	}
@@ -420,7 +416,6 @@ public partial record MessagePackSerializer
 	/// <returns>A task that tracks the async serialization.</returns>
 	public ValueTask SerializeAsync<T>(PipeWriter writer, T? value, ITypeShape<T> shape, CancellationToken cancellationToken = default)
 	{
-		GeneratedObjectConverterFacts.PreserveFactory<T>();
 		return this.SerializeCoreAsync(writer, value, shape, this.StartingContext, cancellationToken);
 	}
 
@@ -437,7 +432,6 @@ public partial record MessagePackSerializer
 	[OverloadResolutionPriority(-1)] // prefer the CancellationToken overload when the caller passes `default`.
 	public ValueTask SerializeAsync<T>(PipeWriter writer, T? value, ITypeShape<T> shape, SerializationContext startingContext)
 	{
-		GeneratedObjectConverterFacts.PreserveFactory<T>();
 		startingContext.ThrowIfInitialized(nameof(startingContext));
 		return this.SerializeCoreAsync(writer, value, shape, startingContext, startingContext.CancellationToken);
 	}
@@ -464,7 +458,6 @@ public partial record MessagePackSerializer
 	/// <returns>The deserialized value.</returns>
 	public ValueTask<T?> DeserializeAsync<T>(PipeReader reader, ITypeShape<T> shape, CancellationToken cancellationToken = default)
 	{
-		GeneratedObjectConverterFacts.PreserveFactory<T>();
 		return this.DeserializeCoreAsync(reader, shape, this.StartingContext, cancellationToken);
 	}
 
@@ -480,7 +473,6 @@ public partial record MessagePackSerializer
 	[OverloadResolutionPriority(-1)] // prefer the CancellationToken overload when the caller passes `default`.
 	public ValueTask<T?> DeserializeAsync<T>(PipeReader reader, ITypeShape<T> shape, SerializationContext startingContext)
 	{
-		GeneratedObjectConverterFacts.PreserveFactory<T>();
 		startingContext.ThrowIfInitialized(nameof(startingContext));
 		return this.DeserializeCoreAsync(reader, shape, startingContext, startingContext.CancellationToken);
 	}
@@ -778,7 +770,6 @@ public partial record MessagePackSerializer
 	/// <inheritdoc cref="ThrowIfPreservingReferencesDuringEnumeration" path="/exception"/>
 	public async IAsyncEnumerable<T?> DeserializeEnumerableAsync<T>(PipeReader reader, ITypeShape<T> shape, [EnumeratorCancellation] CancellationToken cancellationToken = default)
 	{
-		GeneratedObjectConverterFacts.PreserveFactory<T>();
 		Requires.NotNull(reader);
 		Requires.NotNull(shape);
 		this.ThrowIfPreservingReferencesDuringEnumeration();
@@ -831,16 +822,12 @@ public partial record MessagePackSerializer
 	public IAsyncEnumerable<TElement?> DeserializePathEnumerableAsync<T, TElement>(PipeReader reader, ITypeShape<T> shape, StreamingEnumerationOptions<T, TElement> options, CancellationToken cancellationToken = default)
 #pragma warning restore CS1573 // Parameter has no matching param tag in the XML comment (but other parameters do)
 	{
-		GeneratedObjectConverterFacts.PreserveFactory<T>();
-		GeneratedObjectConverterFacts.PreserveFactory<TElement>();
 		return this.DeserializePathEnumerableCoreAsync(Requires.NotNull(reader), Requires.NotNull(shape), Requires.NotNull(options), cancellationToken);
 	}
 
 	/// <inheritdoc cref="DeserializePathCore{T, TElement}(ref MessagePackReader, ITypeShape{T}, DeserializePathOptions{T, TElement}, CancellationToken)"/>
 	public TElement? DeserializePath<T, TElement>(ref MessagePackReader reader, ITypeShape<T> shape, in DeserializePathOptions<T, TElement> options, CancellationToken cancellationToken = default)
 	{
-		GeneratedObjectConverterFacts.PreserveFactory<T>();
-		GeneratedObjectConverterFacts.PreserveFactory<TElement>();
 		return this.DeserializePathCore(ref reader, Requires.NotNull(shape), options, cancellationToken);
 	}
 
@@ -975,7 +962,6 @@ public partial record MessagePackSerializer
 #pragma warning restore CS1573 // Parameter has no matching param tag in the XML comment (but other parameters do)
 	{
 		Requires.NotNull(shape);
-		GeneratedObjectConverterFacts.PreserveFactory<T>();
 
 		try
 		{
@@ -1028,7 +1014,6 @@ public partial record MessagePackSerializer
 #pragma warning restore CS1573 // Parameter has no matching param tag in the XML comment (but other parameters do)
 	{
 		Requires.NotNull(shape);
-		GeneratedObjectConverterFacts.PreserveFactory<T>();
 		context.Initialize(this, this.ConverterCache, shape.Provider, cancellationToken);
 		try
 		{
@@ -1084,7 +1069,6 @@ public partial record MessagePackSerializer
 	{
 		Requires.NotNull(writer);
 		Requires.NotNull(shape);
-		GeneratedObjectConverterFacts.PreserveFactory<T>();
 
 		try
 		{
@@ -1126,7 +1110,6 @@ public partial record MessagePackSerializer
 	{
 		Requires.NotNull(reader);
 		Requires.NotNull(shape);
-		GeneratedObjectConverterFacts.PreserveFactory<T>();
 
 		try
 		{

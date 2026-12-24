@@ -224,7 +224,6 @@ public record struct SerializationContext
 		where T : IShapeable<T>
 	{
 		Verify.Operation(this.Cache is not null, "No serialization operation is in progress.");
-		GeneratedObjectConverterFacts.PreserveObjectFactory<T>();
 		MessagePackConverter result = this.Cache.GetOrAddConverter(T.GetTypeShape()).ValueOrThrow;
 		return (MessagePackConverter<T>)(this.ReferenceEqualityTracker is null ? result : ((IMessagePackConverterInternal)result).WrapWithReferencePreservation());
 	}
@@ -243,7 +242,6 @@ public record struct SerializationContext
 		where TProvider : IShapeable<T>
 	{
 		Verify.Operation(this.Cache is not null, "No serialization operation is in progress.");
-		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();
 		MessagePackConverter result = this.Cache.GetOrAddConverter(TProvider.GetTypeShape()).ValueOrThrow;
 		return (MessagePackConverter<T>)(this.ReferenceEqualityTracker is null ? result : ((IMessagePackConverterInternal)result).WrapWithReferencePreservation());
 	}
@@ -267,7 +265,6 @@ public record struct SerializationContext
 	public MessagePackConverter<T> GetConverter<T>(ITypeShapeProvider? provider)
 	{
 		Verify.Operation(this.Cache is not null, "No serialization operation is in progress.");
-		GeneratedObjectConverterFacts.PreserveFactory<T>();
 		MessagePackConverter result = this.Cache.GetOrAddConverter<T>(provider ?? this.TypeShapeProvider ?? throw new UnreachableException()).ValueOrThrow;
 		return (MessagePackConverter<T>)(this.ReferenceEqualityTracker is null ? result : ((IMessagePackConverterInternal)result).WrapWithReferencePreservation());
 	}
@@ -303,7 +300,6 @@ public record struct SerializationContext
 	{
 		Requires.NotNull(typeShape);
 		Verify.Operation(this.Cache is not null, "No serialization operation is in progress.");
-		GeneratedObjectConverterFacts.PreserveFactory<T>();
 		MessagePackConverter result = this.Cache.GetOrAddConverter(typeShape).ValueOrThrow;
 		return (MessagePackConverter<T>)(this.ReferenceEqualityTracker is null ? result : ((IMessagePackConverterInternal)result).WrapWithReferencePreservation());
 	}

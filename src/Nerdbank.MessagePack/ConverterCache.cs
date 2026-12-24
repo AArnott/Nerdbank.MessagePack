@@ -142,9 +142,6 @@ internal class ConverterCache(SerializerConfiguration configuration)
 	/// <returns>A msgpack converter.</returns>
 	internal ConverterResult GetOrAddConverter<T>(ITypeShape<T> shape)
 	{
-		GeneratedObjectConverterFacts.PreserveFactory<T>();
-		GeneratedObjectConverterFacts.PreserveProviderFactories(shape.Provider);
-
 		ConverterResult? lastConverter = this.lastConverter;
 		if (lastConverter is not null && ReferenceEquals(lastConverter.Shape, shape))
 		{
@@ -171,9 +168,6 @@ internal class ConverterCache(SerializerConfiguration configuration)
 	[MethodImpl(MethodImplOptions.AggressiveInlining)]
 	internal MessagePackConverter<T> GetOrAddConverterValue<T>(ITypeShape<T> shape)
 	{
-		GeneratedObjectConverterFacts.PreserveFactory<T>();
-		GeneratedObjectConverterFacts.PreserveProviderFactories(shape.Provider);
-
 		ConverterResult? lastConverter = this.lastConverter;
 		if (lastConverter is not null && ReferenceEquals(lastConverter.Shape, shape))
 		{
@@ -204,12 +198,7 @@ internal class ConverterCache(SerializerConfiguration configuration)
 	/// <param name="provider">The type shape provider.</param>
 	/// <returns>A msgpack converter.</returns>
 	internal ConverterResult GetOrAddConverter<T>(ITypeShapeProvider provider)
-	{
-		GeneratedObjectConverterFacts.PreserveFactory<T>();
-		GeneratedObjectConverterFacts.PreserveProviderFactories(provider);
-
-		return (ConverterResult)this.CachedConverters.GetOrAddOrThrow(typeof(T), provider);
-	}
+		=> (ConverterResult)this.CachedConverters.GetOrAddOrThrow(typeof(T), provider);
 
 	/// <summary>
 	/// Gets a converter for the given type shape.
@@ -551,6 +540,9 @@ internal class ConverterCache(SerializerConfiguration configuration)
 					return value;
 				}
 
+				// Preserve generated factories only when a converter is actually constructed.
+				GeneratedObjectConverterFacts.PreserveFactoriesForConstruction(typeShape);
+
 				// Uses optimistic concurrency when committing values to the cache, as TypeCache does.
 				while (true)
 				{
@@ -642,9 +634,16 @@ internal class ConverterCache(SerializerConfiguration configuration)
 
 			/// <inheritdoc/>
 			public object? Invoke<T>(ITypeShape<T> typeShape, object? state = null)
-				=> !typeShape.IsContextual && cache.TryGetValue(typeShape.Type, out object? value)
-					? value
-					: typeShape.Invoke(this.Visitor!, state);
+			{
+				if (!typeShape.IsContextual && cache.TryGetValue(typeShape.Type, out object? value))
+				{
+					return value;
+				}
+
+				GeneratedObjectConverterFacts.PreserveFactory<T>();
+				GeneratedObjectConverterFacts.PreserveProviderFactories(typeShape.Provider);
+				return typeShape.Invoke(this.Visitor!, state);
+			}
 		}
 
 		/// <summary>

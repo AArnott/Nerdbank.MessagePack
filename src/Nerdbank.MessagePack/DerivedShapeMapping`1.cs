@@ -43,7 +43,6 @@ public class DerivedShapeMapping<TBase> : DerivedTypeUnion, IDerivedTypeMapping,
 	public void Add<TDerived>(DerivedTypeIdentifier alias, ITypeShape<TDerived> typeShape)
 		where TDerived : TBase
 	{
-		GeneratedObjectConverterFacts.PreserveFactory<TDerived>();
 		this.Add(alias, (ITypeShape)typeShape);
 	}
 
@@ -59,7 +58,6 @@ public class DerivedShapeMapping<TBase> : DerivedTypeUnion, IDerivedTypeMapping,
 		where TDerived : TBase
 	{
 		Requires.NotNull(provider);
-		GeneratedObjectConverterFacts.PreserveFactory<TDerived>();
 		this.Add(alias, provider.GetTypeShapeOrThrow<TDerived>());
 	}
 
@@ -68,7 +66,6 @@ public class DerivedShapeMapping<TBase> : DerivedTypeUnion, IDerivedTypeMapping,
 	public void Add<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] TDerived>(DerivedTypeIdentifier alias)
 		where TDerived : TBase, IShapeable<TDerived>
 	{
-		GeneratedObjectConverterFacts.PreserveObjectFactory<TDerived>();
 		this.Add(alias, TDerived.GetTypeShape());
 	}
 
@@ -81,7 +78,6 @@ public class DerivedShapeMapping<TBase> : DerivedTypeUnion, IDerivedTypeMapping,
 		where TDerived : TBase
 		where TProvider : IShapeable<TDerived>
 	{
-		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();
 		this.Add(alias, TProvider.GetTypeShape());
 	}
 #endif
@@ -100,7 +96,6 @@ public class DerivedShapeMapping<TBase> : DerivedTypeUnion, IDerivedTypeMapping,
 	public void AddSourceGenerated<TDerived>(DerivedTypeIdentifier alias)
 		where TDerived : TBase
 	{
-		GeneratedObjectConverterFacts.PreserveFactory<TDerived>();
 		this.Add(alias, TypeShapeResolver.ResolveDynamicOrThrow<TDerived>());
 	}
 
@@ -121,8 +116,6 @@ public class DerivedShapeMapping<TBase> : DerivedTypeUnion, IDerivedTypeMapping,
 	public void AddSourceGenerated<TDerived, TProvider>(DerivedTypeIdentifier alias)
 		where TDerived : TBase
 	{
-		GeneratedObjectConverterFacts.PreserveFactory<TDerived>();
-		GeneratedObjectConverterFacts.PreserveProviderFactories<TProvider>();
 		this.Add(alias, TypeShapeResolver.ResolveDynamicOrThrow<TDerived, TProvider>());
 	}
 

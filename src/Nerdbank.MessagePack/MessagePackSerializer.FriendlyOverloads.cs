@@ -29,7 +29,6 @@ public partial record MessagePackSerializer
 	/// <returns>A byte array containing the serialized msgpack.</returns>
 	public byte[] Serialize<T>(in T? value, ITypeShape<T> shape, CancellationToken cancellationToken = default)
 	{
-		GeneratedObjectConverterFacts.PreserveFactory<T>();
 		Requires.NotNull(shape);
 
 		// Although the static array is thread-local, we still want to null it out while using it
@@ -71,7 +70,6 @@ public partial record MessagePackSerializer
 	/// <inheritdoc cref="Serialize{T}(ref MessagePackWriter, in T, ITypeShape{T}, CancellationToken)" />
 	public void Serialize<T>(IBufferWriter<byte> writer, in T? value, ITypeShape<T> shape, CancellationToken cancellationToken = default)
 	{
-		GeneratedObjectConverterFacts.PreserveFactory<T>();
 		MessagePackWriter msgpackWriter = new(writer);
 		this.Serialize(ref msgpackWriter, value, shape, cancellationToken);
 		msgpackWriter.Flush();
@@ -91,7 +89,6 @@ public partial record MessagePackSerializer
 	public void Serialize<T>(Stream stream, in T? value, ITypeShape<T> shape, CancellationToken cancellationToken = default)
 #pragma warning restore CS1573 // Parameter has no matching param tag in the XML comment (but other parameters do)
 	{
-		GeneratedObjectConverterFacts.PreserveFactory<T>();
 		Requires.NotNull(stream);
 		this.Serialize(new StreamBufferWriter(stream), value, shape, cancellationToken);
 	}
@@ -119,8 +116,6 @@ public partial record MessagePackSerializer
 	public async ValueTask SerializeAsync<T>(Stream stream, T? value, ITypeShape<T> shape, CancellationToken cancellationToken = default)
 #pragma warning restore CS1573 // Parameter has no matching param tag in the XML comment (but other parameters do)
 	{
-		GeneratedObjectConverterFacts.PreserveFactory<T>();
-
 		// Fast path for MemoryStream.
 		if (stream is MemoryStream)
 		{
@@ -182,7 +177,6 @@ public partial record MessagePackSerializer
 	/// <inheritdoc cref="Deserialize{T}(in ReadOnlySequence{byte}, ITypeShape{T}, CancellationToken)"/>
 	public T? Deserialize<T>(ReadOnlyMemory<byte> buffer, ITypeShape<T> shape, CancellationToken cancellationToken = default)
 	{
-		GeneratedObjectConverterFacts.PreserveFactory<T>();
 		MessagePackReader reader = new(buffer);
 		return this.Deserialize(ref reader, shape, cancellationToken);
 	}
@@ -200,7 +194,6 @@ public partial record MessagePackSerializer
 	public T? Deserialize<T>(scoped in ReadOnlySequence<byte> buffer, ITypeShape<T> shape, CancellationToken cancellationToken = default)
 #pragma warning restore CS1573 // Parameter has no matching param tag in the XML comment (but other parameters do)
 	{
-		GeneratedObjectConverterFacts.PreserveFactory<T>();
 		MessagePackReader reader = new(buffer);
 		return this.Deserialize(ref reader, shape, cancellationToken);
 	}
@@ -237,7 +230,6 @@ public partial record MessagePackSerializer
 	public T? Deserialize<T>(Stream stream, ITypeShape<T> shape, CancellationToken cancellationToken = default)
 #pragma warning restore CS1573 // Parameter has no matching param tag in the XML comment (but other parameters do)
 	{
-		GeneratedObjectConverterFacts.PreserveFactory<T>();
 		Requires.NotNull(stream);
 
 		// Fast path for MemoryStream.
@@ -313,8 +305,6 @@ public partial record MessagePackSerializer
 	public async ValueTask<T?> DeserializeAsync<T>(Stream stream, ITypeShape<T> shape, CancellationToken cancellationToken = default)
 #pragma warning restore CS1573 // Parameter has no matching param tag in the XML comment (but other parameters do)
 	{
-		GeneratedObjectConverterFacts.PreserveFactory<T>();
-
 		// Fast path for MemoryStream.
 		if (stream is MemoryStream ms && ms.TryGetBuffer(out ArraySegment<byte> buffer))
 		{
@@ -381,7 +371,6 @@ public partial record MessagePackSerializer
 	/// </remarks>
 	public async IAsyncEnumerable<T?> DeserializeEnumerableAsync<T>(Stream stream, ITypeShape<T> shape, [EnumeratorCancellation] CancellationToken cancellationToken = default)
 	{
-		GeneratedObjectConverterFacts.PreserveFactory<T>();
 		PipeReader pipeReader = PipeReader.Create(stream, PipeReaderOptions);
 		try
 		{
@@ -417,8 +406,6 @@ public partial record MessagePackSerializer
 	/// </remarks>
 	public async IAsyncEnumerable<TElement?> DeserializePathEnumerableAsync<T, TElement>(Stream stream, ITypeShape<T> shape, StreamingEnumerationOptions<T, TElement> options, [EnumeratorCancellation] CancellationToken cancellationToken = default)
 	{
-		GeneratedObjectConverterFacts.PreserveFactory<T>();
-		GeneratedObjectConverterFacts.PreserveFactory<TElement>();
 		PipeReader pipeReader = PipeReader.Create(stream, PipeReaderOptions);
 		try
 		{
@@ -439,8 +426,6 @@ public partial record MessagePackSerializer
 	public TElement? DeserializePath<T, TElement>(ReadOnlyMemory<byte> buffer, ITypeShape<T> shape, in DeserializePathOptions<T, TElement> options, CancellationToken cancellationToken = default)
 #pragma warning restore CS1573 // Parameter has no matching param tag in the XML comment (but other parameters do)
 	{
-		GeneratedObjectConverterFacts.PreserveFactory<T>();
-		GeneratedObjectConverterFacts.PreserveFactory<TElement>();
 		MessagePackReader reader = new(buffer);
 		return this.DeserializePath(ref reader, shape, options, cancellationToken);
 	}
@@ -451,8 +436,6 @@ public partial record MessagePackSerializer
 	public TElement? DeserializePath<T, TElement>(scoped in ReadOnlySequence<byte> buffer, ITypeShape<T> shape, in DeserializePathOptions<T, TElement> options, CancellationToken cancellationToken = default)
 #pragma warning restore CS1573 // Parameter has no matching param tag in the XML comment (but other parameters do)
 	{
-		GeneratedObjectConverterFacts.PreserveFactory<T>();
-		GeneratedObjectConverterFacts.PreserveFactory<TElement>();
 		MessagePackReader reader = new(buffer);
 		return this.DeserializePath(ref reader, shape, options, cancellationToken);
 	}
@@ -464,8 +447,6 @@ public partial record MessagePackSerializer
 	public TElement? DeserializePath<T, TElement>(Stream stream, ITypeShape<T> shape, in DeserializePathOptions<T, TElement> options, CancellationToken cancellationToken = default)
 #pragma warning restore CS1573 // Parameter has no matching param tag in the XML comment (but other parameters do)
 	{
-		GeneratedObjectConverterFacts.PreserveFactory<T>();
-		GeneratedObjectConverterFacts.PreserveFactory<TElement>();
 		Requires.NotNull(stream);
 
 		// Fast path for MemoryStream.

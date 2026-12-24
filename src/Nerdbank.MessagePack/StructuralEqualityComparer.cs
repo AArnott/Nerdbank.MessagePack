@@ -97,7 +97,6 @@ public static class StructuralEqualityComparer
 	public static IEqualityComparer<T> GetDefault<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T>()
 		where T : IShapeable<T>
 	{
-		GeneratedObjectConverterFacts.PreserveObjectFactory<T>();
 		return (IEqualityComparer<T>)DefaultEqualityComparerCache.GetOrAdd(T.GetTypeShape())!;
 	}
 
@@ -112,7 +111,6 @@ public static class StructuralEqualityComparer
 	public static IEqualityComparer<T> GetHashCollisionResistant<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T>()
 		where T : IShapeable<T>
 	{
-		GeneratedObjectConverterFacts.PreserveObjectFactory<T>();
 		return (IEqualityComparer<T>)HashCollisionResistantEqualityComparerCache.GetOrAdd(T.GetTypeShape())!;
 	}
 
@@ -128,7 +126,6 @@ public static class StructuralEqualityComparer
 	public static IEqualityComparer<T> GetDefault<T, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] TProvider>()
 		where TProvider : IShapeable<T>
 	{
-		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();
 		return (IEqualityComparer<T>)DefaultEqualityComparerCache.GetOrAdd(TProvider.GetTypeShape())!;
 	}
 
@@ -144,7 +141,6 @@ public static class StructuralEqualityComparer
 	public static IEqualityComparer<T> GetHashCollisionResistant<T, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] TProvider>()
 		where TProvider : IShapeable<T>
 	{
-		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();
 		return (IEqualityComparer<T>)HashCollisionResistantEqualityComparerCache.GetOrAdd(TProvider.GetTypeShape())!;
 	}
 #endif

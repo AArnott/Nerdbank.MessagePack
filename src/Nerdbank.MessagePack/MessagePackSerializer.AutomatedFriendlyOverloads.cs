@@ -21,7 +21,6 @@ public partial record MessagePackSerializer
 	public void Serialize<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(ref MessagePackWriter writer, in T? value, CancellationToken cancellationToken = default)
 		where T : IShapeable<T>
 	{
-		GeneratedObjectConverterFacts.PreserveObjectFactory<T>();
 		this.Serialize(ref writer, value, T.GetTypeShape(), cancellationToken);
 	}
 
@@ -30,7 +29,6 @@ public partial record MessagePackSerializer
 	public byte[] Serialize<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(in T? value, CancellationToken cancellationToken = default)
 		where T : IShapeable<T>
 	{
-		GeneratedObjectConverterFacts.PreserveObjectFactory<T>();
 		return this.Serialize(value, T.GetTypeShape(), cancellationToken);
 	}
 
@@ -39,7 +37,6 @@ public partial record MessagePackSerializer
 	public void Serialize<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(IBufferWriter<byte> writer, in T? value, CancellationToken cancellationToken = default)
 		where T : IShapeable<T>
 	{
-		GeneratedObjectConverterFacts.PreserveObjectFactory<T>();
 		this.Serialize(writer, value, T.GetTypeShape(), cancellationToken);
 	}
 
@@ -48,7 +45,6 @@ public partial record MessagePackSerializer
 	public void Serialize<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(Stream stream, in T? value, CancellationToken cancellationToken = default)
 		where T : IShapeable<T>
 	{
-		GeneratedObjectConverterFacts.PreserveObjectFactory<T>();
 		this.Serialize(stream, value, T.GetTypeShape(), cancellationToken);
 	}
 
@@ -57,7 +53,6 @@ public partial record MessagePackSerializer
 	public T? Deserialize<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(ref MessagePackReader reader, CancellationToken cancellationToken = default)
 		where T : IShapeable<T>
 	{
-		GeneratedObjectConverterFacts.PreserveObjectFactory<T>();
 		return this.Deserialize(ref reader, T.GetTypeShape(), cancellationToken);
 	}
 
@@ -66,7 +61,6 @@ public partial record MessagePackSerializer
 	public T? Deserialize<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(ReadOnlyMemory<byte> bytes, CancellationToken cancellationToken = default)
 		where T : IShapeable<T>
 	{
-		GeneratedObjectConverterFacts.PreserveObjectFactory<T>();
 		return this.Deserialize(bytes, T.GetTypeShape(), cancellationToken);
 	}
 
@@ -75,7 +69,6 @@ public partial record MessagePackSerializer
 	public T? Deserialize<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(scoped in ReadOnlySequence<byte> bytes, CancellationToken cancellationToken = default)
 		where T : IShapeable<T>
 	{
-		GeneratedObjectConverterFacts.PreserveObjectFactory<T>();
 		return this.Deserialize(bytes, T.GetTypeShape(), cancellationToken);
 	}
 
@@ -84,7 +77,6 @@ public partial record MessagePackSerializer
 	public T? Deserialize<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(Stream stream, CancellationToken cancellationToken = default)
 		where T : IShapeable<T>
 	{
-		GeneratedObjectConverterFacts.PreserveObjectFactory<T>();
 		return this.Deserialize(stream, T.GetTypeShape(), cancellationToken);
 	}
 
@@ -95,7 +87,6 @@ public partial record MessagePackSerializer
 #pragma warning restore RS0027 // optional parameter on a method with overloads
 		where T : IShapeable<T>
 	{
-		GeneratedObjectConverterFacts.PreserveObjectFactory<T>();
 		return this.DeserializeAsync(reader, T.GetTypeShape(), cancellationToken);
 	}
 
@@ -106,7 +97,6 @@ public partial record MessagePackSerializer
 #pragma warning restore RS0027 // optional parameter on a method with overloads
 		where T : IShapeable<T>
 	{
-		GeneratedObjectConverterFacts.PreserveObjectFactory<T>();
 		return this.DeserializeEnumerableAsync(reader, T.GetTypeShape(), cancellationToken);
 	}
 
@@ -117,8 +107,6 @@ public partial record MessagePackSerializer
 #pragma warning restore RS0027 // optional parameter on a method with overloads
 		where T : IShapeable<T>
 	{
-		GeneratedObjectConverterFacts.PreserveObjectFactory<T>();
-		GeneratedObjectConverterFacts.PreserveObjectFactory<TElement>();
 		return this.DeserializePathEnumerableAsync(reader, T.GetTypeShape(), options, cancellationToken);
 	}
 
@@ -129,7 +117,6 @@ public partial record MessagePackSerializer
 #pragma warning restore RS0027 // optional parameter on a method with overloads
 		where T : IShapeable<T>
 	{
-		GeneratedObjectConverterFacts.PreserveObjectFactory<T>();
 		return this.DeserializeAsync(stream, T.GetTypeShape(), cancellationToken);
 	}
 
@@ -140,7 +127,6 @@ public partial record MessagePackSerializer
 #pragma warning restore RS0027 // optional parameter on a method with overloads
 		where T : IShapeable<T>
 	{
-		GeneratedObjectConverterFacts.PreserveObjectFactory<T>();
 		return this.DeserializeEnumerableAsync(stream, T.GetTypeShape(), cancellationToken);
 	}
 
@@ -151,8 +137,6 @@ public partial record MessagePackSerializer
 #pragma warning restore RS0027 // optional parameter on a method with overloads
 		where T : IShapeable<T>
 	{
-		GeneratedObjectConverterFacts.PreserveObjectFactory<T>();
-		GeneratedObjectConverterFacts.PreserveObjectFactory<TElement>();
 		return this.DeserializePathEnumerableAsync(stream, T.GetTypeShape(), options, cancellationToken);
 	}
 
@@ -161,8 +145,6 @@ public partial record MessagePackSerializer
 	public TElement? DeserializePath<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] TElement>(ref MessagePackReader reader, in DeserializePathOptions<T, TElement> options, CancellationToken cancellationToken = default)
 		where T : IShapeable<T>
 	{
-		GeneratedObjectConverterFacts.PreserveObjectFactory<T>();
-		GeneratedObjectConverterFacts.PreserveObjectFactory<TElement>();
 		return this.DeserializePath(ref reader, T.GetTypeShape(), options, cancellationToken);
 	}
 
@@ -171,8 +153,6 @@ public partial record MessagePackSerializer
 	public TElement? DeserializePath<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] TElement>(ReadOnlyMemory<byte> bytes, in DeserializePathOptions<T, TElement> options, CancellationToken cancellationToken = default)
 		where T : IShapeable<T>
 	{
-		GeneratedObjectConverterFacts.PreserveObjectFactory<T>();
-		GeneratedObjectConverterFacts.PreserveObjectFactory<TElement>();
 		return this.DeserializePath(bytes, T.GetTypeShape(), options, cancellationToken);
 	}
 
@@ -181,8 +161,6 @@ public partial record MessagePackSerializer
 	public TElement? DeserializePath<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] TElement>(scoped in ReadOnlySequence<byte> bytes, in DeserializePathOptions<T, TElement> options, CancellationToken cancellationToken = default)
 		where T : IShapeable<T>
 	{
-		GeneratedObjectConverterFacts.PreserveObjectFactory<T>();
-		GeneratedObjectConverterFacts.PreserveObjectFactory<TElement>();
 		return this.DeserializePath(bytes, T.GetTypeShape(), options, cancellationToken);
 	}
 
@@ -191,8 +169,6 @@ public partial record MessagePackSerializer
 	public TElement? DeserializePath<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] TElement>(Stream stream, in DeserializePathOptions<T, TElement> options, CancellationToken cancellationToken = default)
 		where T : IShapeable<T>
 	{
-		GeneratedObjectConverterFacts.PreserveObjectFactory<T>();
-		GeneratedObjectConverterFacts.PreserveObjectFactory<TElement>();
 		return this.DeserializePath(stream, T.GetTypeShape(), options, cancellationToken);
 	}
 
@@ -203,7 +179,6 @@ public partial record MessagePackSerializer
 #pragma warning restore RS0027 // optional parameter on a method with overloads
 		where T : IShapeable<T>
 	{
-		GeneratedObjectConverterFacts.PreserveObjectFactory<T>();
 		return this.SerializeAsync(writer, value, T.GetTypeShape(), cancellationToken);
 	}
 
@@ -214,7 +189,6 @@ public partial record MessagePackSerializer
 #pragma warning restore RS0027 // optional parameter on a method with overloads
 		where T : IShapeable<T>
 	{
-		GeneratedObjectConverterFacts.PreserveObjectFactory<T>();
 		return this.SerializeAsync(stream, value, T.GetTypeShape(), cancellationToken);
 	}
 
@@ -225,7 +199,6 @@ public partial record MessagePackSerializer
 #pragma warning restore RS0027 // optional parameter on a method with overloads
 		where T : IShapeable<T>
 	{
-		GeneratedObjectConverterFacts.PreserveObjectFactory<T>();
 		return this.SerializeEnumerableAsync(writer, values, T.GetTypeShape(), cancellationToken);
 	}
 
@@ -236,7 +209,6 @@ public partial record MessagePackSerializer
 #pragma warning restore RS0027 // optional parameter on a method with overloads
 		where T : IShapeable<T>
 	{
-		GeneratedObjectConverterFacts.PreserveObjectFactory<T>();
 		return this.SerializeEnumerableAsync(stream, values, T.GetTypeShape(), cancellationToken);
 	}
 
@@ -245,7 +217,6 @@ public partial record MessagePackSerializer
 	public void Serialize<T, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] TProvider>(ref MessagePackWriter writer, in T? value, CancellationToken cancellationToken = default)
 		where TProvider : IShapeable<T>
 	{
-		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();
 		this.Serialize(ref writer, value, TProvider.GetTypeShape(), cancellationToken);
 	}
 
@@ -254,7 +225,6 @@ public partial record MessagePackSerializer
 	public byte[] Serialize<T, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] TProvider>(in T? value, CancellationToken cancellationToken = default)
 		where TProvider : IShapeable<T>
 	{
-		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();
 		return this.Serialize(value, TProvider.GetTypeShape(), cancellationToken);
 	}
 
@@ -263,7 +233,6 @@ public partial record MessagePackSerializer
 	public void Serialize<T, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] TProvider>(IBufferWriter<byte> writer, in T? value, CancellationToken cancellationToken = default)
 		where TProvider : IShapeable<T>
 	{
-		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();
 		this.Serialize(writer, value, TProvider.GetTypeShape(), cancellationToken);
 	}
 
@@ -272,7 +241,6 @@ public partial record MessagePackSerializer
 	public void Serialize<T, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] TProvider>(Stream stream, in T? value, CancellationToken cancellationToken = default)
 		where TProvider : IShapeable<T>
 	{
-		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();
 		this.Serialize(stream, value, TProvider.GetTypeShape(), cancellationToken);
 	}
 
@@ -281,7 +249,6 @@ public partial record MessagePackSerializer
 	public T? Deserialize<T, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] TProvider>(ref MessagePackReader reader, CancellationToken cancellationToken = default)
 		where TProvider : IShapeable<T>
 	{
-		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();
 		return this.Deserialize(ref reader, TProvider.GetTypeShape(), cancellationToken);
 	}
 
@@ -290,7 +257,6 @@ public partial record MessagePackSerializer
 	public T? Deserialize<T, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] TProvider>(ReadOnlyMemory<byte> bytes, CancellationToken cancellationToken = default)
 		where TProvider : IShapeable<T>
 	{
-		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();
 		return this.Deserialize(bytes, TProvider.GetTypeShape(), cancellationToken);
 	}
 
@@ -299,7 +265,6 @@ public partial record MessagePackSerializer
 	public T? Deserialize<T, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] TProvider>(scoped in ReadOnlySequence<byte> bytes, CancellationToken cancellationToken = default)
 		where TProvider : IShapeable<T>
 	{
-		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();
 		return this.Deserialize(bytes, TProvider.GetTypeShape(), cancellationToken);
 	}
 
@@ -308,7 +273,6 @@ public partial record MessagePackSerializer
 	public T? Deserialize<T, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] TProvider>(Stream stream, CancellationToken cancellationToken = default)
 		where TProvider : IShapeable<T>
 	{
-		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();
 		return this.Deserialize(stream, TProvider.GetTypeShape(), cancellationToken);
 	}
 
@@ -319,7 +283,6 @@ public partial record MessagePackSerializer
 #pragma warning restore RS0027 // optional parameter on a method with overloads
 		where TProvider : IShapeable<T>
 	{
-		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();
 		return this.DeserializeAsync(reader, TProvider.GetTypeShape(), cancellationToken);
 	}
 
@@ -330,7 +293,6 @@ public partial record MessagePackSerializer
 #pragma warning restore RS0027 // optional parameter on a method with overloads
 		where TProvider : IShapeable<T>
 	{
-		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();
 		return this.DeserializeEnumerableAsync(reader, TProvider.GetTypeShape(), cancellationToken);
 	}
 
@@ -341,7 +303,6 @@ public partial record MessagePackSerializer
 #pragma warning restore RS0027 // optional parameter on a method with overloads
 		where TProvider : IShapeable<T>
 	{
-		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();
 		return this.DeserializePathEnumerableAsync(reader, TProvider.GetTypeShape(), options, cancellationToken);
 	}
 
@@ -352,7 +313,6 @@ public partial record MessagePackSerializer
 #pragma warning restore RS0027 // optional parameter on a method with overloads
 		where TProvider : IShapeable<T>
 	{
-		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();
 		return this.DeserializeAsync(stream, TProvider.GetTypeShape(), cancellationToken);
 	}
 
@@ -363,7 +323,6 @@ public partial record MessagePackSerializer
 #pragma warning restore RS0027 // optional parameter on a method with overloads
 		where TProvider : IShapeable<T>
 	{
-		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();
 		return this.DeserializeEnumerableAsync(stream, TProvider.GetTypeShape(), cancellationToken);
 	}
 
@@ -374,7 +333,6 @@ public partial record MessagePackSerializer
 #pragma warning restore RS0027 // optional parameter on a method with overloads
 		where TProvider : IShapeable<T>
 	{
-		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();
 		return this.DeserializePathEnumerableAsync(stream, TProvider.GetTypeShape(), options, cancellationToken);
 	}
 
@@ -383,7 +341,6 @@ public partial record MessagePackSerializer
 	public TElement? DeserializePath<T, TElement, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] TProvider>(ref MessagePackReader reader, in DeserializePathOptions<T, TElement> options, CancellationToken cancellationToken = default)
 		where TProvider : IShapeable<T>
 	{
-		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();
 		return this.DeserializePath(ref reader, TProvider.GetTypeShape(), options, cancellationToken);
 	}
 
@@ -392,7 +349,6 @@ public partial record MessagePackSerializer
 	public TElement? DeserializePath<T, TElement, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] TProvider>(ReadOnlyMemory<byte> bytes, in DeserializePathOptions<T, TElement> options, CancellationToken cancellationToken = default)
 		where TProvider : IShapeable<T>
 	{
-		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();
 		return this.DeserializePath(bytes, TProvider.GetTypeShape(), options, cancellationToken);
 	}
 
@@ -401,7 +357,6 @@ public partial record MessagePackSerializer
 	public TElement? DeserializePath<T, TElement, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] TProvider>(scoped in ReadOnlySequence<byte> bytes, in DeserializePathOptions<T, TElement> options, CancellationToken cancellationToken = default)
 		where TProvider : IShapeable<T>
 	{
-		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();
 		return this.DeserializePath(bytes, TProvider.GetTypeShape(), options, cancellationToken);
 	}
 
@@ -410,7 +365,6 @@ public partial record MessagePackSerializer
 	public TElement? DeserializePath<T, TElement, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] TProvider>(Stream stream, in DeserializePathOptions<T, TElement> options, CancellationToken cancellationToken = default)
 		where TProvider : IShapeable<T>
 	{
-		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();
 		return this.DeserializePath(stream, TProvider.GetTypeShape(), options, cancellationToken);
 	}
 
@@ -421,7 +375,6 @@ public partial record MessagePackSerializer
 #pragma warning restore RS0027 // optional parameter on a method with overloads
 		where TProvider : IShapeable<T>
 	{
-		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();
 		return this.SerializeAsync(writer, value, TProvider.GetTypeShape(), cancellationToken);
 	}
 
@@ -432,7 +385,6 @@ public partial record MessagePackSerializer
 #pragma warning restore RS0027 // optional parameter on a method with overloads
 		where TProvider : IShapeable<T>
 	{
-		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();
 		return this.SerializeAsync(stream, value, TProvider.GetTypeShape(), cancellationToken);
 	}
 
@@ -443,7 +395,6 @@ public partial record MessagePackSerializer
 #pragma warning restore RS0027 // optional parameter on a method with overloads
 		where TProvider : IShapeable<T>
 	{
-		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();
 		return this.SerializeEnumerableAsync(writer, values, TProvider.GetTypeShape(), cancellationToken);
 	}
 
@@ -454,7 +405,6 @@ public partial record MessagePackSerializer
 #pragma warning restore RS0027 // optional parameter on a method with overloads
 		where TProvider : IShapeable<T>
 	{
-		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();
 		return this.SerializeEnumerableAsync(stream, values, TProvider.GetTypeShape(), cancellationToken);
 	}
 }
@@ -477,7 +427,6 @@ public static partial class MessagePackSerializerExtensions
 #endif
 	public static void Serialize<T>(this MessagePackSerializer self, ref MessagePackWriter writer, in T? value, CancellationToken cancellationToken = default)
 	{
-		GeneratedObjectConverterFacts.PreserveFactory<T>();
 		Requires.NotNull(self).Serialize(ref writer, value, ResolveTypeShapeOrThrow<T>(self.ConverterCache), cancellationToken);
 	}
 
@@ -495,7 +444,6 @@ public static partial class MessagePackSerializerExtensions
 #endif
 	public static byte[] Serialize<T>(this MessagePackSerializer self, in T? value, CancellationToken cancellationToken = default)
 	{
-		GeneratedObjectConverterFacts.PreserveFactory<T>();
 		return Requires.NotNull(self).Serialize(value, ResolveTypeShapeOrThrow<T>(self.ConverterCache), cancellationToken);
 	}
 
@@ -513,7 +461,6 @@ public static partial class MessagePackSerializerExtensions
 #endif
 	public static void Serialize<T>(this MessagePackSerializer self, IBufferWriter<byte> writer, in T? value, CancellationToken cancellationToken = default)
 	{
-		GeneratedObjectConverterFacts.PreserveFactory<T>();
 		Requires.NotNull(self).Serialize(writer, value, ResolveTypeShapeOrThrow<T>(self.ConverterCache), cancellationToken);
 	}
 
@@ -531,7 +478,6 @@ public static partial class MessagePackSerializerExtensions
 #endif
 	public static void Serialize<T>(this MessagePackSerializer self, Stream stream, in T? value, CancellationToken cancellationToken = default)
 	{
-		GeneratedObjectConverterFacts.PreserveFactory<T>();
 		Requires.NotNull(self).Serialize(stream, value, ResolveTypeShapeOrThrow<T>(self.ConverterCache), cancellationToken);
 	}
 
@@ -549,7 +495,6 @@ public static partial class MessagePackSerializerExtensions
 #endif
 	public static T? Deserialize<T>(this MessagePackSerializer self, ref MessagePackReader reader, CancellationToken cancellationToken = default)
 	{
-		GeneratedObjectConverterFacts.PreserveFactory<T>();
 		return Requires.NotNull(self).Deserialize(ref reader, ResolveTypeShapeOrThrow<T>(self.ConverterCache), cancellationToken);
 	}
 
@@ -567,7 +512,6 @@ public static partial class MessagePackSerializerExtensions
 #endif
 	public static T? Deserialize<T>(this MessagePackSerializer self, ReadOnlyMemory<byte> bytes, CancellationToken cancellationToken = default)
 	{
-		GeneratedObjectConverterFacts.PreserveFactory<T>();
 		return Requires.NotNull(self).Deserialize(bytes, ResolveTypeShapeOrThrow<T>(self.ConverterCache), cancellationToken);
 	}
 
@@ -585,7 +529,6 @@ public static partial class MessagePackSerializerExtensions
 #endif
 	public static T? Deserialize<T>(this MessagePackSerializer self, scoped in ReadOnlySequence<byte> bytes, CancellationToken cancellationToken = default)
 	{
-		GeneratedObjectConverterFacts.PreserveFactory<T>();
 		return Requires.NotNull(self).Deserialize(bytes, ResolveTypeShapeOrThrow<T>(self.ConverterCache), cancellationToken);
 	}
 
@@ -603,7 +546,6 @@ public static partial class MessagePackSerializerExtensions
 #endif
 	public static T? Deserialize<T>(this MessagePackSerializer self, Stream stream, CancellationToken cancellationToken = default)
 	{
-		GeneratedObjectConverterFacts.PreserveFactory<T>();
 		return Requires.NotNull(self).Deserialize(stream, ResolveTypeShapeOrThrow<T>(self.ConverterCache), cancellationToken);
 	}
 
@@ -623,7 +565,6 @@ public static partial class MessagePackSerializerExtensions
 	public static ValueTask<T?> DeserializeAsync<T>(this MessagePackSerializer self, PipeReader reader, CancellationToken cancellationToken = default)
 #pragma warning restore RS0027 // optional parameter on a method with overloads
 	{
-		GeneratedObjectConverterFacts.PreserveFactory<T>();
 		return Requires.NotNull(self).DeserializeAsync(reader, ResolveTypeShapeOrThrow<T>(self.ConverterCache), cancellationToken);
 	}
 
@@ -643,7 +584,6 @@ public static partial class MessagePackSerializerExtensions
 	public static IAsyncEnumerable<T?> DeserializeEnumerableAsync<T>(this MessagePackSerializer self, PipeReader reader, CancellationToken cancellationToken = default)
 #pragma warning restore RS0027 // optional parameter on a method with overloads
 	{
-		GeneratedObjectConverterFacts.PreserveFactory<T>();
 		return Requires.NotNull(self).DeserializeEnumerableAsync(reader, ResolveTypeShapeOrThrow<T>(self.ConverterCache), cancellationToken);
 	}
 
@@ -663,8 +603,6 @@ public static partial class MessagePackSerializerExtensions
 	public static IAsyncEnumerable<TElement?> DeserializePathEnumerableAsync<T, TElement>(this MessagePackSerializer self, PipeReader reader, MessagePackSerializer.StreamingEnumerationOptions<T, TElement> options, CancellationToken cancellationToken = default)
 #pragma warning restore RS0027 // optional parameter on a method with overloads
 	{
-		GeneratedObjectConverterFacts.PreserveFactory<T>();
-		GeneratedObjectConverterFacts.PreserveFactory<TElement>();
 		return Requires.NotNull(self).DeserializePathEnumerableAsync(reader, ResolveTypeShapeOrThrow<T>(self.ConverterCache), options, cancellationToken);
 	}
 
@@ -684,7 +622,6 @@ public static partial class MessagePackSerializerExtensions
 	public static ValueTask<T?> DeserializeAsync<T>(this MessagePackSerializer self, Stream stream, CancellationToken cancellationToken = default)
 #pragma warning restore RS0027 // optional parameter on a method with overloads
 	{
-		GeneratedObjectConverterFacts.PreserveFactory<T>();
 		return Requires.NotNull(self).DeserializeAsync(stream, ResolveTypeShapeOrThrow<T>(self.ConverterCache), cancellationToken);
 	}
 
@@ -704,7 +641,6 @@ public static partial class MessagePackSerializerExtensions
 	public static IAsyncEnumerable<T?> DeserializeEnumerableAsync<T>(this MessagePackSerializer self, Stream stream, CancellationToken cancellationToken = default)
 #pragma warning restore RS0027 // optional parameter on a method with overloads
 	{
-		GeneratedObjectConverterFacts.PreserveFactory<T>();
 		return Requires.NotNull(self).DeserializeEnumerableAsync(stream, ResolveTypeShapeOrThrow<T>(self.ConverterCache), cancellationToken);
 	}
 
@@ -724,8 +660,6 @@ public static partial class MessagePackSerializerExtensions
 	public static IAsyncEnumerable<TElement?> DeserializePathEnumerableAsync<T, TElement>(this MessagePackSerializer self, Stream stream, MessagePackSerializer.StreamingEnumerationOptions<T, TElement> options, CancellationToken cancellationToken = default)
 #pragma warning restore RS0027 // optional parameter on a method with overloads
 	{
-		GeneratedObjectConverterFacts.PreserveFactory<T>();
-		GeneratedObjectConverterFacts.PreserveFactory<TElement>();
 		return Requires.NotNull(self).DeserializePathEnumerableAsync(stream, ResolveTypeShapeOrThrow<T>(self.ConverterCache), options, cancellationToken);
 	}
 
@@ -743,8 +677,6 @@ public static partial class MessagePackSerializerExtensions
 #endif
 	public static TElement? DeserializePath<T, TElement>(this MessagePackSerializer self, ref MessagePackReader reader, in MessagePackSerializer.DeserializePathOptions<T, TElement> options, CancellationToken cancellationToken = default)
 	{
-		GeneratedObjectConverterFacts.PreserveFactory<T>();
-		GeneratedObjectConverterFacts.PreserveFactory<TElement>();
 		return Requires.NotNull(self).DeserializePath(ref reader, ResolveTypeShapeOrThrow<T>(self.ConverterCache), options, cancellationToken);
 	}
 
@@ -762,8 +694,6 @@ public static partial class MessagePackSerializerExtensions
 #endif
 	public static TElement? DeserializePath<T, TElement>(this MessagePackSerializer self, ReadOnlyMemory<byte> bytes, in MessagePackSerializer.DeserializePathOptions<T, TElement> options, CancellationToken cancellationToken = default)
 	{
-		GeneratedObjectConverterFacts.PreserveFactory<T>();
-		GeneratedObjectConverterFacts.PreserveFactory<TElement>();
 		return Requires.NotNull(self).DeserializePath(bytes, ResolveTypeShapeOrThrow<T>(self.ConverterCache), options, cancellationToken);
 	}
 
@@ -781,8 +711,6 @@ public static partial class MessagePackSerializerExtensions
 #endif
 	public static TElement? DeserializePath<T, TElement>(this MessagePackSerializer self, scoped in ReadOnlySequence<byte> bytes, in MessagePackSerializer.DeserializePathOptions<T, TElement> options, CancellationToken cancellationToken = default)
 	{
-		GeneratedObjectConverterFacts.PreserveFactory<T>();
-		GeneratedObjectConverterFacts.PreserveFactory<TElement>();
 		return Requires.NotNull(self).DeserializePath(bytes, ResolveTypeShapeOrThrow<T>(self.ConverterCache), options, cancellationToken);
 	}
 
@@ -800,8 +728,6 @@ public static partial class MessagePackSerializerExtensions
 #endif
 	public static TElement? DeserializePath<T, TElement>(this MessagePackSerializer self, Stream stream, in MessagePackSerializer.DeserializePathOptions<T, TElement> options, CancellationToken cancellationToken = default)
 	{
-		GeneratedObjectConverterFacts.PreserveFactory<T>();
-		GeneratedObjectConverterFacts.PreserveFactory<TElement>();
 		return Requires.NotNull(self).DeserializePath(stream, ResolveTypeShapeOrThrow<T>(self.ConverterCache), options, cancellationToken);
 	}
 
@@ -821,7 +747,6 @@ public static partial class MessagePackSerializerExtensions
 	public static ValueTask SerializeAsync<T>(this MessagePackSerializer self, PipeWriter writer, in T? value, CancellationToken cancellationToken = default)
 #pragma warning restore RS0027 // optional parameter on a method with overloads
 	{
-		GeneratedObjectConverterFacts.PreserveFactory<T>();
 		return Requires.NotNull(self).SerializeAsync(writer, value, ResolveTypeShapeOrThrow<T>(self.ConverterCache), cancellationToken);
 	}
 
@@ -841,7 +766,6 @@ public static partial class MessagePackSerializerExtensions
 	public static ValueTask SerializeAsync<T>(this MessagePackSerializer self, Stream stream, in T? value, CancellationToken cancellationToken = default)
 #pragma warning restore RS0027 // optional parameter on a method with overloads
 	{
-		GeneratedObjectConverterFacts.PreserveFactory<T>();
 		return Requires.NotNull(self).SerializeAsync(stream, value, ResolveTypeShapeOrThrow<T>(self.ConverterCache), cancellationToken);
 	}
 
@@ -861,7 +785,6 @@ public static partial class MessagePackSerializerExtensions
 	public static ValueTask SerializeEnumerableAsync<T>(this MessagePackSerializer self, PipeWriter writer, IAsyncEnumerable<T?> values, CancellationToken cancellationToken = default)
 #pragma warning restore RS0027 // optional parameter on a method with overloads
 	{
-		GeneratedObjectConverterFacts.PreserveFactory<T>();
 		return Requires.NotNull(self).SerializeEnumerableAsync(writer, values, ResolveTypeShapeOrThrow<T>(self.ConverterCache), cancellationToken);
 	}
 
@@ -881,7 +804,6 @@ public static partial class MessagePackSerializerExtensions
 	public static ValueTask SerializeEnumerableAsync<T>(this MessagePackSerializer self, Stream stream, IAsyncEnumerable<T?> values, CancellationToken cancellationToken = default)
 #pragma warning restore RS0027 // optional parameter on a method with overloads
 	{
-		GeneratedObjectConverterFacts.PreserveFactory<T>();
 		return Requires.NotNull(self).SerializeEnumerableAsync(stream, values, ResolveTypeShapeOrThrow<T>(self.ConverterCache), cancellationToken);
 	}
 
@@ -898,8 +820,6 @@ public static partial class MessagePackSerializerExtensions
 #endif
 	public static void Serialize<T, TProvider>(this MessagePackSerializer self, ref MessagePackWriter writer, in T? value, CancellationToken cancellationToken = default)
 	{
-		GeneratedObjectConverterFacts.PreserveFactory<T>();
-		GeneratedObjectConverterFacts.PreserveProviderFactories<TProvider>();
 		Requires.NotNull(self).Serialize(ref writer, value, ResolveTypeShapeOrThrow<T, TProvider>(self.ConverterCache), cancellationToken);
 	}
 
@@ -916,8 +836,6 @@ public static partial class MessagePackSerializerExtensions
 #endif
 	public static byte[] Serialize<T, TProvider>(this MessagePackSerializer self, in T? value, CancellationToken cancellationToken = default)
 	{
-		GeneratedObjectConverterFacts.PreserveFactory<T>();
-		GeneratedObjectConverterFacts.PreserveProviderFactories<TProvider>();
 		return Requires.NotNull(self).Serialize(value, ResolveTypeShapeOrThrow<T, TProvider>(self.ConverterCache), cancellationToken);
 	}
 
@@ -934,8 +852,6 @@ public static partial class MessagePackSerializerExtensions
 #endif
 	public static void Serialize<T, TProvider>(this MessagePackSerializer self, IBufferWriter<byte> writer, in T? value, CancellationToken cancellationToken = default)
 	{
-		GeneratedObjectConverterFacts.PreserveFactory<T>();
-		GeneratedObjectConverterFacts.PreserveProviderFactories<TProvider>();
 		Requires.NotNull(self).Serialize(writer, value, ResolveTypeShapeOrThrow<T, TProvider>(self.ConverterCache), cancellationToken);
 	}
 
@@ -952,8 +868,6 @@ public static partial class MessagePackSerializerExtensions
 #endif
 	public static void Serialize<T, TProvider>(this MessagePackSerializer self, Stream stream, in T? value, CancellationToken cancellationToken = default)
 	{
-		GeneratedObjectConverterFacts.PreserveFactory<T>();
-		GeneratedObjectConverterFacts.PreserveProviderFactories<TProvider>();
 		Requires.NotNull(self).Serialize(stream, value, ResolveTypeShapeOrThrow<T, TProvider>(self.ConverterCache), cancellationToken);
 	}
 
@@ -970,8 +884,6 @@ public static partial class MessagePackSerializerExtensions
 #endif
 	public static T? Deserialize<T, TProvider>(this MessagePackSerializer self, ref MessagePackReader reader, CancellationToken cancellationToken = default)
 	{
-		GeneratedObjectConverterFacts.PreserveFactory<T>();
-		GeneratedObjectConverterFacts.PreserveProviderFactories<TProvider>();
 		return Requires.NotNull(self).Deserialize(ref reader, ResolveTypeShapeOrThrow<T, TProvider>(self.ConverterCache), cancellationToken);
 	}
 
@@ -988,8 +900,6 @@ public static partial class MessagePackSerializerExtensions
 #endif
 	public static T? Deserialize<T, TProvider>(this MessagePackSerializer self, ReadOnlyMemory<byte> bytes, CancellationToken cancellationToken = default)
 	{
-		GeneratedObjectConverterFacts.PreserveFactory<T>();
-		GeneratedObjectConverterFacts.PreserveProviderFactories<TProvider>();
 		return Requires.NotNull(self).Deserialize(bytes, ResolveTypeShapeOrThrow<T, TProvider>(self.ConverterCache), cancellationToken);
 	}
 
@@ -1006,8 +916,6 @@ public static partial class MessagePackSerializerExtensions
 #endif
 	public static T? Deserialize<T, TProvider>(this MessagePackSerializer self, scoped in ReadOnlySequence<byte> bytes, CancellationToken cancellationToken = default)
 	{
-		GeneratedObjectConverterFacts.PreserveFactory<T>();
-		GeneratedObjectConverterFacts.PreserveProviderFactories<TProvider>();
 		return Requires.NotNull(self).Deserialize(bytes, ResolveTypeShapeOrThrow<T, TProvider>(self.ConverterCache), cancellationToken);
 	}
 
@@ -1024,8 +932,6 @@ public static partial class MessagePackSerializerExtensions
 #endif
 	public static T? Deserialize<T, TProvider>(this MessagePackSerializer self, Stream stream, CancellationToken cancellationToken = default)
 	{
-		GeneratedObjectConverterFacts.PreserveFactory<T>();
-		GeneratedObjectConverterFacts.PreserveProviderFactories<TProvider>();
 		return Requires.NotNull(self).Deserialize(stream, ResolveTypeShapeOrThrow<T, TProvider>(self.ConverterCache), cancellationToken);
 	}
 
@@ -1044,8 +950,6 @@ public static partial class MessagePackSerializerExtensions
 	public static ValueTask<T?> DeserializeAsync<T, TProvider>(this MessagePackSerializer self, PipeReader reader, CancellationToken cancellationToken = default)
 #pragma warning restore RS0027 // optional parameter on a method with overloads
 	{
-		GeneratedObjectConverterFacts.PreserveFactory<T>();
-		GeneratedObjectConverterFacts.PreserveProviderFactories<TProvider>();
 		return Requires.NotNull(self).DeserializeAsync(reader, ResolveTypeShapeOrThrow<T, TProvider>(self.ConverterCache), cancellationToken);
 	}
 
@@ -1064,8 +968,6 @@ public static partial class MessagePackSerializerExtensions
 	public static IAsyncEnumerable<T?> DeserializeEnumerableAsync<T, TProvider>(this MessagePackSerializer self, PipeReader reader, CancellationToken cancellationToken = default)
 #pragma warning restore RS0027 // optional parameter on a method with overloads
 	{
-		GeneratedObjectConverterFacts.PreserveFactory<T>();
-		GeneratedObjectConverterFacts.PreserveProviderFactories<TProvider>();
 		return Requires.NotNull(self).DeserializeEnumerableAsync(reader, ResolveTypeShapeOrThrow<T, TProvider>(self.ConverterCache), cancellationToken);
 	}
 
@@ -1084,9 +986,6 @@ public static partial class MessagePackSerializerExtensions
 	public static IAsyncEnumerable<TElement?> DeserializePathEnumerableAsync<T, TElement, TProvider>(this MessagePackSerializer self, PipeReader reader, MessagePackSerializer.StreamingEnumerationOptions<T, TElement> options, CancellationToken cancellationToken = default)
 #pragma warning restore RS0027 // optional parameter on a method with overloads
 	{
-		GeneratedObjectConverterFacts.PreserveFactory<T>();
-		GeneratedObjectConverterFacts.PreserveProviderFactories<TProvider>();
-		GeneratedObjectConverterFacts.PreserveFactory<TElement>();
 		return Requires.NotNull(self).DeserializePathEnumerableAsync(reader, ResolveTypeShapeOrThrow<T, TProvider>(self.ConverterCache), options, cancellationToken);
 	}
 
@@ -1105,8 +1004,6 @@ public static partial class MessagePackSerializerExtensions
 	public static ValueTask<T?> DeserializeAsync<T, TProvider>(this MessagePackSerializer self, Stream stream, CancellationToken cancellationToken = default)
 #pragma warning restore RS0027 // optional parameter on a method with overloads
 	{
-		GeneratedObjectConverterFacts.PreserveFactory<T>();
-		GeneratedObjectConverterFacts.PreserveProviderFactories<TProvider>();
 		return Requires.NotNull(self).DeserializeAsync(stream, ResolveTypeShapeOrThrow<T, TProvider>(self.ConverterCache), cancellationToken);
 	}
 
@@ -1125,8 +1022,6 @@ public static partial class MessagePackSerializerExtensions
 	public static IAsyncEnumerable<T?> DeserializeEnumerableAsync<T, TProvider>(this MessagePackSerializer self, Stream stream, CancellationToken cancellationToken = default)
 #pragma warning restore RS0027 // optional parameter on a method with overloads
 	{
-		GeneratedObjectConverterFacts.PreserveFactory<T>();
-		GeneratedObjectConverterFacts.PreserveProviderFactories<TProvider>();
 		return Requires.NotNull(self).DeserializeEnumerableAsync(stream, ResolveTypeShapeOrThrow<T, TProvider>(self.ConverterCache), cancellationToken);
 	}
 
@@ -1145,9 +1040,6 @@ public static partial class MessagePackSerializerExtensions
 	public static IAsyncEnumerable<TElement?> DeserializePathEnumerableAsync<T, TElement, TProvider>(this MessagePackSerializer self, Stream stream, MessagePackSerializer.StreamingEnumerationOptions<T, TElement> options, CancellationToken cancellationToken = default)
 #pragma warning restore RS0027 // optional parameter on a method with overloads
 	{
-		GeneratedObjectConverterFacts.PreserveFactory<T>();
-		GeneratedObjectConverterFacts.PreserveProviderFactories<TProvider>();
-		GeneratedObjectConverterFacts.PreserveFactory<TElement>();
 		return Requires.NotNull(self).DeserializePathEnumerableAsync(stream, ResolveTypeShapeOrThrow<T, TProvider>(self.ConverterCache), options, cancellationToken);
 	}
 
@@ -1164,9 +1056,6 @@ public static partial class MessagePackSerializerExtensions
 #endif
 	public static TElement? DeserializePath<T, TElement, TProvider>(this MessagePackSerializer self, ref MessagePackReader reader, in MessagePackSerializer.DeserializePathOptions<T, TElement> options, CancellationToken cancellationToken = default)
 	{
-		GeneratedObjectConverterFacts.PreserveFactory<T>();
-		GeneratedObjectConverterFacts.PreserveProviderFactories<TProvider>();
-		GeneratedObjectConverterFacts.PreserveFactory<TElement>();
 		return Requires.NotNull(self).DeserializePath(ref reader, ResolveTypeShapeOrThrow<T, TProvider>(self.ConverterCache), options, cancellationToken);
 	}
 
@@ -1183,9 +1072,6 @@ public static partial class MessagePackSerializerExtensions
 #endif
 	public static TElement? DeserializePath<T, TElement, TProvider>(this MessagePackSerializer self, ReadOnlyMemory<byte> bytes, in MessagePackSerializer.DeserializePathOptions<T, TElement> options, CancellationToken cancellationToken = default)
 	{
-		GeneratedObjectConverterFacts.PreserveFactory<T>();
-		GeneratedObjectConverterFacts.PreserveProviderFactories<TProvider>();
-		GeneratedObjectConverterFacts.PreserveFactory<TElement>();
 		return Requires.NotNull(self).DeserializePath(bytes, ResolveTypeShapeOrThrow<T, TProvider>(self.ConverterCache), options, cancellationToken);
 	}
 
@@ -1202,9 +1088,6 @@ public static partial class MessagePackSerializerExtensions
 #endif
 	public static TElement? DeserializePath<T, TElement, TProvider>(this MessagePackSerializer self, scoped in ReadOnlySequence<byte> bytes, in MessagePackSerializer.DeserializePathOptions<T, TElement> options, CancellationToken cancellationToken = default)
 	{
-		GeneratedObjectConverterFacts.PreserveFactory<T>();
-		GeneratedObjectConverterFacts.PreserveProviderFactories<TProvider>();
-		GeneratedObjectConverterFacts.PreserveFactory<TElement>();
 		return Requires.NotNull(self).DeserializePath(bytes, ResolveTypeShapeOrThrow<T, TProvider>(self.ConverterCache), options, cancellationToken);
 	}
 
@@ -1221,9 +1104,6 @@ public static partial class MessagePackSerializerExtensions
 #endif
 	public static TElement? DeserializePath<T, TElement, TProvider>(this MessagePackSerializer self, Stream stream, in MessagePackSerializer.DeserializePathOptions<T, TElement> options, CancellationToken cancellationToken = default)
 	{
-		GeneratedObjectConverterFacts.PreserveFactory<T>();
-		GeneratedObjectConverterFacts.PreserveProviderFactories<TProvider>();
-		GeneratedObjectConverterFacts.PreserveFactory<TElement>();
 		return Requires.NotNull(self).DeserializePath(stream, ResolveTypeShapeOrThrow<T, TProvider>(self.ConverterCache), options, cancellationToken);
 	}
 
@@ -1242,8 +1122,6 @@ public static partial class MessagePackSerializerExtensions
 	public static ValueTask SerializeAsync<T, TProvider>(this MessagePackSerializer self, PipeWriter writer, in T? value, CancellationToken cancellationToken = default)
 #pragma warning restore RS0027 // optional parameter on a method with overloads
 	{
-		GeneratedObjectConverterFacts.PreserveFactory<T>();
-		GeneratedObjectConverterFacts.PreserveProviderFactories<TProvider>();
 		return Requires.NotNull(self).SerializeAsync(writer, value, ResolveTypeShapeOrThrow<T, TProvider>(self.ConverterCache), cancellationToken);
 	}
 
@@ -1262,8 +1140,6 @@ public static partial class MessagePackSerializerExtensions
 	public static ValueTask SerializeAsync<T, TProvider>(this MessagePackSerializer self, Stream stream, in T? value, CancellationToken cancellationToken = default)
 #pragma warning restore RS0027 // optional parameter on a method with overloads
 	{
-		GeneratedObjectConverterFacts.PreserveFactory<T>();
-		GeneratedObjectConverterFacts.PreserveProviderFactories<TProvider>();
 		return Requires.NotNull(self).SerializeAsync(stream, value, ResolveTypeShapeOrThrow<T, TProvider>(self.ConverterCache), cancellationToken);
 	}
 
@@ -1282,8 +1158,6 @@ public static partial class MessagePackSerializerExtensions
 	public static ValueTask SerializeEnumerableAsync<T, TProvider>(this MessagePackSerializer self, PipeWriter writer, IAsyncEnumerable<T?> values, CancellationToken cancellationToken = default)
 #pragma warning restore RS0027 // optional parameter on a method with overloads
 	{
-		GeneratedObjectConverterFacts.PreserveFactory<T>();
-		GeneratedObjectConverterFacts.PreserveProviderFactories<TProvider>();
 		return Requires.NotNull(self).SerializeEnumerableAsync(writer, values, ResolveTypeShapeOrThrow<T, TProvider>(self.ConverterCache), cancellationToken);
 	}
 
@@ -1302,8 +1176,6 @@ public static partial class MessagePackSerializerExtensions
 	public static ValueTask SerializeEnumerableAsync<T, TProvider>(this MessagePackSerializer self, Stream stream, IAsyncEnumerable<T?> values, CancellationToken cancellationToken = default)
 #pragma warning restore RS0027 // optional parameter on a method with overloads
 	{
-		GeneratedObjectConverterFacts.PreserveFactory<T>();
-		GeneratedObjectConverterFacts.PreserveProviderFactories<TProvider>();
 		return Requires.NotNull(self).SerializeEnumerableAsync(stream, values, ResolveTypeShapeOrThrow<T, TProvider>(self.ConverterCache), cancellationToken);
 	}
 }

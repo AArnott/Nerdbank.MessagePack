@@ -17,7 +17,6 @@ public partial record MessagePackSerializer
 	public JsonObject GetJsonSchema<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T>()
 		where T : IShapeable<T>
 	{
-		GeneratedObjectConverterFacts.PreserveObjectFactory<T>();
 		return this.GetJsonSchema(T.GetTypeShape());
 	}
 
@@ -25,7 +24,6 @@ public partial record MessagePackSerializer
 	public JsonObject GetJsonSchema<T, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] TProvider>()
 		where TProvider : IShapeable<T>
 	{
-		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();
 		return this.GetJsonSchema(TProvider.GetTypeShape());
 	}
 
@@ -38,7 +36,6 @@ public partial record MessagePackSerializer
 	public JsonObject GetJsonSchema<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(JsonSchemaOptions options)
 		where T : IShapeable<T>
 	{
-		GeneratedObjectConverterFacts.PreserveObjectFactory<T>();
 		return this.GetJsonSchema(T.GetTypeShape(), options);
 	}
 
@@ -52,7 +49,6 @@ public partial record MessagePackSerializer
 	public JsonObject GetJsonSchema<T, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] TProvider>(JsonSchemaOptions options)
 		where TProvider : IShapeable<T>
 	{
-		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();
 		return this.GetJsonSchema(TProvider.GetTypeShape(), options);
 	}
 #endif
@@ -78,8 +74,6 @@ public partial record MessagePackSerializer
 	{
 		Requires.NotNull(provider);
 		Requires.NotNull(options);
-		GeneratedObjectConverterFacts.PreserveFactory<T>();
-		GeneratedObjectConverterFacts.PreserveProviderFactories(provider);
 		return this.GetJsonSchema(provider.GetTypeShape(typeof(T)) ?? throw new ArgumentException($"This provider had no type shape for {typeof(T)}.", nameof(provider)), options);
 	}
 

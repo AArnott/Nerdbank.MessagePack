@@ -153,8 +153,9 @@ public static class GeneratedObjectConverterFacts
 	/// </summary>
 	/// <typeparam name="T">The data type whose nested factory should be preserved.</typeparam>
 	/// <remarks>
-	/// Shape-based serializer entry points call this so JIT can discover a nested factory.
-	/// NativeAOT callers must use <see cref="PreserveObjectFactory{T}"/> so the nested factory is preserved.
+	/// Converter construction calls this so JIT can discover a nested factory.
+	/// NativeAOT callers must use a <see cref="DynamicallyAccessedMembersAttribute"/>-annotated entry point
+	/// so the nested factory is preserved for that later lookup.
 	/// </remarks>
 	public static void PreserveFactory<T>()
 		=> GeneratedObjectConverterCache<T>.EnsureInitialized();
@@ -229,7 +230,7 @@ public static class GeneratedObjectConverterFacts
 	/// <param name="arrayEncoding"><see langword="true"/> to look up the array factory; otherwise the map factory.</param>
 	/// <param name="factory">Receives the factory when one is available for the requested encoding.</param>
 	/// <returns><see langword="true"/> when a factory is available for the requested encoding.</returns>
-	[UnconditionalSuppressMessage("Trimming", "IL2091", Justification = "NativeAOT populates this cache through PreserveObjectFactory<T>() before converter construction. VisitObject cannot carry the nested-type annotation.")]
+	[UnconditionalSuppressMessage("Trimming", "IL2091", Justification = "NativeAOT preserves nested factories through DAM-annotated serializer entry points. Converter construction populates this cache before VisitObject looks it up.")]
 	public static bool TryGetPreservedFactory<T>(bool arrayEncoding, [NotNullWhen(true)] out IGeneratedObjectConverterFactory? factory)
 		=> GeneratedObjectConverterCache<T>.TryGet(arrayEncoding, out factory);
 
@@ -238,7 +239,7 @@ public static class GeneratedObjectConverterFacts
 	/// </summary>
 	/// <typeparam name="T">The data type.</typeparam>
 	/// <returns><see langword="true"/> when at least one generated factory slot is filled.</returns>
-	[UnconditionalSuppressMessage("Trimming", "IL2091", Justification = "NativeAOT populates this cache through PreserveObjectFactory<T>() before converter construction. VisitObject cannot carry the nested-type annotation.")]
+	[UnconditionalSuppressMessage("Trimming", "IL2091", Justification = "NativeAOT preserves nested factories through DAM-annotated serializer entry points. Converter construction populates this cache before VisitObject looks it up.")]
 	public static bool HasGeneratedFactory<T>()
 		=> GeneratedObjectConverterCache<T>.HasAny;
 
@@ -277,6 +278,25 @@ public static class GeneratedObjectConverterFacts
 		}
 
 		ActivatePreserveType(provider.GetType());
+	}
+
+	/// <summary>
+	/// Preserves generated factories required to construct a converter for <paramref name="shape"/>.
+	/// </summary>
+	/// <param name="shape">The shape whose converter is about to be built.</param>
+	/// <remarks>
+	/// This runs only on converter cache misses so steady-state serialization does no factory discovery.
+	/// </remarks>
+	[UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "NativeAOT preserves nested factories through DAM-annotated serializer entry points. Construction-time lookup reflects over those preserved members.")]
+	internal static void PreserveFactoriesForConstruction(ITypeShape shape)
+	{
+		Requires.NotNull(shape);
+		PreserveProviderFactories(shape.Provider);
+		ActivatePreserveType(shape.Type);
+		if (TryCreateNestedFactory(shape.Type) is IGeneratedObjectConverterFactory nested)
+		{
+			RememberFactory(shape.Type, nested);
+		}
 	}
 
 	/// <summary>

@@ -55,7 +55,6 @@ public partial record MessagePackSerializer
 	/// <inheritdoc cref="ThrowIfPreservingReferencesDuringEnumeration" path="/exception"/>
 	public ValueTask SerializeEnumerableAsync<T>(PipeWriter writer, IAsyncEnumerable<T?> values, ITypeShape<T> shape, CancellationToken cancellationToken = default)
 	{
-		GeneratedObjectConverterFacts.PreserveFactory<T>();
 		return this.SerializeEnumerableCoreAsync(writer, values, shape, this.StartingContext, cancellationToken);
 	}
 
@@ -74,7 +73,6 @@ public partial record MessagePackSerializer
 	[OverloadResolutionPriority(-1)] // prefer the CancellationToken overload when the caller passes `default`.
 	public ValueTask SerializeEnumerableAsync<T>(PipeWriter writer, IAsyncEnumerable<T?> values, ITypeShape<T> shape, SerializationContext startingContext)
 	{
-		GeneratedObjectConverterFacts.PreserveFactory<T>();
 		startingContext.ThrowIfInitialized(nameof(startingContext));
 		return this.SerializeEnumerableCoreAsync(writer, values, shape, startingContext, startingContext.CancellationToken);
 	}
@@ -97,7 +95,6 @@ public partial record MessagePackSerializer
 	/// <inheritdoc cref="ThrowIfPreservingReferencesDuringEnumeration" path="/exception"/>
 	public async ValueTask SerializeEnumerableAsync<T>(Stream stream, IAsyncEnumerable<T?> values, ITypeShape<T> shape, CancellationToken cancellationToken = default)
 	{
-		GeneratedObjectConverterFacts.PreserveFactory<T>();
 		Requires.NotNull(stream);
 		Requires.NotNull(values);
 		Requires.NotNull(shape);
@@ -134,7 +131,6 @@ public partial record MessagePackSerializer
 		Requires.NotNull(writer);
 		Requires.NotNull(values);
 		Requires.NotNull(shape);
-		GeneratedObjectConverterFacts.PreserveFactory<T>();
 
 		// Each value is an independent top-level structure. Reference ids would not round-trip through DeserializeEnumerableAsync.
 		this.ThrowIfPreservingReferencesDuringEnumeration();
