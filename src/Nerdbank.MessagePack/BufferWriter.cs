@@ -48,6 +48,11 @@ internal ref struct BufferWriter
 	private SequencePool<byte>.Rental rental;
 
 	/// <summary>
+	/// The number of bytes still in the owned writer's initial scratch array after switching to pooled segments.
+	/// </summary>
+	private int scratchPrefixLength;
+
+	/// <summary>
 	/// Initializes a new instance of the <see cref="BufferWriter"/> struct.
 	/// </summary>
 	/// <param name="output">The <see cref="IBufferWriter{T}"/> to be wrapped.</param>
@@ -106,6 +111,11 @@ internal ref struct BufferWriter
 	internal SequencePool<byte>.Rental SequenceRental => this.rental;
 
 	/// <summary>
+	/// Gets the number of bytes still in the scratch array after switching to pooled segments.
+	/// </summary>
+	internal int ScratchPrefixLength => this.scratchPrefixLength;
+
+	/// <summary>
 	/// Gets the <see cref="BufferMemoryWriter"/> underlying this writer.
 	/// </summary>
 	[UnscopedRef]
@@ -145,17 +155,18 @@ internal ref struct BufferWriter
 	[MethodImpl(MethodImplOptions.AggressiveInlining)]
 	internal void Commit()
 	{
-		// When called, we must call Advance even if this.buffered is 0,
-		// because the caller may be preparing to call GetMemory (with a larger buffer requirement).
+		// For caller-supplied writers, balance GetMemory with Advance even when no bytes were written.
 		int buffered = this.buffered;
 		if (this.usingBufferMemoryWriter)
 		{
 			this.memoryWriter.Advance(buffered);
 		}
-		else
+		else if (this.sequencePool is not null)
 		{
 			this.MigrateToSequence();
-
+		}
+		else if (buffered != 0 || !this.rental.IsActive)
+		{
 			Assumes.NotNull(this.output);
 			this.output.Advance(buffered);
 		}
@@ -273,16 +284,10 @@ internal ref struct BufferWriter
 
 	private void MigrateToSequence()
 	{
-		if (this.sequencePool is null)
-		{
-			return;
-		}
-
-		// We were writing to our private scratch memory, so we have to copy it into the actual writer.
+		Assumes.NotNull(this.sequencePool);
 		this.rental = this.sequencePool.Rent();
 		this.output = this.rental.Value;
-		Span<byte> realSpan = this.output.GetSpan(this.buffered);
-		this.segment.AsSpan(0, this.buffered).CopyTo(realSpan);
+		this.scratchPrefixLength = this.buffered;
 		this.sequencePool = null;
 	}
 }

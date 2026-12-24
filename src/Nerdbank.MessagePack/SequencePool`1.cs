@@ -140,6 +140,11 @@ internal class SequencePool<T>
 		public Sequence<T> Value => this.value ?? throw new ObjectDisposedException(nameof(Rental));
 
 		/// <summary>
+		/// Gets a value indicating whether this rental holds a sequence.
+		/// </summary>
+		internal bool IsActive => this.value is not null;
+
+		/// <summary>
 		/// Returns the recyclable object to the pool.
 		/// </summary>
 		/// <remarks>

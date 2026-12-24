@@ -12,6 +12,11 @@ namespace Nerdbank.MessagePack.Converters;
 /// <param name="elementConverter">The converter for array elements.</param>
 internal class ArrayConverter<TElement>(MessagePackConverter<TElement> elementConverter) : MessagePackConverter<TElement[]>
 {
+	/// <summary>
+	/// A value indicating whether elements may be converted while sharing this converter's context by reference rather than copying it per element.
+	/// </summary>
+	private readonly bool shareContextWithElements = elementConverter.CoreMutatesOnlyDepth;
+
 	/// <inheritdoc/>
 	public override bool PreferAsyncSerialization => true;
 
@@ -29,10 +34,23 @@ internal class ArrayConverter<TElement>(MessagePackConverter<TElement> elementCo
 		int i = 0;
 		try
 		{
-			for (; i < count; i++)
+			if (this.shareContextWithElements)
 			{
-				Grow(ref array, i, count, allowSlack: false, context);
-				array[i] = elementConverter.Read(ref reader, context)!;
+				int depth = context.MaxDepth;
+				for (; i < count; i++)
+				{
+					Grow(ref array, i, count, allowSlack: false, context);
+					array[i] = elementConverter.ReadCore(ref reader, ref context)!;
+					context.MaxDepth = depth;
+				}
+			}
+			else
+			{
+				for (; i < count; i++)
+				{
+					Grow(ref array, i, count, allowSlack: false, context);
+					array[i] = elementConverter.Read(ref reader, context)!;
+				}
 			}
 		}
 		catch (Exception ex) when (ShouldWrapSerializationException(ex, context.CancellationToken))
@@ -57,9 +75,21 @@ internal class ArrayConverter<TElement>(MessagePackConverter<TElement> elementCo
 		int i = 0;
 		try
 		{
-			for (; i < value.Length; i++)
+			if (this.shareContextWithElements)
 			{
-				elementConverter.Write(ref writer, value[i], context);
+				int depth = context.MaxDepth;
+				for (; i < value.Length; i++)
+				{
+					elementConverter.WriteCore(ref writer, value[i], ref context);
+					context.MaxDepth = depth;
+				}
+			}
+			else
+			{
+				for (; i < value.Length; i++)
+				{
+					elementConverter.Write(ref writer, value[i], context);
+				}
 			}
 		}
 		catch (Exception ex) when (ShouldWrapSerializationException(ex, context.CancellationToken))

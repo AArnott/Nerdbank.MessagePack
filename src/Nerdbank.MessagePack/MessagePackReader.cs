@@ -5,6 +5,7 @@
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 
 namespace Nerdbank.MessagePack;
 
@@ -25,8 +26,10 @@ public ref partial struct MessagePackReader
 
 	/// <inheritdoc cref="MessagePackReader(in ReadOnlySequence{byte})"/>
 	public MessagePackReader(ReadOnlyMemory<byte> msgpack)
-		: this(new ReadOnlySequence<byte>(msgpack))
+		: this()
 	{
+		// Array-backed memory is the common case, and constructing the sequence from the array avoids a type check for a MemoryManager.
+		this.streamingReader.InitializeComplete(MemoryMarshal.TryGetArray(msgpack, out ArraySegment<byte> segment) ? new ReadOnlySequence<byte>(segment.Array!, segment.Offset, segment.Count) : new ReadOnlySequence<byte>(msgpack));
 	}
 
 	/// <summary>
@@ -36,7 +39,7 @@ public ref partial struct MessagePackReader
 	public MessagePackReader(scoped in ReadOnlySequence<byte> msgpack)
 		: this()
 	{
-		this.streamingReader = new(msgpack, null, null);
+		this.streamingReader.InitializeComplete(msgpack);
 	}
 
 	/// <summary>

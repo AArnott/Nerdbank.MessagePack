@@ -1,6 +1,8 @@
 ﻿// Copyright (c) Andrew Arnott. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+#pragma warning disable SA1202 // Keep public entry points adjacent to their optimized implementations.
+
 namespace Nerdbank.MessagePack.Converters;
 
 /// <summary>
@@ -29,7 +31,12 @@ internal class ObjectMapWithNonDefaultCtorConverter<TDeclaringType, TArgumentSta
 	where TArgumentState : IArgumentState
 {
 	/// <inheritdoc/>
-	public override TDeclaringType? Read(ref MessagePackReader reader, SerializationContext context)
+#pragma warning disable NBMsgPack031 // The core implementation consumes exactly one structure.
+	public override TDeclaringType? Read(ref MessagePackReader reader, SerializationContext context) => this.ReadCore(ref reader, ref context);
+#pragma warning restore NBMsgPack031
+
+	/// <inheritdoc/>
+	internal override TDeclaringType? ReadCore(ref MessagePackReader reader, ref SerializationContext context)
 	{
 		if (reader.TryReadNil())
 		{
@@ -46,10 +53,11 @@ internal class ObjectMapWithNonDefaultCtorConverter<TDeclaringType, TArgumentSta
 			if (parameters.Readers is not null)
 			{
 				int count = reader.ReadMapHeader();
+				int hint = 0;
 				for (int i = 0; i < count; i++)
 				{
 					ReadOnlySpan<byte> propertyName = StringEncoding.ReadStringSpan(ref reader);
-					if (parameters.Readers.TryGetValue(propertyName, out DeserializableProperty<TArgumentState>? propertyReader))
+					if (parameters.Readers.TryGetValue(propertyName, ref hint, out DeserializableProperty<TArgumentState>? propertyReader))
 					{
 						propertyReader.Read(ref argState, ref reader, context);
 					}
@@ -126,6 +134,7 @@ internal class ObjectMapWithNonDefaultCtorConverter<TDeclaringType, TArgumentSta
 				// But when we run out of buffer, if the next thing to read is async, we'll read it async.
 				reader.ReturnReader(ref streamingReader);
 				int remainingEntries = mapEntries;
+				int hint = 0;
 				while (remainingEntries > 0)
 				{
 					int bufferedStructures = await reader.BufferNextStructuresAsync(1, remainingEntries * 2, context).ConfigureAwait(false);
@@ -134,7 +143,7 @@ internal class ObjectMapWithNonDefaultCtorConverter<TDeclaringType, TArgumentSta
 					for (int i = 0; i < bufferedEntries; i++)
 					{
 						ReadOnlySpan<byte> propertyName = StringEncoding.ReadStringSpan(ref syncReader);
-						if (parameters.Readers.TryGetValue(propertyName, out DeserializableProperty<TArgumentState>? propertyReader))
+						if (parameters.Readers.TryGetValue(propertyName, ref hint, out DeserializableProperty<TArgumentState>? propertyReader))
 						{
 							propertyReader.Read(ref argState, ref syncReader, context);
 						}

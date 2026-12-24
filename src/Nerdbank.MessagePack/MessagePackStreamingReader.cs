@@ -337,40 +337,55 @@ public ref partial struct MessagePackStreamingReader
 	/// <returns>The success or error code.</returns>
 	public DecodeResult TryRead(out string? value)
 	{
-		SequenceReader<byte> originalPosition = this.reader;
-
-		DecodeResult result = this.TryReadNil();
-		if (result != DecodeResult.TokenMismatch)
-		{
-			value = null;
-			return result;
-		}
-
-		result = this.TryReadStringHeader(out uint byteLength);
-		if (result != DecodeResult.Success)
-		{
-			value = null;
-			return result;
-		}
-
+		// Fast path: the header and the entire string are in the current span, so no rewind snapshot is needed.
 		ReadOnlySpan<byte> unreadSpan = this.reader.UnreadSpan;
-		if (unreadSpan.Length >= byteLength)
+		if (MessagePackPrimitives.TryReadStringHeader(unreadSpan, out uint byteLength, out int headerSize) == DecodeResult.Success
+			&& byteLength <= (uint)(unreadSpan.Length - headerSize))
 		{
-			// Fast path: all bytes to decode appear in the same span.
-			value = StringEncoding.UTF8.GetString(unreadSpan.Slice(0, checked((int)byteLength)));
-			this.Advance(byteLength);
+			value = StringEncoding.UTF8.GetString(unreadSpan.Slice(headerSize, (int)byteLength));
+			this.Advance(headerSize + byteLength);
 			return DecodeResult.Success;
 		}
-		else
+
+		return SlowPath(ref this, out value);
+
+		static DecodeResult SlowPath(ref MessagePackStreamingReader self, out string? value)
 		{
-			result = this.ReadStringSlow(byteLength, out value);
-			if (result == DecodeResult.InsufficientBuffer)
+			SequenceReader<byte> originalPosition = self.reader;
+
+			DecodeResult result = self.TryReadNil();
+			if (result != DecodeResult.TokenMismatch)
 			{
-				// Rewind the header so we can try it again.
-				this.reader = originalPosition;
+				value = null;
+				return result;
 			}
 
-			return result;
+			result = self.TryReadStringHeader(out uint byteLength);
+			if (result != DecodeResult.Success)
+			{
+				value = null;
+				return result;
+			}
+
+			ReadOnlySpan<byte> unreadSpan = self.reader.UnreadSpan;
+			if (unreadSpan.Length >= byteLength)
+			{
+				// All bytes to decode appear in the same span.
+				value = StringEncoding.UTF8.GetString(unreadSpan.Slice(0, checked((int)byteLength)));
+				self.Advance(byteLength);
+				return DecodeResult.Success;
+			}
+			else
+			{
+				result = self.ReadStringSlow(byteLength, out value);
+				if (result == DecodeResult.InsufficientBuffer)
+				{
+					// Rewind the header so we can try it again.
+					self.reader = originalPosition;
+				}
+
+				return result;
+			}
 		}
 	}
 
@@ -561,25 +576,41 @@ public ref partial struct MessagePackStreamingReader
 	/// <returns>The success or error code.</returns>
 	public DecodeResult TryReadBinary(out ReadOnlySequence<byte> value)
 	{
-		SequenceReader<byte> originalPosition = this.reader;
-		DecodeResult result = this.TryReadBinHeader(out uint length);
-		if (result != DecodeResult.Success)
+		// Fast path: the header and the entire payload are in the current span, so no rewind snapshot is needed.
+		ReadOnlySpan<byte> unreadSpan = this.reader.UnreadSpan;
+		if (MessagePackPrimitives.TryReadBinHeader(unreadSpan, out uint length, out int headerSize) == DecodeResult.Success
+			&& length <= (uint)(unreadSpan.Length - headerSize))
 		{
-			value = default;
-			return result;
+			this.Advance(headerSize, 0);
+			value = this.reader.Sequence.Slice(this.reader.Position, length);
+			this.Advance(length);
+			return DecodeResult.Success;
 		}
 
-		if (this.reader.Remaining < length)
-		{
-			// Rewind the header so we can try it again.
-			this.reader = originalPosition;
-			value = default;
-			return this.InsufficientBytes;
-		}
+		return SlowPath(ref this, out value);
 
-		value = this.reader.Sequence.Slice(this.reader.Position, length);
-		this.Advance(length);
-		return DecodeResult.Success;
+		static DecodeResult SlowPath(ref MessagePackStreamingReader self, out ReadOnlySequence<byte> value)
+		{
+			SequenceReader<byte> originalPosition = self.reader;
+			DecodeResult result = self.TryReadBinHeader(out uint length);
+			if (result != DecodeResult.Success)
+			{
+				value = default;
+				return result;
+			}
+
+			if (self.reader.Remaining < length)
+			{
+				// Rewind the header so we can try it again.
+				self.reader = originalPosition;
+				value = default;
+				return self.InsufficientBytes;
+			}
+
+			value = self.reader.Sequence.Slice(self.reader.Position, length);
+			self.Advance(length);
+			return DecodeResult.Success;
+		}
 	}
 
 	/// <summary>
@@ -589,26 +620,42 @@ public ref partial struct MessagePackStreamingReader
 	/// <returns>The success or error code.</returns>
 	public DecodeResult TryReadStringSequence(out ReadOnlySequence<byte> value)
 	{
-		SequenceReader<byte> originalPosition = this.reader;
-		DecodeResult result = this.TryReadStringHeader(out uint length);
-		if (result != DecodeResult.Success)
+		// Fast path: the header and the entire string are in the current span, so no rewind snapshot is needed.
+		ReadOnlySpan<byte> unreadSpan = this.reader.UnreadSpan;
+		if (MessagePackPrimitives.TryReadStringHeader(unreadSpan, out uint length, out int headerSize) == DecodeResult.Success
+			&& length <= (uint)(unreadSpan.Length - headerSize))
 		{
-			value = default;
-			return result;
+			this.Advance(headerSize, 0);
+			value = this.reader.Sequence.Slice(this.reader.Position, length);
+			this.Advance(length);
+			return DecodeResult.Success;
 		}
 
-		if (this.reader.Remaining < length)
+		return SlowPath(ref this, out value);
+
+		static DecodeResult SlowPath(ref MessagePackStreamingReader self, out ReadOnlySequence<byte> value)
 		{
-			// Rewind the header so we can try it again.
-			this.reader = originalPosition;
+			SequenceReader<byte> originalPosition = self.reader;
+			DecodeResult result = self.TryReadStringHeader(out uint length);
+			if (result != DecodeResult.Success)
+			{
+				value = default;
+				return result;
+			}
 
-			value = default;
-			return this.InsufficientBytes;
+			if (self.reader.Remaining < length)
+			{
+				// Rewind the header so we can try it again.
+				self.reader = originalPosition;
+
+				value = default;
+				return self.InsufficientBytes;
+			}
+
+			value = self.reader.Sequence.Slice(self.reader.Position, length);
+			self.Advance(length);
+			return DecodeResult.Success;
 		}
-
-		value = this.reader.Sequence.Slice(this.reader.Position, length);
-		this.Advance(length);
-		return DecodeResult.Success;
 	}
 
 	/// <summary>
@@ -620,36 +667,52 @@ public ref partial struct MessagePackStreamingReader
 	/// <returns>The success or error code.</returns>
 	public DecodeResult TryReadStringSpan(out bool contiguous, out ReadOnlySpan<byte> value)
 	{
-		SequenceReader<byte> oldReader = this.reader;
-		DecodeResult result = this.TryReadStringHeader(out uint length);
-		if (result != DecodeResult.Success)
+		// Fast path: the header and the entire string are in the current span, so no rewind snapshot is needed.
+		ReadOnlySpan<byte> unreadSpan = this.reader.UnreadSpan;
+		if (MessagePackPrimitives.TryReadStringHeader(unreadSpan, out uint length, out int headerSize) == DecodeResult.Success
+			&& length <= (uint)(unreadSpan.Length - headerSize))
 		{
-			value = default;
-			contiguous = false;
-			return result;
-		}
-
-		if (this.reader.Remaining < length)
-		{
-			this.reader = oldReader;
-			value = default;
-			contiguous = false;
-			return this.InsufficientBytes;
-		}
-
-		if (this.reader.CurrentSpanIndex + length <= this.reader.CurrentSpan.Length)
-		{
-			value = this.reader.CurrentSpan.Slice(this.reader.CurrentSpanIndex, checked((int)length));
-			this.Advance(length);
+			value = unreadSpan.Slice(headerSize, (int)length);
+			this.Advance(headerSize + length);
 			contiguous = true;
 			return DecodeResult.Success;
 		}
-		else
+
+		return SlowPath(ref this, out contiguous, out value);
+
+		static DecodeResult SlowPath(scoped ref MessagePackStreamingReader self, out bool contiguous, out ReadOnlySpan<byte> value)
 		{
-			this.reader = oldReader;
-			value = default;
-			contiguous = false;
-			return DecodeResult.Success;
+			SequenceReader<byte> oldReader = self.reader;
+			DecodeResult result = self.TryReadStringHeader(out uint length);
+			if (result != DecodeResult.Success)
+			{
+				value = default;
+				contiguous = false;
+				return result;
+			}
+
+			if (self.reader.Remaining < length)
+			{
+				self.reader = oldReader;
+				value = default;
+				contiguous = false;
+				return self.InsufficientBytes;
+			}
+
+			if (self.reader.CurrentSpanIndex + length <= self.reader.CurrentSpan.Length)
+			{
+				value = self.reader.CurrentSpan.Slice(self.reader.CurrentSpanIndex, checked((int)length));
+				self.Advance(length);
+				contiguous = true;
+				return DecodeResult.Success;
+			}
+			else
+			{
+				self.reader = oldReader;
+				value = default;
+				contiguous = false;
+				return DecodeResult.Success;
+			}
 		}
 	}
 
@@ -709,26 +772,43 @@ public ref partial struct MessagePackStreamingReader
 	/// <returns>The success or error code.</returns>
 	public DecodeResult TryRead(out Extension extension)
 	{
-		SequenceReader<byte> originalPosition = this.reader;
-		DecodeResult result = this.TryRead(out ExtensionHeader header);
-		if (result != DecodeResult.Success)
+		// Fast path: the header and the entire payload are in the current span, so no rewind snapshot is needed.
+		ReadOnlySpan<byte> unreadSpan = this.reader.UnreadSpan;
+		if (MessagePackPrimitives.TryReadExtensionHeader(unreadSpan, out ExtensionHeader header, out int headerSize) == DecodeResult.Success
+			&& header.Length <= (uint)(unreadSpan.Length - headerSize))
 		{
-			extension = default;
-			return result;
+			this.Advance(headerSize, 0);
+			ReadOnlySequence<byte> data = this.reader.Sequence.Slice(this.reader.Position, header.Length);
+			this.Advance(header.Length);
+			extension = new Extension(header.TypeCode, data);
+			return DecodeResult.Success;
 		}
 
-		if (this.reader.Remaining < header.Length)
-		{
-			// Rewind the header so we can try it again.
-			this.reader = originalPosition;
-			extension = default;
-			return this.InsufficientBytes;
-		}
+		return SlowPath(ref this, out extension);
 
-		ReadOnlySequence<byte> data = this.reader.Sequence.Slice(this.reader.Position, header.Length);
-		this.Advance(header.Length);
-		extension = new Extension(header.TypeCode, data);
-		return DecodeResult.Success;
+		static DecodeResult SlowPath(ref MessagePackStreamingReader self, out Extension extension)
+		{
+			SequenceReader<byte> originalPosition = self.reader;
+			DecodeResult result = self.TryRead(out ExtensionHeader header);
+			if (result != DecodeResult.Success)
+			{
+				extension = default;
+				return result;
+			}
+
+			if (self.reader.Remaining < header.Length)
+			{
+				// Rewind the header so we can try it again.
+				self.reader = originalPosition;
+				extension = default;
+				return self.InsufficientBytes;
+			}
+
+			ReadOnlySequence<byte> data = self.reader.Sequence.Slice(self.reader.Position, header.Length);
+			self.Advance(header.Length);
+			extension = new Extension(header.TypeCode, data);
+			return DecodeResult.Success;
+		}
 	}
 
 	/// <summary>
@@ -1066,6 +1146,20 @@ public ref partial struct MessagePackStreamingReader
 					return ThrowUnreachable();
 			}
 		}
+	}
+
+	/// <summary>
+	/// Initializes this (default) instance in place to decode from a complete buffer.
+	/// </summary>
+	/// <param name="sequence">The buffer to decode msgpack from.</param>
+	/// <remarks>
+	/// This is equivalent to assigning the result of <see cref="MessagePackStreamingReader(in ReadOnlySequence{byte})"/>,
+	/// but avoids constructing a temporary copy of this large struct.
+	/// </remarks>
+	internal void InitializeComplete(scoped in ReadOnlySequence<byte> sequence)
+	{
+		this.reader = new SequenceReader<byte>(sequence);
+		this.eof = true;
 	}
 
 	/// <summary>
