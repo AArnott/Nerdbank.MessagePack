@@ -2,6 +2,7 @@
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 using ObjectEncoding.Models;
+using ObjectEncoding.SameAssemblyWitness;
 using ObjectEncoding.V1Models;
 
 public partial class ObjectEncodingTests
@@ -60,6 +61,53 @@ public partial class ObjectEncodingTests
 		byte[] bytes = serializer.Serialize(value);
 		V1Person? roundtrip = serializer.Deserialize<V1Person>(bytes);
 		Assert.Equal(7, roundtrip?.Value);
+	}
+
+	[Test]
+	public void SameAssemblyWitnessAttributeSelectsCompiledEncoding()
+	{
+		MapWitnessPerson mapValue = new() { Name = "Drew" };
+		ITypeShape<MapWitnessPerson> mapShape = SameAssemblyMapWitness.GeneratedTypeShapeProvider.GetTypeShapeOrThrow<MapWitnessPerson>();
+		MessagePackSerializer mapSerializer = new();
+		byte[] mapBytes = mapSerializer.Serialize(mapValue, mapShape);
+		MessagePackReader mapReader = new(mapBytes);
+		Assert.Equal(1, mapReader.ReadMapHeader());
+
+		MessagePackSerializer arraySerializer = new() { PerfOverSchemaStability = true };
+		MessagePackSerializationException mapOnly = Assert.Throws<MessagePackSerializationException>(() => arraySerializer.Serialize(mapValue, mapShape));
+		NotSupportedException mapOnlyInner = Assert.IsType<NotSupportedException>(mapOnly.GetBaseException());
+		Assert.Contains("ObjectEncoding.Array", mapOnlyInner.Message);
+
+		ArrayWitnessPerson arrayValue = new() { Name = "Eden" };
+		ITypeShape<ArrayWitnessPerson> arrayShape = SameAssemblyArrayWitness.GeneratedTypeShapeProvider.GetTypeShapeOrThrow<ArrayWitnessPerson>();
+		byte[] arrayBytes = arraySerializer.Serialize(arrayValue, arrayShape);
+		MessagePackReader arrayReader = new(arrayBytes);
+		Assert.Equal(1, arrayReader.ReadArrayHeader());
+
+		MessagePackSerializer mapOnlySerializer = new() { IgnoreKeyAttributes = true };
+		MessagePackSerializationException arrayOnly = Assert.Throws<MessagePackSerializationException>(() => mapOnlySerializer.Serialize(arrayValue, arrayShape));
+		NotSupportedException arrayOnlyInner = Assert.IsType<NotSupportedException>(arrayOnly.GetBaseException());
+		Assert.Contains("ObjectEncoding.Map", arrayOnlyInner.Message);
+	}
+
+	[Test]
+	public void UngeneratedV1TypeAllowsRuntimeEncodingSwitchOnJit()
+	{
+		MessagePackSerializer arraySerializer = new() { PerfOverSchemaStability = true };
+		V1Person value = new() { Value = 11 };
+#if NET
+		if (!System.Runtime.CompilerServices.RuntimeFeature.IsDynamicCodeSupported)
+		{
+			MessagePackSerializationException ex = Assert.Throws<MessagePackSerializationException>(() => arraySerializer.Serialize(value));
+			Assert.IsType<NotSupportedException>(ex.GetBaseException());
+			return;
+		}
+#endif
+		byte[] bytes = arraySerializer.Serialize(value);
+		MessagePackReader reader = new(bytes);
+		Assert.Equal(1, reader.ReadArrayHeader());
+		V1Person? roundtrip = arraySerializer.Deserialize<V1Person>(bytes);
+		Assert.Equal(11, roundtrip?.Value);
 	}
 
 	[Test]

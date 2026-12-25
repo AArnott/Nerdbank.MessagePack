@@ -81,6 +81,7 @@
     <ProjectReference Include="..\ObjectEncoding.MapWitness\ObjectEncoding.MapWitness.csproj" />
     <ProjectReference Include="..\ObjectEncoding.ArrayWitness\ObjectEncoding.ArrayWitness.csproj" />
     <ProjectReference Include="..\ObjectEncoding.V1Models\ObjectEncoding.V1Models.csproj" />
+    <ProjectReference Include="..\ObjectEncoding.SameAssemblyWitness\ObjectEncoding.SameAssemblyWitness.csproj" />
   </ItemGroup>
 
   <ItemGroup Condition="'$(TargetFrameworkIdentifier)'=='.NETCoreApp'">

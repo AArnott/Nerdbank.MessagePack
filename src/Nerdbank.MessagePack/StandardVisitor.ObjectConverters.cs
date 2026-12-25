@@ -508,6 +508,325 @@ internal partial class StandardVisitor
 	}
 
 	/// <summary>
+	/// JIT-only lookup of generated encoding metadata.
+	/// </summary>
+	/// <remarks>
+	/// This type is referenced only from the dynamic-code branch of <see cref="VisitObject{T}"/>
+	/// so NativeAOT can trim the lookup, its reflection cache, and the generated encoding tables.
+	/// </remarks>
+	private static class JitGeneratedEncodingLookup
+	{
+		/// <summary>
+		/// Caches generated encoding tables discovered from loaded assemblies.
+		/// </summary>
+		private static readonly ConcurrentDictionary<Assembly, MethodInfo?> EncodingTablesByAssembly = new();
+
+		/// <summary>
+		/// Synchronizes JIT encoding metadata caches.
+		/// </summary>
+		private static readonly object CacheLock = new();
+
+		/// <summary>
+		/// Caches compiled encodings discovered for a data type and shape provider.
+		/// </summary>
+		private static Dictionary<(Type DataType, Type? ProviderType), ObjectEncoding>? compiledEncodingsByType;
+
+		/// <summary>
+		/// The current thread's object-converter visit depth.
+		/// </summary>
+		[ThreadStatic]
+		private static int objectVisitDepth;
+
+		/// <summary>
+		/// Gets a value indicating whether encoding metadata caches are enabled.
+		/// </summary>
+		/// <remarks>
+		/// Caching stays off during the first object-converter graph so process cold start
+		/// does not JIT dictionary caches. Later converter reconstructions reuse the caches.
+		/// </remarks>
+		private static bool cachingEnabled;
+
+		/// <summary>
+		/// Records the start of an object converter visit.
+		/// </summary>
+		internal static void EnterObjectVisit() => objectVisitDepth++;
+
+		/// <summary>
+		/// Records the end of an object converter visit and enables metadata caches after the root visit.
+		/// </summary>
+		internal static void ExitObjectVisit()
+		{
+			if (--objectVisitDepth == 0)
+			{
+				cachingEnabled = true;
+			}
+		}
+
+		/// <summary>
+		/// Throws when a v2-generated type does not support the encoding requested by the serializer.
+		/// </summary>
+		/// <typeparam name="T">The object type.</typeparam>
+		/// <param name="objectShape">The object shape being visited.</param>
+		/// <param name="arrayEncoding"><see langword="true"/> when array encoding was requested.</param>
+		/// <remarks>
+		/// The common path reads <see cref="GeneratedMessagePackObjectEncodingAttribute"/> from the data type.
+		/// Generated encoding tables are consulted for types that cannot host that attribute, including
+		/// external types shaped by a witness in another assembly.
+		/// </remarks>
+		internal static void ThrowIfRequestedEncodingUnsupported<T>(IObjectTypeShape<T> objectShape, bool arrayEncoding)
+		{
+			ObjectEncoding requested = arrayEncoding ? ObjectEncoding.Array : ObjectEncoding.Map;
+			Type? providerType = objectShape.Provider?.GetType();
+			Assembly? providerAssembly = providerType?.Assembly;
+			ObjectEncoding compiled = GetOrAddCompiledEncodings<T>(providerType, providerAssembly);
+			if (compiled != ObjectEncoding.Default && (compiled & requested) == 0)
+			{
+				compiled |= GetEncodingsFromOtherAssemblies(typeof(T), providerAssembly);
+				if ((compiled & requested) == 0)
+				{
+					throw CreateMissingEncodingException<T>(arrayEncoding);
+				}
+			}
+		}
+
+		/// <summary>
+		/// Gets cached compiled encodings for <typeparamref name="T"/>.
+		/// </summary>
+		/// <typeparam name="T">The object type.</typeparam>
+		/// <param name="providerType">The shape provider type, if any.</param>
+		/// <param name="providerAssembly">The shape provider assembly, if any.</param>
+		/// <returns>The compiled encodings, or <see cref="ObjectEncoding.Default"/> when the type has no v2 metadata.</returns>
+		private static ObjectEncoding GetOrAddCompiledEncodings<T>(Type? providerType, Assembly? providerAssembly)
+		{
+			(Type DataType, Type? ProviderType) cacheKey = (typeof(T), providerType);
+			if (cachingEnabled)
+			{
+				lock (CacheLock)
+				{
+					if (compiledEncodingsByType is not null && compiledEncodingsByType.TryGetValue(cacheKey, out ObjectEncoding cached))
+					{
+						return cached;
+					}
+				}
+			}
+
+			ObjectEncoding compiled = ReadCompiledEncodings<T>(providerAssembly);
+			if (cachingEnabled && !IsCollectible(typeof(T)) && (providerType is null || !IsCollectible(providerType)))
+			{
+				lock (CacheLock)
+				{
+					compiledEncodingsByType ??= new();
+					compiledEncodingsByType[cacheKey] = compiled;
+				}
+			}
+
+			return compiled;
+		}
+
+		/// <summary>
+		/// Reads the encodings compiled for <typeparamref name="T"/>.
+		/// </summary>
+		/// <typeparam name="T">The object type.</typeparam>
+		/// <param name="providerAssembly">The shape provider assembly, if any.</param>
+		/// <returns>The compiled encodings, or <see cref="ObjectEncoding.Default"/> when the type has no v2 metadata.</returns>
+		private static ObjectEncoding ReadCompiledEncodings<T>(Assembly? providerAssembly)
+		{
+			ObjectEncoding generated = ReadGeneratedEncodings(typeof(T));
+			if (generated != ObjectEncoding.Default)
+			{
+				return generated;
+			}
+
+			if (TryGetGeneratedEncodings(typeof(T).Assembly, typeof(T), out ObjectEncoding typeAssemblyEncodings))
+			{
+				return typeAssemblyEncodings;
+			}
+
+			if (providerAssembly is not null &&
+				providerAssembly != typeof(T).Assembly &&
+				TryGetGeneratedEncodings(providerAssembly, typeof(T), out ObjectEncoding providerAssemblyEncodings))
+			{
+				return providerAssemblyEncodings;
+			}
+
+			return ObjectEncoding.Default;
+		}
+
+		/// <summary>
+		/// Reads the generator-emitted compiled encoding attribute from <paramref name="type"/>.
+		/// </summary>
+		/// <param name="type">The data type.</param>
+		/// <returns>The compiled encodings, or <see cref="ObjectEncoding.Default"/>.</returns>
+		private static ObjectEncoding ReadGeneratedEncodings(Type type)
+		{
+			ObjectEncoding encodings = ReadGeneratedEncodingsFromType(type);
+			if (encodings != ObjectEncoding.Default)
+			{
+				return encodings;
+			}
+
+			if (type.IsGenericType && !type.IsGenericTypeDefinition)
+			{
+				return ReadGeneratedEncodingsFromType(type.GetGenericTypeDefinition());
+			}
+
+			return ObjectEncoding.Default;
+		}
+
+		/// <summary>
+		/// Reads the generator-emitted compiled encoding attribute declared on <paramref name="type"/>.
+		/// </summary>
+		/// <param name="type">The type to inspect.</param>
+		/// <returns>The compiled encodings, or <see cref="ObjectEncoding.Default"/>.</returns>
+		private static ObjectEncoding ReadGeneratedEncodingsFromType(Type type)
+		{
+			foreach (GeneratedMessagePackObjectEncodingAttribute attribute in type.GetCustomAttributes(typeof(GeneratedMessagePackObjectEncodingAttribute), inherit: false))
+			{
+				if (attribute.Encoding is ObjectEncoding.Map or ObjectEncoding.Array or ObjectEncoding.Both)
+				{
+					return attribute.Encoding;
+				}
+			}
+
+			return ObjectEncoding.Default;
+		}
+
+		/// <summary>
+		/// Unions compiled encodings for <paramref name="dataType"/> from other loaded assemblies.
+		/// </summary>
+		/// <param name="dataType">The data type.</param>
+		/// <param name="providerAssembly">The shape provider assembly, if any.</param>
+		/// <returns>The encodings discovered in other assemblies.</returns>
+		private static ObjectEncoding GetEncodingsFromOtherAssemblies(Type dataType, Assembly? providerAssembly)
+		{
+			ObjectEncoding combined = 0;
+			foreach (Assembly assembly in AppDomain.CurrentDomain.GetAssemblies())
+			{
+				if (assembly == dataType.Assembly || assembly == providerAssembly || IsFrameworkAssembly(assembly))
+				{
+					continue;
+				}
+
+				if (TryGetGeneratedEncodings(assembly, dataType, out ObjectEncoding found))
+				{
+					combined |= found;
+				}
+			}
+
+			return combined;
+		}
+
+		/// <summary>
+		/// Looks up compiled encodings for <paramref name="dataType"/> in one assembly.
+		/// </summary>
+		/// <param name="assembly">The assembly to inspect.</param>
+		/// <param name="dataType">The data type.</param>
+		/// <param name="encodings">Receives the compiled encodings when the assembly has them.</param>
+		/// <returns><see langword="true"/> when the assembly compiled encodings for the type.</returns>
+		[UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "JIT encoding lookup runs only when dynamic code is supported.")]
+		[UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "The generated encoding table is emitted by this library's source generator.")]
+		[UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "The generated encoding table is emitted by this library's source generator.")]
+		private static bool TryGetGeneratedEncodings(Assembly assembly, Type dataType, out ObjectEncoding encodings)
+		{
+			encodings = default;
+			if (assembly.IsDynamic)
+			{
+				return false;
+			}
+
+			MethodInfo? tryGet = GetEncodingTableMethod(assembly);
+			if (tryGet is null)
+			{
+				return false;
+			}
+
+			object?[] args = [dataType, null];
+			if (tryGet.Invoke(null, args) is true)
+			{
+				encodings = (ObjectEncoding)args[1]!;
+				return true;
+			}
+
+			return false;
+		}
+
+		/// <summary>
+		/// Gets the generated encoding-table lookup method for <paramref name="assembly"/>, if one exists.
+		/// </summary>
+		/// <param name="assembly">The assembly to inspect.</param>
+		/// <returns>The lookup method, or <see langword="null"/> when the assembly has no encoding table.</returns>
+		[UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "JIT encoding lookup runs only when dynamic code is supported.")]
+		[UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "The generated encoding table is emitted by this library's source generator.")]
+		[UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "The generated encoding table is emitted by this library's source generator.")]
+		private static MethodInfo? GetEncodingTableMethod(Assembly assembly)
+		{
+			if (assembly.IsDynamic)
+			{
+				return null;
+			}
+
+			if (IsCollectible(assembly))
+			{
+				Type? collectibleTableType = assembly.GetType("Nerdbank.MessagePack.Generated.ObjectConverterEncodings", throwOnError: false);
+				return collectibleTableType?.GetMethod("TryGet", BindingFlags.NonPublic | BindingFlags.Static);
+			}
+
+			return EncodingTablesByAssembly.GetOrAdd(assembly, static asm =>
+			{
+				if (IsFrameworkAssembly(asm))
+				{
+					return null;
+				}
+
+				Type? tableType = asm.GetType("Nerdbank.MessagePack.Generated.ObjectConverterEncodings", throwOnError: false);
+				return tableType?.GetMethod("TryGet", BindingFlags.NonPublic | BindingFlags.Static);
+			});
+		}
+
+		/// <summary>
+		/// Returns whether <paramref name="type"/> is collectible and must not be stored in a static cache.
+		/// </summary>
+		/// <param name="type">The type to inspect.</param>
+		/// <returns><see langword="true"/> when the type is collectible.</returns>
+		private static bool IsCollectible(Type type)
+		{
+#if NET
+			return type.IsCollectible;
+#else
+			return type.Assembly.IsDynamic;
+#endif
+		}
+
+		/// <summary>
+		/// Returns whether <paramref name="assembly"/> is collectible and must not be stored in a static cache.
+		/// </summary>
+		/// <param name="assembly">The assembly to inspect.</param>
+		/// <returns><see langword="true"/> when the assembly is collectible.</returns>
+		private static bool IsCollectible(Assembly assembly)
+		{
+#if NET
+			return assembly.IsCollectible;
+#else
+			return assembly.IsDynamic;
+#endif
+		}
+
+		/// <summary>
+		/// Returns whether <paramref name="assembly"/> is a framework assembly that cannot contain generated encoding tables.
+		/// </summary>
+		/// <param name="assembly">The assembly to inspect.</param>
+		/// <returns><see langword="true"/> when the assembly is a framework assembly.</returns>
+		private static bool IsFrameworkAssembly(Assembly assembly)
+		{
+			string? name = assembly.GetName().Name;
+			return name is not null &&
+				(name.StartsWith("System.", StringComparison.Ordinal) ||
+				name.StartsWith("Microsoft.", StringComparison.Ordinal) ||
+				name is "System" or "mscorlib" or "netstandard" or "WindowsBase");
+		}
+	}
+
+	/// <summary>
 	/// Constructs map-encoding converters for constructors without referencing array converters.
 	/// </summary>
 	private sealed class MapConstructorConverterVisitor(StandardVisitor owner) : TypeShapeVisitor

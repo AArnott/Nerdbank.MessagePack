@@ -70,9 +70,27 @@ internal partial class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc, IGene
 		// Converter construction is encoding-specific so NativeAOT can link only the map or array converter a type needs.
 		// Generated factories call BuildMapObjectConverter/BuildArrayObjectConverter directly.
 		// Unshaped types use a reflection fallback that does not statically close both generic converters.
+		// JIT runtimes skip factory preservation and instantiation, then build the requested converter directly
+		// after consulting lightweight generated encoding metadata so NativeAOT encoding limits still apply.
 		ConverterResult converter;
 		bool arrayEncoding = this.UseArrayEncoding(objectShape);
-		if (TryGetGeneratedFactory(objectShape, arrayEncoding, out IGeneratedObjectConverterFactory? factory))
+		if (DynamicCodeSupported)
+		{
+			JitGeneratedEncodingLookup.EnterObjectVisit();
+			try
+			{
+				JitGeneratedEncodingLookup.ThrowIfRequestedEncodingUnsupported(objectShape, arrayEncoding);
+
+				converter = (ConverterResult)(arrayEncoding
+					? this.BuildArrayObjectConverter(objectShape)
+					: this.BuildMapObjectConverter(objectShape))!;
+			}
+			finally
+			{
+				JitGeneratedEncodingLookup.ExitObjectVisit();
+			}
+		}
+		else if (TryGetGeneratedFactory(objectShape, arrayEncoding, out IGeneratedObjectConverterFactory? factory))
 		{
 			converter = (ConverterResult)factory.Create(this, objectShape)!;
 		}

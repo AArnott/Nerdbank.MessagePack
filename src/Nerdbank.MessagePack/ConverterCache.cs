@@ -114,6 +114,16 @@ internal class ConverterCache(SerializerConfiguration configuration)
 	internal IUnionTypeAliasProvider? UnionTypeAliasProvider => configuration.UnionTypeAliasProvider;
 
 	/// <summary>
+	/// Gets a value indicating whether reflection-based generic instantiation is available.
+	/// </summary>
+	private static bool DynamicCodeSupported =>
+#if NET
+		RuntimeFeature.IsDynamicCodeSupported;
+#else
+		true;
+#endif
+
+	/// <summary>
 	/// Gets all the converters this instance knows about so far.
 	/// </summary>
 	private ProviderCaches CachedConverters
@@ -541,7 +551,11 @@ internal class ConverterCache(SerializerConfiguration configuration)
 				}
 
 				// Preserve generated factories only when a converter is actually constructed.
-				GeneratedObjectConverterFacts.PreserveFactoriesForConstruction(typeShape);
+				// JIT runtimes discover encodings from generated metadata and do not need factory preservation.
+				if (!DynamicCodeSupported)
+				{
+					GeneratedObjectConverterFacts.PreserveFactoriesForConstruction(typeShape);
+				}
 
 				// Uses optimistic concurrency when committing values to the cache, as TypeCache does.
 				while (true)
@@ -640,8 +654,12 @@ internal class ConverterCache(SerializerConfiguration configuration)
 					return value;
 				}
 
-				GeneratedObjectConverterFacts.PreserveFactory<T>();
-				GeneratedObjectConverterFacts.PreserveProviderFactories(typeShape.Provider);
+				if (!DynamicCodeSupported)
+				{
+					GeneratedObjectConverterFacts.PreserveFactory<T>();
+					GeneratedObjectConverterFacts.PreserveProviderFactories(typeShape.Provider);
+				}
+
 				return typeShape.Invoke(this.Visitor!, state);
 			}
 		}

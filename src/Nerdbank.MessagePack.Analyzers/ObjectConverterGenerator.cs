@@ -207,6 +207,44 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 		source.AppendLine("			return false;");
 		source.AppendLine("		}");
 		source.AppendLine("	}");
+		source.AppendLine();
+		source.AppendLine("	/// <summary>");
+		source.AppendLine("	/// Lightweight encoding metadata used by JIT runtimes to emulate NativeAOT encoding limits.");
+		source.AppendLine("	/// </summary>");
+		source.AppendLine("	/// <remarks>");
+		source.AppendLine("	/// This table reports compiled encodings without referencing generated converter factories,");
+		source.AppendLine("	/// so a JIT serializer can reject an unsupported encoding without instantiating those factories.");
+		source.AppendLine("	/// </remarks>");
+		source.AppendLine("	internal static class ObjectConverterEncodings");
+		source.AppendLine("	{");
+		source.AppendLine("		/// <summary>");
+		source.AppendLine("		/// Looks up the encodings compiled for <paramref name=\"dataType\"/>.");
+		source.AppendLine("		/// </summary>");
+		source.AppendLine("		/// <param name=\"dataType\">The data type.</param>");
+		source.AppendLine("		/// <param name=\"encodings\">Receives the compiled encodings when this assembly generated them.</param>");
+		source.AppendLine("		/// <returns><see langword=\"true\"/> when this assembly compiled encodings for the type.</returns>");
+		source.AppendLine("		internal static bool TryGet(Type dataType, out ObjectEncoding encodings)");
+		source.AppendLine("		{");
+		source.AppendLine("			if (dataType is null)");
+		source.AppendLine("			{");
+		source.AppendLine("				encodings = default;");
+		source.AppendLine("				return false;");
+		source.AppendLine("			}");
+		source.AppendLine();
+		for (int i = 0; i < types.Count; i++)
+		{
+			source.AppendLine($"			if (dataType == typeof({types[i].TypeName}))");
+			source.AppendLine("			{");
+			source.AppendLine($"				encodings = ObjectEncoding.{types[i].Encodings};");
+			source.AppendLine("				return true;");
+			source.AppendLine("			}");
+			source.AppendLine();
+		}
+
+		source.AppendLine("			encodings = default;");
+		source.AppendLine("			return false;");
+		source.AppendLine("		}");
+		source.AppendLine("	}");
 		source.AppendLine("}");
 		source.AppendLine();
 
@@ -428,6 +466,11 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 		int indent = namespaceName is null ? 0 : 1;
 		foreach (INamedTypeSymbol containingType in containingTypes)
 		{
+			if (SymbolEqualityComparer.Default.Equals(containingType, type))
+			{
+				source.AppendLine($"{new string('\t', indent)}[global::Nerdbank.MessagePack.GeneratedMessagePackObjectEncodingAttribute(global::Nerdbank.MessagePack.ObjectEncoding.{encodings})]");
+			}
+
 			source.AppendLine($"{new string('\t', indent)}{GetPartialTypeDeclaration(containingType)}");
 			source.AppendLine($"{new string('\t', indent)}{{");
 			indent++;

@@ -376,6 +376,10 @@ public class ObjectConverterGeneratorTests
 		Assert.Contains("BuildArrayObjectConverter<global::Sample.ExternalPerson>", source);
 		Assert.DoesNotContain("BuildMapObjectConverter<global::Sample.ExternalPerson>", source);
 		Assert.Contains("ObjectEncoding.Array", source);
+		Assert.Contains("internal static class ObjectConverterEncodings", source);
+		Assert.Contains("typeof(global::Sample.ExternalPerson)", source);
+		Assert.Contains("encodings = ObjectEncoding.Array;", source);
+		Assert.DoesNotContain("GeneratedMessagePackObjectEncodingAttribute", source);
 	}
 
 	[Test]
@@ -398,14 +402,26 @@ public class ObjectConverterGeneratorTests
 		Assert.Contains("partial struct PointStruct", source);
 		Assert.Contains("partial union Pet", source);
 		Assert.Contains("private sealed new class __MessagePackFactory", source);
+		Assert.Contains("GeneratedMessagePackObjectEncodingAttribute(global::Nerdbank.MessagePack.ObjectEncoding.Map)", source);
 		Assert.DoesNotContain("[ModuleInitializer]", source);
 		Assert.DoesNotContain("static ObjectConverterCatalog()", source);
+		Assert.Contains("internal static class ObjectConverterEncodings", source);
+		Assert.Contains("encodings = ObjectEncoding.Map;", source);
+		Assert.Contains("encodings = ObjectEncoding.Array;", source);
 
 		int catalogStart = source.IndexOf("public bool TryGetFactory(Type dataType", StringComparison.Ordinal);
 		int catalogEnd = source.IndexOf("public bool TryGetFactory<T>", catalogStart, StringComparison.Ordinal);
 		string typeLookup = source[catalogStart..catalogEnd];
 		Assert.Contains("TryGetRegisteredFactory", typeLookup);
 		Assert.DoesNotContain("Factory0", typeLookup);
+
+		int encodingsStart = source.IndexOf("internal static bool TryGet(Type dataType, out ObjectEncoding encodings)", StringComparison.Ordinal);
+		int encodingsEnd = source.IndexOf("internal sealed class Factory0", encodingsStart, StringComparison.Ordinal);
+		string encodingsLookup = source[encodingsStart..encodingsEnd];
+		Assert.Contains("typeof(global::Sample.MapPerson)", encodingsLookup);
+		Assert.DoesNotContain("Factory0", encodingsLookup);
+		Assert.DoesNotContain("BuildMapObjectConverter", encodingsLookup);
+		Assert.DoesNotContain("BuildArrayObjectConverter", encodingsLookup);
 	}
 
 	private static async Task<string> GenerateAsync(string source, string assemblyName, bool includeLibrary = true, CSharpCompilation? referencedCompilation = null)
