@@ -66,6 +66,9 @@ public partial class ObjectEncodingTests
 	[Test]
 	public void SameAssemblyWitnessAttributeSelectsCompiledEncoding()
 	{
+		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<SameAssemblyMapWitness>();
+		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<SameAssemblyArrayWitness>();
+
 		MapWitnessPerson mapValue = new() { Name = "Drew" };
 		ITypeShape<MapWitnessPerson> mapShape = SameAssemblyMapWitness.GeneratedTypeShapeProvider.GetTypeShapeOrThrow<MapWitnessPerson>();
 		MessagePackSerializer mapSerializer = new();
