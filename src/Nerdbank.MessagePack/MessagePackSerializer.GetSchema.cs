@@ -1,6 +1,7 @@
 ﻿// Copyright (c) Andrew Arnott. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+using System.Diagnostics.CodeAnalysis;
 using System.Text.Json.Nodes;
 using Microsoft;
 
@@ -13,12 +14,18 @@ public partial record MessagePackSerializer
 {
 #if NET
 	/// <inheritdoc cref="MessagePackSerializerExtensions.GetJsonSchema{T}(MessagePackSerializer)"/>
-	public JsonObject GetJsonSchema<T>()
-		where T : IShapeable<T> => this.GetJsonSchema(T.GetTypeShape());
+	public JsonObject GetJsonSchema<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T>()
+		where T : IShapeable<T>
+	{
+		return this.GetJsonSchema(T.GetTypeShape());
+	}
 
 	/// <inheritdoc cref="MessagePackSerializerExtensions.GetJsonSchema{T, TProvider}(MessagePackSerializer)"/>
-	public JsonObject GetJsonSchema<T, TProvider>()
-		where TProvider : IShapeable<T> => this.GetJsonSchema(TProvider.GetTypeShape());
+	public JsonObject GetJsonSchema<T, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] TProvider>()
+		where TProvider : IShapeable<T>
+	{
+		return this.GetJsonSchema(TProvider.GetTypeShape());
+	}
 
 	/// <summary>
 	/// Creates a JSON Schema using the specified options.
@@ -26,8 +33,11 @@ public partial record MessagePackSerializer
 	/// <typeparam name="T">The self-describing type whose schema should be produced.</typeparam>
 	/// <param name="options">The schema generation options.</param>
 	/// <returns>The JSON Schema document.</returns>
-	public JsonObject GetJsonSchema<T>(JsonSchemaOptions options)
-		where T : IShapeable<T> => this.GetJsonSchema(T.GetTypeShape(), options);
+	public JsonObject GetJsonSchema<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(JsonSchemaOptions options)
+		where T : IShapeable<T>
+	{
+		return this.GetJsonSchema(T.GetTypeShape(), options);
+	}
 
 	/// <summary>
 	/// Creates a JSON Schema using the specified options.
@@ -36,8 +46,11 @@ public partial record MessagePackSerializer
 	/// <typeparam name="TProvider">The witness type that provides the shape for <typeparamref name="T"/>.</typeparam>
 	/// <param name="options">The schema generation options.</param>
 	/// <returns>The JSON Schema document.</returns>
-	public JsonObject GetJsonSchema<T, TProvider>(JsonSchemaOptions options)
-		where TProvider : IShapeable<T> => this.GetJsonSchema(TProvider.GetTypeShape(), options);
+	public JsonObject GetJsonSchema<T, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] TProvider>(JsonSchemaOptions options)
+		where TProvider : IShapeable<T>
+	{
+		return this.GetJsonSchema(TProvider.GetTypeShape(), options);
+	}
 #endif
 
 	/// <summary>

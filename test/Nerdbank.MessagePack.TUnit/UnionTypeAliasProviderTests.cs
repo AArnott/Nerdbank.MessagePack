@@ -15,6 +15,11 @@ public partial class UnionTypeAliasProviderTests : MessagePackSerializerTestBase
 	[Test, MatrixDataSource]
 	public async Task CustomAliases(bool async, bool integerAliases, bool discriminatorObjects, bool perfOverSchemaStability, bool useMapping)
 	{
+		if (perfOverSchemaStability)
+		{
+			SkipIfNativeAotCannotSwitchObjectEncoding();
+		}
+
 		DerivedTypeIdentifier numberAlias = integerAliases ? new(-73) : new("stable.number");
 		DerivedTypeIdentifier textAlias = integerAliases ? new(74) : new("stable.text");
 		IUnionTypeAliasProvider provider;
@@ -374,7 +379,7 @@ public partial class UnionTypeAliasProviderTests : MessagePackSerializerTestBase
 		=> TypeShapeResolver.ResolveDynamicOrThrow<T>();
 #endif
 
-	private sealed class ShapeAliasProvider : IUnionTypeAliasProvider
+	private sealed partial class ShapeAliasProvider : IUnionTypeAliasProvider
 	{
 		public int Calls { get; private set; }
 
@@ -404,9 +409,9 @@ public partial class UnionTypeAliasProviderTests : MessagePackSerializerTestBase
 	[GenerateShape, DerivedTypeShape(typeof(Dog))]
 	public partial record Animal(string Name);
 
-	public record Dog(string Name) : Animal(Name);
+	public partial record Dog(string Name) : Animal(Name);
 
-	public sealed record InvalidOtpError(int RemainingAttempts)
+	public sealed partial record InvalidOtpError(int RemainingAttempts)
 #if NET
 		: IError
 #endif
@@ -414,7 +419,7 @@ public partial class UnionTypeAliasProviderTests : MessagePackSerializerTestBase
 		public static string Name => "Shenas.InvalidOtpError";
 	}
 
-	public sealed record UserNotFoundError
+	public sealed partial record UserNotFoundError
 #if NET
 		: IError
 #endif

@@ -4,6 +4,7 @@
 #pragma warning disable RS0026 // optional parameter on a method with overloads
 
 using System.Collections.Immutable;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.IO.Pipelines;
 using System.Linq.Expressions;
@@ -414,7 +415,9 @@ public partial record MessagePackSerializer
 	/// <param name="cancellationToken">A cancellation token.</param>
 	/// <returns>A task that tracks the async serialization.</returns>
 	public ValueTask SerializeAsync<T>(PipeWriter writer, T? value, ITypeShape<T> shape, CancellationToken cancellationToken = default)
-		=> this.SerializeCoreAsync(writer, value, shape, this.StartingContext, cancellationToken);
+	{
+		return this.SerializeCoreAsync(writer, value, shape, this.StartingContext, cancellationToken);
+	}
 
 	/// <summary>
 	/// Serializes a value using the given <see cref="PipeWriter"/> and a caller-supplied starting context.
@@ -454,7 +457,9 @@ public partial record MessagePackSerializer
 	/// <param name="cancellationToken">A cancellation token.</param>
 	/// <returns>The deserialized value.</returns>
 	public ValueTask<T?> DeserializeAsync<T>(PipeReader reader, ITypeShape<T> shape, CancellationToken cancellationToken = default)
-		=> this.DeserializeCoreAsync(reader, shape, this.StartingContext, cancellationToken);
+	{
+		return this.DeserializeCoreAsync(reader, shape, this.StartingContext, cancellationToken);
+	}
 
 	/// <summary>
 	/// Deserializes a value from a <see cref="PipeReader"/> using a caller-supplied starting context.
@@ -816,11 +821,15 @@ public partial record MessagePackSerializer
 #pragma warning disable CS1573 // Parameter has no matching param tag in the XML comment (but other parameters do)
 	public IAsyncEnumerable<TElement?> DeserializePathEnumerableAsync<T, TElement>(PipeReader reader, ITypeShape<T> shape, StreamingEnumerationOptions<T, TElement> options, CancellationToken cancellationToken = default)
 #pragma warning restore CS1573 // Parameter has no matching param tag in the XML comment (but other parameters do)
-		=> this.DeserializePathEnumerableCoreAsync(Requires.NotNull(reader), Requires.NotNull(shape), Requires.NotNull(options), cancellationToken);
+	{
+		return this.DeserializePathEnumerableCoreAsync(Requires.NotNull(reader), Requires.NotNull(shape), Requires.NotNull(options), cancellationToken);
+	}
 
 	/// <inheritdoc cref="DeserializePathCore{T, TElement}(ref MessagePackReader, ITypeShape{T}, DeserializePathOptions{T, TElement}, CancellationToken)"/>
 	public TElement? DeserializePath<T, TElement>(ref MessagePackReader reader, ITypeShape<T> shape, in DeserializePathOptions<T, TElement> options, CancellationToken cancellationToken = default)
-		=> this.DeserializePathCore(ref reader, Requires.NotNull(shape), options, cancellationToken);
+	{
+		return this.DeserializePathCore(ref reader, Requires.NotNull(shape), options, cancellationToken);
+	}
 
 	/// <summary>
 	/// Gets a converter for a given type shape.

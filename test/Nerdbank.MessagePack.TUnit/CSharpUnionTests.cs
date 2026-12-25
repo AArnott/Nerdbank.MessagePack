@@ -19,6 +19,11 @@ using PolyType.Tests;
 /// </remarks>
 public partial class CSharpUnionTests : MessagePackSerializerTestBase
 {
+	public CSharpUnionTests()
+	{
+		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<ExternalUnionWitness>();
+	}
+
 	[Test]
 	[Arguments("instance")]
 	[Arguments("type")]
@@ -105,6 +110,7 @@ public partial class CSharpUnionTests : MessagePackSerializerTestBase
 	[Test]
 	public void PerfOverSchemaStability_UsesIntegerTags()
 	{
+		SkipIfNativeAotCannotSwitchObjectEncoding();
 		this.Serializer = this.Serializer with { PerfOverSchemaStability = true };
 		CSharpHierarchyUnion result = this.Roundtrip(new CSharpHierarchyUnion(new CSharpDog("Rover", 10)));
 		Assert.Equal(new CSharpDog("Rover", 10), result.Value);
@@ -760,6 +766,8 @@ public partial class CSharpUnionTests : MessagePackSerializerTestBase
 			input = union;
 		}
 
+		GeneratedObjectConverterFacts.PreserveObjectFactory<NullableReferences>();
+		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<OptionalUnionWitness>();
 		ITypeShape<NullableReferences?> shape = (ITypeShape<NullableReferences?>)OptionalUnionWitness.GeneratedTypeShapeProvider.GetTypeShapeOrThrow(typeof(NullableReferences?));
 		if (present)
 		{
@@ -862,7 +870,7 @@ public partial class CSharpUnionTests : MessagePackSerializerTestBase
 		Assert.Same(result.First.Value, result.Second.Value);
 	}
 
-	public class IntOrBoolConverter : MessagePackConverter<IntOrBool>
+	public partial class IntOrBoolConverter : MessagePackConverter<IntOrBool>
 	{
 		public override IntOrBool Read(ref MessagePackReader reader, SerializationContext context)
 			=> reader.NextMessagePackType == MessagePackType.Boolean ? new(reader.ReadBoolean()) : new(reader.ReadInt32());
@@ -883,7 +891,7 @@ public partial class CSharpUnionTests : MessagePackSerializerTestBase
 		}
 	}
 
-	public class StringEncodedIntConverter : MessagePackConverter<int>
+	public partial class StringEncodedIntConverter : MessagePackConverter<int>
 	{
 		public override int Read(ref MessagePackReader reader, SerializationContext context) => int.Parse(reader.ReadString()!, System.Globalization.CultureInfo.InvariantCulture);
 
@@ -1088,11 +1096,11 @@ public partial class CSharpUnionTests : MessagePackSerializerTestBase
 		public object? Value { get; }
 	}
 
-	public record Cat(string Name, int MeowPitch);
+	public partial record Cat(string Name, int MeowPitch);
 
-	public record Dog(string Name, int BarkVolume);
+	public partial record Dog(string Name, int BarkVolume);
 
-	public record Apple(int Seeds);
+	public partial record Apple(int Seeds);
 
 	[GenerateShape]
 	public partial class Household
@@ -1147,7 +1155,7 @@ public partial class CSharpUnionTests : MessagePackSerializerTestBase
 		public NullableClassUnion? Second { get; set; }
 	}
 
-	private class IntOrBoolConverterFactory : IMessagePackConverterFactory
+	private partial class IntOrBoolConverterFactory : IMessagePackConverterFactory
 	{
 		public MessagePackConverter? CreateConverter(Type type, ITypeShape? shape, in ConverterContext context)
 		{
@@ -1163,4 +1171,11 @@ public partial class CSharpUnionTests : MessagePackSerializerTestBase
 
 	[GenerateShapeFor<OptionalNullableReferences>]
 	private partial class OptionalUnionWitness;
+
+	[GenerateShapeFor<CSharpScalarUnion>]
+	[GenerateShapeFor<CSharpHierarchyUnion>]
+	[GenerateShapeFor<CSharpClassUnion>]
+	[GenerateShapeFor<CSharpRecursiveUnion>]
+	[GenerateShapeFor<CSharpAmbiguousNumericUnion>]
+	private partial class ExternalUnionWitness;
 }

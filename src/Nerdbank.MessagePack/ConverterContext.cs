@@ -2,6 +2,7 @@
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using Microsoft;
 
@@ -46,7 +47,7 @@ public struct ConverterContext
 	/// </summary>
 	/// <typeparam name="T">The type for which a converter is required.</typeparam>
 	/// <returns>The converter.</returns>
-	public MessagePackConverter<T> GetConverter<T>()
+	public MessagePackConverter<T> GetConverter<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T>()
 		where T : IShapeable<T>
 	{
 		Verify.Operation(this.Cache is not null, "No serialization operation is in progress.");
@@ -60,7 +61,7 @@ public struct ConverterContext
 	/// <typeparam name="T">The type for which a converter is required.</typeparam>
 	/// <typeparam name="TProvider">The provider of the type's shape.</typeparam>
 	/// <returns>The converter.</returns>
-	public MessagePackConverter<T> GetConverter<T, TProvider>()
+	public MessagePackConverter<T> GetConverter<T, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] TProvider>()
 		where TProvider : IShapeable<T>
 	{
 		Verify.Operation(this.Cache is not null, "No serialization operation is in progress.");

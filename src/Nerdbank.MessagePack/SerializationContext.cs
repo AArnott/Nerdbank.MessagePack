@@ -220,7 +220,7 @@ public record struct SerializationContext
 
 #if NET
 	/// <inheritdoc cref="GetConverter{T, TProvider}()"/>
-	public MessagePackConverter<T> GetConverter<T>()
+	public MessagePackConverter<T> GetConverter<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T>()
 		where T : IShapeable<T>
 	{
 		Verify.Operation(this.Cache is not null, "No serialization operation is in progress.");
@@ -238,7 +238,7 @@ public record struct SerializationContext
 	/// <remarks>
 	/// This method is intended only for use by custom converters in order to delegate conversion of sub-values.
 	/// </remarks>
-	public MessagePackConverter<T> GetConverter<T, TProvider>()
+	public MessagePackConverter<T> GetConverter<T, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] TProvider>()
 		where TProvider : IShapeable<T>
 	{
 		Verify.Operation(this.Cache is not null, "No serialization operation is in progress.");

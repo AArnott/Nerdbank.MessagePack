@@ -1,6 +1,8 @@
 ﻿// Copyright (c) Andrew Arnott. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+using System.Diagnostics.CodeAnalysis;
+
 public partial class DeserializeDefaultValueTests : MessagePackSerializerTestBase
 {
 	private static readonly ReadOnlySequence<byte> NullMessageMsgPackMap = CreateNullMessageObject();
@@ -119,7 +121,7 @@ public partial class DeserializeDefaultValueTests : MessagePackSerializerTestBas
 		return seq;
 	}
 
-	private async ValueTask<T?> DeserializeMaybeAsync<T>(ReadOnlySequence<byte> msgpack, bool async)
+	private async ValueTask<T?> DeserializeMaybeAsync<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(ReadOnlySequence<byte> msgpack, bool async)
 #if NET
 		where T : IShapeable<T>
 #endif
@@ -129,7 +131,7 @@ public partial class DeserializeDefaultValueTests : MessagePackSerializerTestBas
 			: this.Serializer.Deserialize<T>(msgpack, this.TimeoutToken);
 	}
 
-	private async ValueTask<MessagePackSerializationException> ExpectDeserializationThrowsAsync<T>(ReadOnlySequence<byte> msgpack, bool async, MessagePackSerializationException.ErrorCode expectedCause)
+	private async ValueTask<MessagePackSerializationException> ExpectDeserializationThrowsAsync<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(ReadOnlySequence<byte> msgpack, bool async, MessagePackSerializationException.ErrorCode expectedCause)
 #if NET
 		where T : IShapeable<T>
 #endif

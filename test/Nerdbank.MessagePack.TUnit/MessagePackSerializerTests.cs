@@ -409,6 +409,8 @@ public partial class MessagePackSerializerTests : MessagePackSerializerTestBase
 	public void SerializeObject_DeserializeObject()
 	{
 		Fruit value = new() { Seeds = 5 };
+		GeneratedObjectConverterFacts.PreserveObjectFactory<Fruit>();
+		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<Witness>();
 
 		Sequence<byte> seq = new();
 		MessagePackWriter writer = new(seq);
@@ -426,6 +428,8 @@ public partial class MessagePackSerializerTests : MessagePackSerializerTestBase
 	public void SerializeObject_ByteArray()
 	{
 		Fruit value = new() { Seeds = 5 };
+		GeneratedObjectConverterFacts.PreserveObjectFactory<Fruit>();
+		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<Witness>();
 		ITypeShape shape = Witness.GeneratedTypeShapeProvider.GetTypeShapeOrThrow(typeof(Fruit));
 		byte[] serialized = this.Serializer.SerializeObject(value, shape, this.TimeoutToken);
 		Fruit? deserialized = (Fruit?)this.Serializer.DeserializeObject(serialized, shape, this.TimeoutToken);
@@ -436,6 +440,8 @@ public partial class MessagePackSerializerTests : MessagePackSerializerTestBase
 	public void SerializeObject_IBufferWriter()
 	{
 		Fruit value = new() { Seeds = 5 };
+		GeneratedObjectConverterFacts.PreserveObjectFactory<Fruit>();
+		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<Witness>();
 		ITypeShape shape = Witness.GeneratedTypeShapeProvider.GetTypeShapeOrThrow(typeof(Fruit));
 		var bufferWriter = new Sequence<byte>();
 		this.Serializer.SerializeObject(bufferWriter, value, shape, this.TimeoutToken);
@@ -447,6 +453,8 @@ public partial class MessagePackSerializerTests : MessagePackSerializerTestBase
 	public void SerializeObject_Stream()
 	{
 		Fruit value = new() { Seeds = 5 };
+		GeneratedObjectConverterFacts.PreserveObjectFactory<Fruit>();
+		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<Witness>();
 		ITypeShape shape = Witness.GeneratedTypeShapeProvider.GetTypeShapeOrThrow(typeof(Fruit));
 		var stream = new MemoryStream();
 		this.Serializer.SerializeObject(stream, value, shape, this.TimeoutToken);
@@ -459,6 +467,8 @@ public partial class MessagePackSerializerTests : MessagePackSerializerTestBase
 	public async Task SerializeObjectAsync_Stream()
 	{
 		Fruit value = new() { Seeds = 5 };
+		GeneratedObjectConverterFacts.PreserveObjectFactory<Fruit>();
+		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<Witness>();
 		ITypeShape shape = Witness.GeneratedTypeShapeProvider.GetTypeShapeOrThrow(typeof(Fruit));
 		var stream = new MemoryStream();
 		await this.Serializer.SerializeObjectAsync(stream, value, shape, this.TimeoutToken);
@@ -612,7 +622,7 @@ public partial class MessagePackSerializerTests : MessagePackSerializerTestBase
 	}
 
 	[NotInParallel("MemorySensitiveTestCollection")]
-	public class MultidimensionalArrayAllocationTests : MessagePackSerializerTestBase
+	public partial class MultidimensionalArrayAllocationTests : MessagePackSerializerTestBase
 	{
 		[Test]
 		public void MultidimensionalArray2D_Flat_ExcessivelyLargeDimensions()
@@ -896,7 +906,7 @@ public partial class MessagePackSerializerTests : MessagePackSerializerTestBase
 	public partial record HasCustomDictionary(CustomDictionary<string, int> Dict);
 
 	[MessagePackConverter(typeof(CustomDictionaryConverter<,>))]
-	public class CustomDictionary<TKey, TValue> : IDictionary<TKey, TValue>
+	public partial class CustomDictionary<TKey, TValue> : IDictionary<TKey, TValue>
 		where TKey : notnull
 	{
 		private readonly Dictionary<TKey, TValue> inner = new();
@@ -944,7 +954,7 @@ public partial class MessagePackSerializerTests : MessagePackSerializerTestBase
 	public partial record HasCustomList(CustomList<string> List);
 
 	[MessagePackConverter(typeof(CustomListConverter<>))]
-	public class CustomList<T> : IList<T>
+	public partial class CustomList<T> : IList<T>
 	{
 		private readonly List<T> inner = new();
 
@@ -1032,7 +1042,7 @@ public partial class MessagePackSerializerTests : MessagePackSerializerTestBase
 		public byte[,,]? Array3D { get; set; }
 	}
 
-	public record UnannotatedPoco
+	public partial record UnannotatedPoco
 	{
 		public int Value { get; set; }
 	}
@@ -1118,7 +1128,7 @@ public partial class MessagePackSerializerTests : MessagePackSerializerTestBase
 		public override int GetHashCode() => this.Member;
 	}
 
-	internal class CustomDictionaryConverter<TKey, TValue> : MessagePackConverter<CustomDictionary<TKey, TValue>>
+	internal partial class CustomDictionaryConverter<TKey, TValue> : MessagePackConverter<CustomDictionary<TKey, TValue>>
 		where TKey : notnull
 	{
 		public override CustomDictionary<TKey, TValue>? Read(ref MessagePackReader reader, SerializationContext context)
@@ -1163,7 +1173,7 @@ public partial class MessagePackSerializerTests : MessagePackSerializerTestBase
 		}
 	}
 
-	internal class CustomListConverter<T> : MessagePackConverter<CustomList<T>>
+	internal partial class CustomListConverter<T> : MessagePackConverter<CustomList<T>>
 	{
 		public override CustomList<T>? Read(ref MessagePackReader reader, SerializationContext context)
 		{
@@ -1211,7 +1221,7 @@ public partial class MessagePackSerializerTests : MessagePackSerializerTestBase
 		}
 	}
 
-	internal class IntDoublingConverter : MessagePackConverter<int>
+	internal partial class IntDoublingConverter : MessagePackConverter<int>
 	{
 		public override int Read(ref MessagePackReader reader, SerializationContext context)
 		{
@@ -1239,7 +1249,7 @@ public partial class MessagePackSerializerTests : MessagePackSerializerTestBase
 	[GenerateShapeFor<HashSet<object>>]
 	internal partial class Witness;
 
-	private class CustomStringConverter : MessagePackConverter<string>
+	private partial class CustomStringConverter : MessagePackConverter<string>
 	{
 		public override string? Read(ref MessagePackReader reader, SerializationContext context)
 			=> reader.ReadString() + "R";

@@ -1,6 +1,7 @@
 ﻿// Copyright (c) Andrew Arnott. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+using System.Diagnostics.CodeAnalysis;
 using Nerdbank.MessagePack.SecureHash;
 using PolyType.Utilities;
 
@@ -93,8 +94,11 @@ public static class StructuralEqualityComparer
 	/// <remarks>
 	/// See the remarks on the class for important notes about correctness of this implementation.
 	/// </remarks>
-	public static IEqualityComparer<T> GetDefault<T>()
-		where T : IShapeable<T> => (IEqualityComparer<T>)DefaultEqualityComparerCache.GetOrAdd(T.GetTypeShape())!;
+	public static IEqualityComparer<T> GetDefault<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T>()
+		where T : IShapeable<T>
+	{
+		return (IEqualityComparer<T>)DefaultEqualityComparerCache.GetOrAdd(T.GetTypeShape())!;
+	}
 
 	/// <summary>
 	/// Gets a deep by-value equality comparer for the type <typeparamref name="T"/>, with hash collision resistance.
@@ -104,8 +108,11 @@ public static class StructuralEqualityComparer
 	/// <remarks>
 	/// See the remarks on the class for important notes about correctness of this implementation.
 	/// </remarks>
-	public static IEqualityComparer<T> GetHashCollisionResistant<T>()
-		where T : IShapeable<T> => (IEqualityComparer<T>)HashCollisionResistantEqualityComparerCache.GetOrAdd(T.GetTypeShape())!;
+	public static IEqualityComparer<T> GetHashCollisionResistant<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T>()
+		where T : IShapeable<T>
+	{
+		return (IEqualityComparer<T>)HashCollisionResistantEqualityComparerCache.GetOrAdd(T.GetTypeShape())!;
+	}
 
 	/// <summary>
 	/// Gets a deep by-value equality comparer for the type <typeparamref name="T"/>, without hash collision resistance.
@@ -116,8 +123,11 @@ public static class StructuralEqualityComparer
 	/// <remarks>
 	/// See the remarks on the class for important notes about correctness of this implementation.
 	/// </remarks>
-	public static IEqualityComparer<T> GetDefault<T, TProvider>()
-		where TProvider : IShapeable<T> => (IEqualityComparer<T>)DefaultEqualityComparerCache.GetOrAdd(TProvider.GetTypeShape())!;
+	public static IEqualityComparer<T> GetDefault<T, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] TProvider>()
+		where TProvider : IShapeable<T>
+	{
+		return (IEqualityComparer<T>)DefaultEqualityComparerCache.GetOrAdd(TProvider.GetTypeShape())!;
+	}
 
 	/// <summary>
 	/// Gets a deep by-value equality comparer for the type <typeparamref name="T"/>, with hash collision resistance.
@@ -128,8 +138,11 @@ public static class StructuralEqualityComparer
 	/// <remarks>
 	/// See the remarks on the class for important notes about correctness of this implementation.
 	/// </remarks>
-	public static IEqualityComparer<T> GetHashCollisionResistant<T, TProvider>()
-		where TProvider : IShapeable<T> => (IEqualityComparer<T>)HashCollisionResistantEqualityComparerCache.GetOrAdd(TProvider.GetTypeShape())!;
+	public static IEqualityComparer<T> GetHashCollisionResistant<T, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] TProvider>()
+		where TProvider : IShapeable<T>
+	{
+		return (IEqualityComparer<T>)HashCollisionResistantEqualityComparerCache.GetOrAdd(TProvider.GetTypeShape())!;
+	}
 #endif
 
 	/// <summary>

@@ -122,9 +122,9 @@ public partial class SurrogateTests : MessagePackSerializerTestBase
 
 		internal int GetB() => this.b;
 
-		internal record struct MarshaledType(int A, int B);
+		internal partial record struct MarshaledType(int A, int B);
 
-		internal class Marshaler : IMarshaler<OriginalTypeWithSurrogateAndConverter, MarshaledType?>
+		internal partial class Marshaler : IMarshaler<OriginalTypeWithSurrogateAndConverter, MarshaledType?>
 		{
 			public OriginalTypeWithSurrogateAndConverter? Unmarshal(MarshaledType? value)
 				=> throw new Exception("Marshaler should not be used.");
@@ -133,7 +133,7 @@ public partial class SurrogateTests : MessagePackSerializerTestBase
 				=> throw new Exception("Marshaler should not be used.");
 		}
 
-		internal class Converter : MessagePackConverter<OriginalTypeWithSurrogateAndConverter>
+		internal partial class Converter : MessagePackConverter<OriginalTypeWithSurrogateAndConverter>
 		{
 			public override OriginalTypeWithSurrogateAndConverter? Read(ref MessagePackReader reader, SerializationContext context)
 			{
@@ -164,13 +164,13 @@ public partial class SurrogateTests : MessagePackSerializerTestBase
 	}
 
 	[TypeShape(Marshaler = typeof(OpenGenericDataType<>.Marshaler))]
-	internal class OpenGenericDataType<T>
+	internal partial class OpenGenericDataType<T>
 	{
 		public T? Value { get; set; }
 
-		internal record struct MarshaledType(T? Value);
+		internal partial record struct MarshaledType(T? Value);
 
-		internal class Marshaler : IMarshaler<OpenGenericDataType<T>, MarshaledType?>
+		internal partial class Marshaler : IMarshaler<OpenGenericDataType<T>, MarshaledType?>
 		{
 			public OpenGenericDataType<T>? Unmarshal(MarshaledType? value)
 				=> value.HasValue ? new() { Value = value.Value.Value } : null;
@@ -180,7 +180,7 @@ public partial class SurrogateTests : MessagePackSerializerTestBase
 		}
 	}
 
-	internal class OriginalTypeConverter : MessagePackConverter<OriginalType>
+	internal partial class OriginalTypeConverter : MessagePackConverter<OriginalType>
 	{
 		public override OriginalType? Read(ref MessagePackReader reader, SerializationContext context)
 		{
@@ -205,7 +205,7 @@ public partial class SurrogateTests : MessagePackSerializerTestBase
 		}
 	}
 
-	private class OriginalTypeConverterFactory : IMessagePackConverterFactory
+	private partial class OriginalTypeConverterFactory : IMessagePackConverterFactory
 	{
 		public MessagePackConverter? CreateConverter(Type type, ITypeShape? shape, in ConverterContext context)
 		{

@@ -1,6 +1,8 @@
 ﻿// Copyright (c) Andrew Arnott. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+using System.Diagnostics.CodeAnalysis;
+
 public abstract partial class EnumTests : MessagePackSerializerTestBase
 {
 	public enum Simple
@@ -101,7 +103,7 @@ public abstract partial class EnumTests : MessagePackSerializerTestBase
 		return seq;
 	}
 
-	private ReadOnlySequence<byte> AssertEnum<T, TWitness>(T value)
+	private ReadOnlySequence<byte> AssertEnum<T, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] TWitness>(T value)
 		where T : struct, Enum
 #if NET
 		where TWitness : IShapeable<T>
@@ -120,7 +122,7 @@ public abstract partial class EnumTests : MessagePackSerializerTestBase
 	}
 
 	[InheritsTests]
-	public class EnumAsStringTests : EnumTests
+	public partial class EnumAsStringTests : EnumTests
 	{
 		public EnumAsStringTests()
 		{
@@ -159,7 +161,7 @@ public abstract partial class EnumTests : MessagePackSerializerTestBase
 	}
 
 	[InheritsTests]
-	public class EnumAsOrdinalTests : EnumTests
+	public partial class EnumAsOrdinalTests : EnumTests
 	{
 		public EnumAsOrdinalTests()
 		{

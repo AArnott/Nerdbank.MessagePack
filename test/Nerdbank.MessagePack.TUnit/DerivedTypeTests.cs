@@ -652,30 +652,30 @@ public partial class DerivedTypeTests : MessagePackSerializerTestBase
 		public int DerivedAProperty { get; set; }
 	}
 
-	public record DerivedAA : DerivedA
+	public partial record DerivedAA : DerivedA
 	{
 	}
 
-	public record DerivedAUnknown : DerivedA;
+	public partial record DerivedAUnknown : DerivedA;
 
-	public record DerivedAAUnknown : DerivedAA;
+	public partial record DerivedAAUnknown : DerivedAA;
 
-	public record DerivedB(int DerivedBProperty) : BaseClass
+	public partial record DerivedB(int DerivedBProperty) : BaseClass
 	{
 	}
 
-	public record EnumerableDerived(int Count) : BaseClass, IEnumerable<int>
+	public partial record EnumerableDerived(int Count) : BaseClass, IEnumerable<int>
 	{
 		public IEnumerator<int> GetEnumerator() => Enumerable.Range(0, this.Count).GetEnumerator();
 
 		System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => this.GetEnumerator();
 	}
 
-	public record DerivedGeneric<T>(T Value) : BaseClass
+	public partial record DerivedGeneric<T>(T Value) : BaseClass
 	{
 	}
 
-	public record UnknownDerived : BaseClass;
+	public partial record UnknownDerived : BaseClass;
 
 	[GenerateShape]
 	[DerivedTypeShape(typeof(VersionTolerantKnownDerived), Tag = 1)]
@@ -715,15 +715,15 @@ public partial class DerivedTypeTests : MessagePackSerializerTestBase
 	[DerivedTypeShape(typeof(MixedAliasDerived1), Tag = 10)]
 	public partial record MixedAliasBase;
 
-	public record MixedAliasDerivedA : MixedAliasBase;
+	public partial record MixedAliasDerivedA : MixedAliasBase;
 
-	public record MixedAliasDerived1 : MixedAliasBase;
+	public partial record MixedAliasDerived1 : MixedAliasBase;
 
 	[GenerateShape]
 	[DerivedTypeShape(typeof(ImpliedAliasDerived))]
 	public partial record ImpliedAliasBase;
 
-	public record ImpliedAliasDerived : ImpliedAliasBase;
+	public partial record ImpliedAliasDerived : ImpliedAliasBase;
 
 	[GenerateShape]
 	public partial record DynamicallyRegisteredBase;
@@ -741,7 +741,7 @@ public partial class DerivedTypeTests : MessagePackSerializerTestBase
 	[DerivedTypeShape(typeof(RecursiveDerivedDerived), Tag = 13)]
 	public partial record RecursiveDerived : RecursiveBase;
 
-	public record RecursiveDerivedDerived : RecursiveDerived;
+	public partial record RecursiveDerivedDerived : RecursiveDerived;
 
 	[GenerateShape]
 	[DerivedTypeShape(typeof(BaseTypeWithCustomConverterAttributeDerived), Tag = 1)]
@@ -764,7 +764,7 @@ public partial class DerivedTypeTests : MessagePackSerializerTestBase
 		public BaseClass? Value { get; set; }
 	}
 
-	internal class BaseClassWithAttributeCustomConverter : MessagePackConverter<BaseTypeWithCustomConverterAttribute>
+	internal partial class BaseClassWithAttributeCustomConverter : MessagePackConverter<BaseTypeWithCustomConverterAttribute>
 	{
 		public override BaseTypeWithCustomConverterAttribute? Read(ref MessagePackReader reader, SerializationContext context)
 		{
@@ -796,7 +796,7 @@ public partial class DerivedTypeTests : MessagePackSerializerTestBase
 		}
 	}
 
-	internal class BaseClassCustomConverter : MessagePackConverter<BaseClass>
+	internal partial class BaseClassCustomConverter : MessagePackConverter<BaseClass>
 	{
 		public override BaseClass? Read(ref MessagePackReader reader, SerializationContext context)
 		{
@@ -847,9 +847,9 @@ public partial class DerivedTypeTests : MessagePackSerializerTestBase
 
 		public string Name => this.name;
 
-		internal record struct MarshaledData(int Value, string Name);
+		internal partial record struct MarshaledData(int Value, string Name);
 
-		internal class MarshaledBaseTypeMarshaler : IMarshaler<MarshaledBaseType, MarshaledData?>
+		internal partial class MarshaledBaseTypeMarshaler : IMarshaler<MarshaledBaseType, MarshaledData?>
 		{
 			public MarshaledData? Marshal(MarshaledBaseType? value)
 				=> value is null ? null : new(value.value, value.name);
@@ -873,9 +873,9 @@ public partial class DerivedTypeTests : MessagePackSerializerTestBase
 
 		public double ExtraProperty => this.extraProperty;
 
-		internal record struct MarshaledDerivedData(int Value, string Name, double ExtraProperty);
+		internal partial record struct MarshaledDerivedData(int Value, string Name, double ExtraProperty);
 
-		internal class MarshaledDerivedTypeMarshaler : IMarshaler<MarshaledDerivedType, MarshaledDerivedData?>
+		internal partial class MarshaledDerivedTypeMarshaler : IMarshaler<MarshaledDerivedType, MarshaledDerivedData?>
 		{
 			public MarshaledDerivedData? Marshal(MarshaledDerivedType? value)
 				=> value is null ? null : new(value.Value, value.Name, value.extraProperty);
@@ -904,9 +904,9 @@ public partial class DerivedTypeTests : MessagePackSerializerTestBase
 		public string Name => this.name;
 
 		[DerivedTypeShape(typeof(MarshaledDerivedType2.MarshaledDerivedData), Tag = 1)]
-		internal record class MarshaledData(int Value, string Name);
+		internal partial record class MarshaledData(int Value, string Name);
 
-		internal class MarshaledBaseType2Marshaler : IMarshaler<MarshaledBaseType2, MarshaledData?>
+		internal partial class MarshaledBaseType2Marshaler : IMarshaler<MarshaledBaseType2, MarshaledData?>
 		{
 			public MarshaledData? Marshal(MarshaledBaseType2? value)
 			  => value switch
@@ -939,9 +939,9 @@ public partial class DerivedTypeTests : MessagePackSerializerTestBase
 
 		public double ExtraProperty => this.extraProperty;
 
-		internal record class MarshaledDerivedData(int Value, string Name, double ExtraProperty) : MarshaledData(Value, Name);
+		internal partial record class MarshaledDerivedData(int Value, string Name, double ExtraProperty) : MarshaledData(Value, Name);
 
-		internal class MarshaledDerivedType2Marshaler : IMarshaler<MarshaledDerivedType2, MarshaledDerivedData?>
+		internal partial class MarshaledDerivedType2Marshaler : IMarshaler<MarshaledDerivedType2, MarshaledDerivedData?>
 		{
 			internal static readonly MarshaledDerivedType2Marshaler Instance = new();
 

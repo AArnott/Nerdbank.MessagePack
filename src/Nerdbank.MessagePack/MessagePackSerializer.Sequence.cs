@@ -4,6 +4,7 @@
 #pragma warning disable RS0026 // optional parameter on a method with overloads
 #pragma warning disable RS0027 // optional parameter on a method with overloads
 
+using System.Diagnostics.CodeAnalysis;
 using System.IO.Pipelines;
 using System.Runtime.CompilerServices;
 using Microsoft;
@@ -53,7 +54,9 @@ public partial record MessagePackSerializer
 	/// </remarks>
 	/// <inheritdoc cref="ThrowIfPreservingReferencesDuringEnumeration" path="/exception"/>
 	public ValueTask SerializeEnumerableAsync<T>(PipeWriter writer, IAsyncEnumerable<T?> values, ITypeShape<T> shape, CancellationToken cancellationToken = default)
-		=> this.SerializeEnumerableCoreAsync(writer, values, shape, this.StartingContext, cancellationToken);
+	{
+		return this.SerializeEnumerableCoreAsync(writer, values, shape, this.StartingContext, cancellationToken);
+	}
 
 	/// <summary>
 	/// Serializes an asynchronous sequence as concatenated top-level MessagePack values, using a caller-supplied starting context.

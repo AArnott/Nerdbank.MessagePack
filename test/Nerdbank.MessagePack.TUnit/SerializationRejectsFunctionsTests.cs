@@ -17,7 +17,7 @@ public partial class SerializationRejectsFunctionsTests : MessagePackSerializerT
 		public TypeWithFunctionProperty Unserialized => throw new NotImplementedException();
 	}
 
-	public class TypeWithFunctionProperty
+	public partial class TypeWithFunctionProperty
 	{
 		public Func<int>? FunctionProperty { get; set; }
 	}

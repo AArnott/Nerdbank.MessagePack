@@ -19,7 +19,7 @@ namespace Nerdbank.MessagePack;
 /// <summary>
 /// A <see cref="TypeShapeVisitor"/> that produces <see cref="MessagePackConverter{T}"/> instances for each type shape it visits.
 /// </summary>
-internal class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc
+internal partial class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc, IGeneratedObjectConverterContext
 {
 #if !NET
 	private static readonly ConverterResult ArrayRankTooHighOnNetFx = ConverterResult.Err(new PlatformNotSupportedException("This functionality is only supported on .NET."));
@@ -67,204 +67,59 @@ internal class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc
 			return customConverter;
 		}
 
-		// Break up significant switch/if statements into local functions or methods to reduce the amount of time spent JITting whole code blocks that won't run.
-		// Local functions do not escape the declaring method's generic context, so use private methods when generic context is not required.
-		return NonPrimitiveObjectHelper();
-		ConverterResult NonPrimitiveObjectHelper()
+		// Converter construction is encoding-specific so NativeAOT can link only the map or array converter a type needs.
+		// Generated factories call BuildMapObjectConverter/BuildArrayObjectConverter directly.
+		// Unshaped types use a reflection fallback that does not statically close both generic converters.
+		// JIT runtimes skip factory preservation and instantiation, then build the requested converter directly
+		// after consulting lightweight generated encoding metadata so NativeAOT encoding limits still apply.
+		ConverterResult converter;
+		bool arrayEncoding = this.UseArrayEncoding(objectShape);
+		if (DynamicCodeSupported)
 		{
-			IConstructorShape? ctorShape = objectShape.Constructor;
-
-			// Lambdas in this method must not capture `this`, lest converters that retain them keep this visitor and its serializer alive.
-			ConverterCache owner = this.owner;
-
-			ConstructorParameterMapping? parameterMapping = ctorShape is not null ? new(ctorShape, property => owner.GetSerializedPropertyName(property.Name, property.AttributeProvider)) : null;
-			Dictionary<string, IPropertyShape> serializedProperties = new(StringComparer.Ordinal);
-
-			List<SerializableProperty<T>>? serializable = null;
-			List<DeserializableProperty<T>>? deserializable = null;
-			List<(string Name, PropertyAccessors<T> Accessors)?>? propertyAccessors = null;
-			DirectPropertyAccess<T, UnusedDataPacket>? unusedDataPropertyAccess = null;
-			int propertyIndex = -1;
-			foreach (IPropertyShape property in objectShape.Properties)
+			JitGeneratedEncodingLookup.EnterObjectVisit();
+			try
 			{
-				if (property is IPropertyShape<T, UnusedDataPacket> unusedDataProperty)
-				{
-					if (unusedDataPropertyAccess is null)
-					{
-						unusedDataPropertyAccess = new DirectPropertyAccess<T, UnusedDataPacket>(unusedDataProperty.HasSetter ? unusedDataProperty.GetSetter() : null, unusedDataProperty.HasGetter ? unusedDataProperty.GetGetter() : null);
-					}
-					else
-					{
-						throw new MessagePackSerializationException($"The type {objectShape.Type.FullName} has multiple properties of type {typeof(UnusedDataPacket).FullName}. Only one such property is allowed.");
-					}
+				JitGeneratedEncodingLookup.ThrowIfRequestedEncodingUnsupported(objectShape, arrayEncoding);
 
-					continue;
-				}
-
-				propertyIndex++;
-				string propertyName = this.owner.GetSerializedPropertyName(property.Name, property.AttributeProvider);
-
-				IParameterShape? matchingConstructorParameter = parameterMapping?.GetParameter(property);
-
-				switch (property.Accept(this, matchingConstructorParameter))
-				{
-					case PropertyAccessors<T> accessors:
-						KeyAttribute? keyAttribute = this.owner.IgnoreKeyAttributes ? null : property.AttributeProvider.GetCustomAttributes<KeyAttribute>(inherit: false).FirstOrDefault();
-						if (keyAttribute is not null || this.owner.PerfOverSchemaStability || objectShape.IsTupleType)
-						{
-							UsesKeys();
-							void UsesKeys()
-							{
-								propertyAccessors ??= new();
-								int index = keyAttribute?.Index ?? propertyIndex;
-								while (propertyAccessors.Count <= index)
-								{
-									propertyAccessors.Add(null);
-								}
-
-								propertyAccessors[index] = (propertyName, accessors);
-							}
-						}
-						else
-						{
-							NoKeys();
-							void NoKeys()
-							{
-								if (serializedProperties.TryGetValue(propertyName, out IPropertyShape? previous))
-								{
-									throw new MessagePackSerializationException($"The type '{objectShape.Type.FullName}' maps properties '{previous.Name}' ({previous.PropertyType.Type.FullName}) and '{property.Name}' ({property.PropertyType.Type.FullName}) to the same serialized key '{propertyName}'. Use PropertyShapeAttribute to give the properties unique names, change the property naming policy, or write a custom converter.");
-								}
-
-								serializedProperties.Add(propertyName, property);
-								serializable ??= new();
-								deserializable ??= new();
-
-								StringEncoding.GetEncodedStringBytes(propertyName, out ReadOnlyMemory<byte> utf8Bytes, out ReadOnlyMemory<byte> msgpackEncoded);
-								if (accessors.MsgPackWriters is var (serialize, serializeAsync))
-								{
-									serializable.Add(new(propertyName, msgpackEncoded, serialize, serializeAsync, accessors.Converter, accessors.ShouldSerialize, property));
-								}
-
-								if (accessors.MsgPackReaders is var (deserialize, deserializeAsync))
-								{
-									deserializable.Add(new(property.Name, utf8Bytes, deserialize, deserializeAsync, accessors.Converter, property.Position));
-								}
-							}
-						}
-
-						break;
-					case ConverterResult failure:
-						if (failure.TryPrepareFailPath(property, out ConverterResult? failureResult))
-						{
-							return failureResult;
-						}
-
-						break;
-				}
+				converter = (ConverterResult)(arrayEncoding
+					? this.BuildArrayObjectConverter(objectShape)
+					: this.BuildMapObjectConverter(objectShape))!;
 			}
-
-			ConverterResult converter;
-			if (propertyAccessors is not null)
+			finally
 			{
-				HasPropertyAccessors();
-				void HasPropertyAccessors()
-				{
-					if (serializable is { Count: > 0 })
-					{
-						// Members with and without KeyAttribute have been detected as intended for serialization. These two worlds are incompatible.
-						throw new MessagePackSerializationException(PrepareExceptionMessage());
-
-						string PrepareExceptionMessage()
-						{
-							// Avoid use of Linq methods since it will lead to native code gen that closes generics over user types.
-							StringBuilder builder = new();
-							builder.Append($"The type {objectShape.Type.FullName} has fields/properties that are candidates for serialization but are inconsistently attributed with {nameof(KeyAttribute)}.\nMembers with the attribute: ");
-							bool first = true;
-							foreach ((string Name, PropertyAccessors<T> Accessors)? a in propertyAccessors)
-							{
-								if (a is not null)
-								{
-									if (!first)
-									{
-										builder.Append(", ");
-									}
-
-									first = false;
-									builder.Append(a.Value.Name);
-								}
-							}
-
-							builder.Append("\nMembers without the attribute: ");
-							first = true;
-							foreach (SerializableProperty<T> p in serializable)
-							{
-								if (!first)
-								{
-									builder.Append(", ");
-								}
-
-								first = false;
-								builder.Append(p.Name);
-							}
-
-							return builder.ToString();
-						}
-					}
-
-					ArrayConstructorVisitorInputs<T> inputs = new(propertyAccessors, parameterMapping, unusedDataPropertyAccess);
-					converter = ctorShape is not null
-						? (ConverterResult)ctorShape.Accept(this, inputs)!
-						: ConverterResult.Ok(new ObjectArrayConverter<T>(inputs.GetJustAccessors(), unusedDataPropertyAccess, null, objectShape.Properties, this.owner.SerializeDefaultValues));
-				}
+				JitGeneratedEncodingLookup.ExitObjectVisit();
 			}
-			else
-			{
-				HasNoPropertyAccessors();
-				void HasNoPropertyAccessors()
-				{
-					SpanDictionary<byte, DeserializableProperty<T>>? propertyReaders = deserializable?
-						.ToSpanDictionary(
-							p => p.PropertyNameUtf8,
-							ByteSpanEqualityComparer.Ordinal);
-
-					MapSerializableProperties<T> serializableMap = new(serializable?.ToArray());
-					MapDeserializableProperties<T> deserializableMap = new(propertyReaders);
-					if (ctorShape is not null)
-					{
-						MapConstructorVisitorInputs<T> inputs = new(serializableMap, deserializableMap, parameterMapping!, unusedDataPropertyAccess);
-						converter = (ConverterResult)ctorShape.Accept(this, inputs)!;
-					}
-					else
-					{
-						Func<T>? ctor = typeof(T) == typeof(object) ? (Func<T>)(object)new Func<object>(() => new object()) : null;
-						converter = ConverterResult.Ok(new ObjectMapConverter<T>(
-							serializableMap,
-							deserializableMap,
-							unusedDataPropertyAccess,
-							ctor,
-							objectShape.Properties,
-							this.owner.SerializeDefaultValues));
-					}
-				}
-			}
-
-			// Test IsValueType before considering unions so that the native compiler
-			// does not have to generate a SubTypes<T> for value types which will never be used.
-			if (converter.Success && !typeof(T).IsValueType)
-			{
-				if (this.owner.TryGetDynamicUnion(objectShape.Type, out DerivedTypeUnion? union) && !union.Disabled)
-				{
-					converter = union switch
-					{
-						IDerivedTypeMapping mapping => this.CreateSubTypes(objectShape.Type, (MessagePackConverter<T>)converter.Value, mapping).MapResult(st => new UnionConverter<T>((MessagePackConverter<T>)converter.Value, st, owner.UseDiscriminatorObjects)),
-						DerivedTypeDuckTyping duckTyping => this.CreateDuckTypingUnionConverter<T>(duckTyping, (MessagePackConverter<T>)converter.Value),
-						_ => ConverterResult.Err(new NotSupportedException($"Unrecognized union type: {union.GetType().Name}")),
-					};
-				}
-			}
-
-			return converter;
 		}
+		else if (TryGetGeneratedFactory(objectShape, arrayEncoding, out IGeneratedObjectConverterFactory? factory))
+		{
+			converter = (ConverterResult)factory.Create(this, objectShape)!;
+		}
+		else if (HasAnyGeneratedFactory(objectShape))
+		{
+			throw CreateMissingEncodingException<T>(arrayEncoding);
+		}
+		else
+		{
+			converter = this.CreateObjectConverterFallback(objectShape);
+		}
+
+		// Test IsValueType before considering unions so that the native compiler
+		// does not have to generate a SubTypes<T> for value types which will never be used.
+		if (converter.Success && !typeof(T).IsValueType)
+		{
+			if (this.owner.TryGetDynamicUnion(objectShape.Type, out DerivedTypeUnion? union) && !union.Disabled)
+			{
+				ConverterCache owner = this.owner;
+				converter = union switch
+				{
+					IDerivedTypeMapping mapping => this.CreateSubTypes(objectShape.Type, (MessagePackConverter<T>)converter.Value, mapping).MapResult(st => new UnionConverter<T>((MessagePackConverter<T>)converter.Value, st, owner.UseDiscriminatorObjects)),
+					DerivedTypeDuckTyping duckTyping => this.CreateDuckTypingUnionConverter<T>(duckTyping, (MessagePackConverter<T>)converter.Value),
+					_ => ConverterResult.Err(new NotSupportedException($"Unrecognized union type: {union.GetType().Name}")),
+				};
+			}
+		}
+
+		return converter;
 	}
 
 	/// <inheritdoc/>
@@ -663,66 +518,11 @@ internal class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc
 	/// <inheritdoc/>
 	public override object? VisitConstructor<TDeclaringType, TArgumentState>(IConstructorShape<TDeclaringType, TArgumentState> constructorShape, object? state = null)
 	{
-		// Break up significant switch/if statements into local functions to reduce the amount of time spent JITting whole code blocks that won't run.
-		return state switch
-		{
-			MapConstructorVisitorInputs<TDeclaringType> inputs => MapHelper(inputs),
-			ArrayConstructorVisitorInputs<TDeclaringType> inputs => ArrayHelper(inputs),
-			_ => throw new NotSupportedException("Unsupported state."),
-		};
-
-		// Use proper methods instead of local functions when we don't need TArgumentState
-		// so that the JIT can reuse native code for reference types.
-		object? MapHelper(MapConstructorVisitorInputs<TDeclaringType> inputs) => constructorShape.Parameters.Count == 0
-			? this.VisitConstructor_MapHelperEmptyCtor(constructorShape, inputs, constructorShape.GetDefaultConstructor())
-			: MapHelperNonEmptyCtor(inputs);
-
-		object? ArrayHelper(ArrayConstructorVisitorInputs<TDeclaringType> inputs) => constructorShape.Parameters.Count == 0
-			? this.VisitConstructor_ArrayHelperEmptyCtor(constructorShape, inputs, constructorShape.GetDefaultConstructor())
-			: ArrayHelperNonEmptyCtor(inputs);
-
-		object? MapHelperNonEmptyCtor(MapConstructorVisitorInputs<TDeclaringType> inputs)
-		{
-			var spanDictContent = new KeyValuePair<ReadOnlyMemory<byte>, DeserializableProperty<TArgumentState>>[inputs.ParameterMapping.Parameters.Count];
-			if (this.VisitConstructor_TryPerParameterMap(
-				constructorShape,
-				inputs,
-				(name, index, parameterResult) => spanDictContent[index] = new(name, (DeserializableProperty<TArgumentState>)parameterResult)) is { } failureResult)
-			{
-				return failureResult;
-			}
-
-			SpanDictionary<byte, DeserializableProperty<TArgumentState>> parameters = new(spanDictContent, ByteSpanEqualityComparer.Ordinal);
-
-			return ConverterResult.Ok(new ObjectMapWithNonDefaultCtorConverter<TDeclaringType, TArgumentState>(
-				inputs.Serializers,
-				constructorShape.GetArgumentStateConstructor(),
-				inputs.UnusedDataProperty,
-				constructorShape.GetParameterizedConstructor(),
-				new MapDeserializableProperties<TArgumentState>(parameters),
-				constructorShape.Parameters,
-				this.owner.SerializeDefaultValues,
-				this.owner.DeserializeDefaultValues));
-		}
-
-		object? ArrayHelperNonEmptyCtor(ArrayConstructorVisitorInputs<TDeclaringType> inputs)
-		{
-			DeserializableProperty<TArgumentState>?[] parameters = new DeserializableProperty<TArgumentState>?[inputs.Properties.Count];
-			if (this.VisitConstructor_TryPerParameterArray(constructorShape, inputs, parameters) is { } failureResult)
-			{
-				return failureResult;
-			}
-
-			return ConverterResult.Ok(new ObjectArrayWithNonDefaultCtorConverter<TDeclaringType, TArgumentState>(
-				inputs.GetJustAccessors(),
-				inputs.UnusedDataProperty,
-				constructorShape.GetArgumentStateConstructor(),
-				constructorShape.GetParameterizedConstructor(),
-				parameters,
-				constructorShape.Parameters,
-				this.owner.SerializeDefaultValues,
-				this.owner.DeserializeDefaultValues));
-		}
+		// Constructor conversion is performed by encoding-specific visitors so NativeAOT does not
+		// instantiate both map and array converters merely because this override is reachable.
+		_ = constructorShape;
+		_ = state;
+		throw new NotSupportedException("Object constructor converters are created by encoding-specific visitors.");
 	}
 
 	/// <inheritdoc/>

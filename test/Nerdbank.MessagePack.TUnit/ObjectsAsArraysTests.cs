@@ -638,7 +638,7 @@ public partial class ObjectsAsArraysTests : MessagePackSerializerTestBase
 		public bool Value { get; set; }
 	}
 
-	private sealed class OffsetInt32Converter : MessagePackConverter<int>
+	private sealed partial class OffsetInt32Converter : MessagePackConverter<int>
 	{
 		internal int ReadCount;
 		internal int WriteCount;

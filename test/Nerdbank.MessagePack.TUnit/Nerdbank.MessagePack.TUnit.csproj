@@ -76,6 +76,23 @@
   </ItemGroup>
 
   <Import Project="$(RepoRootPath)test/AnalyzerConsumer.targets" />
+  <ItemGroup>
+    <ProjectReference Include="..\ObjectEncoding.Models\ObjectEncoding.Models.csproj" />
+    <ProjectReference Include="..\ObjectEncoding.MapWitness\ObjectEncoding.MapWitness.csproj" />
+    <ProjectReference Include="..\ObjectEncoding.ArrayWitness\ObjectEncoding.ArrayWitness.csproj" />
+    <ProjectReference Include="..\ObjectEncoding.V1Models\ObjectEncoding.V1Models.csproj" />
+    <ProjectReference Include="..\ObjectEncoding.SameAssemblyWitness\ObjectEncoding.SameAssemblyWitness.csproj" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(TargetFrameworkIdentifier)'=='.NETCoreApp'">
+    <AssemblyMetadata Include="LazyLoadingConsumerPath">
+      <Value>$([System.IO.Path]::Combine('$(RepoRootPath)','bin','LazyLoading.Consumer','$(Configuration)','$(TargetFramework)','LazyLoading.Consumer.dll'))</Value>
+    </AssemblyMetadata>
+  </ItemGroup>
+  <!-- Build the consumer without a ProjectReference so NativeAOT publish of this self-contained test host is not blocked by NETSDK1150. -->
+  <Target Name="BuildLazyLoadingConsumer" BeforeTargets="CoreCompile" Condition="'$(TargetFrameworkIdentifier)'=='.NETCoreApp' and '$(NativeAOT)' != 'true'">
+    <MSBuild Projects="..\LazyLoading.Consumer\LazyLoading.Consumer.csproj" Properties="Configuration=$(Configuration);TargetFramework=$(TargetFramework)" />
+  </Target>
 
   <!--
     Microsoft.CodeCoverage.MSBuild instruments @(IlcCompileInput) and @(IlcReference) in place before

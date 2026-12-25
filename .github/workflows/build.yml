@@ -68,11 +68,11 @@ jobs:
         # Allow variance of a small threshold of the expected value.
         # Fail even if it's smaller than anticipated so that the expected window can be shrunk in this file.
         if ($IsLinux) {
-          $ExpectedSize = 6.39
+          $ExpectedSize = 6.10
         } elseif ($IsMacOS) {
-          $ExpectedSize = 5.88
+          $ExpectedSize = 5.61
         } else {
-          $ExpectedSize = 6.20
+          $ExpectedSize = 5.86
         }
         $AllowedVariance = 0.2
         $SizeCheckPassed = [math]::Abs($ActualSize - $ExpectedSize) -le $AllowedVariance

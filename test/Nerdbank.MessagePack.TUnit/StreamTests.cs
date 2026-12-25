@@ -98,6 +98,7 @@ public partial class StreamTests : MessagePackSerializerTestBase
 	public async Task SerializeObjectAsync_Stream_FailureDoesNotFlushPendingBytes()
 	{
 		WriteTrackingStream stream = new();
+		GeneratedObjectConverterFacts.PreserveObjectFactory<FailsMidSerialization>();
 		MessagePackSerializationException ex = await Assert.ThrowsAsync<MessagePackSerializationException>(async () => await this.Serializer.SerializeObjectAsync(stream, new FailsMidSerialization { First = new string('a', 100 * 1024) }, GetShape<FailsMidSerialization>(), this.TimeoutToken));
 		Assert.IsType<InvalidOperationException>(ex.GetBaseException());
 
@@ -128,7 +129,7 @@ public partial class StreamTests : MessagePackSerializerTestBase
 	}
 
 	// Deliberately not a MemoryStream so the PipeWriter-based code path is used.
-	private class WriteTrackingStream : Stream
+	private partial class WriteTrackingStream : Stream
 	{
 		public long BytesWritten { get; private set; }
 

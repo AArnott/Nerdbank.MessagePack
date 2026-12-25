@@ -146,6 +146,11 @@ public partial class SerializerLifetimeTests
 		MessagePackSerializer serializer = new() { ConverterFactories = [factory], PreserveReferences = preserveReferences };
 		connection.Serializer = serializer;
 
+		GeneratedObjectConverterFacts.PreserveObjectFactory<Ping>();
+		GeneratedObjectConverterFacts.PreserveObjectFactory<Child>();
+		GeneratedObjectConverterFacts.PreserveObjectFactory<Animal>();
+		GeneratedObjectConverterFacts.PreserveObjectFactory<Dog>();
+		GeneratedObjectConverterFacts.PreserveObjectFactory<Keyed>();
 		ITypeShape<Ping> shape = Provider.GetTypeShapeOrThrow<Ping>();
 		Ping original = new()
 		{
@@ -188,6 +193,8 @@ public partial class SerializerLifetimeTests
 		MessagePackSerializer serializer = new() { ConverterFactories = [factory], PreserveReferences = preserveReferences };
 		connection.Serializer = serializer;
 
+		GeneratedObjectConverterFacts.PreserveObjectFactory<Envelope>();
+		GeneratedObjectConverterFacts.PreserveObjectFactory<Token>();
 		ITypeShape<Envelope> shape = Provider.GetTypeShapeOrThrow<Envelope>();
 		Envelope original = new() { Token = new Token(3), Next = new Envelope { Token = new Token(4) } };
 		byte[] msgpack = serializer.Serialize(original, shape);
@@ -357,9 +364,9 @@ public partial class SerializerLifetimeTests
 		public int? Maybe { get; set; }
 	}
 
-	internal record Keyed([property: Key(0)] int Id, [property: Key(1)] DayOfWeek Day);
+	internal partial record Keyed([property: Key(0)] int Id, [property: Key(1)] DayOfWeek Day);
 
-	internal record Child(string Name, int Count = 3);
+	internal partial record Child(string Name, int Count = 3);
 
 	[DerivedTypeShape(typeof(Dog))]
 	internal partial class Animal
@@ -367,7 +374,7 @@ public partial class SerializerLifetimeTests
 		public string? Name { get; set; }
 	}
 
-	internal class Dog : Animal;
+	internal partial class Dog : Animal;
 
 	/// <summary>
 	/// A recursive type that contains a type whose converter is bound to a connection.
@@ -380,14 +387,14 @@ public partial class SerializerLifetimeTests
 		public Envelope? Next { get; set; }
 	}
 
-	internal record Token(int Id);
+	internal partial record Token(int Id);
 
-	private class Connection
+	private partial class Connection
 	{
 		internal MessagePackSerializer? Serializer { get; set; }
 	}
 
-	private class ConnectionConverterFactory(Connection connection) : IMessagePackConverterFactory
+	private partial class ConnectionConverterFactory(Connection connection) : IMessagePackConverterFactory
 	{
 		private int tokenConverterCreationCount;
 
@@ -412,7 +419,7 @@ public partial class SerializerLifetimeTests
 		}
 	}
 
-	private class TokenConverter(Connection connection) : MessagePackConverter<Token>
+	private partial class TokenConverter(Connection connection) : MessagePackConverter<Token>
 	{
 		public override Token? Read(ref MessagePackReader reader, SerializationContext context)
 		{
@@ -438,6 +445,7 @@ public partial class SerializerLifetimeTests
 	private sealed class TypedRoundTrip(MessagePackSerializer serializer) : ITypeShapeFunc
 	{
 		[UnconditionalSuppressMessage("Trimming", "IL2087", Justification = "The emitted test type has a public parameterless constructor.")]
+		[UnconditionalSuppressMessage("Trimming", "IL2091", Justification = "ITypeShapeFunc.Invoke cannot carry nested-factory DAM annotations.")]
 		public object? Invoke<T>(ITypeShape<T> typeShape, object? state = null)
 		{
 			T value = (T)Activator.CreateInstance(typeof(T))!;

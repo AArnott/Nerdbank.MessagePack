@@ -41,3 +41,4 @@ Rule ID | Category | Severity | Notes
 [NBMsgPack106](NBMsgPack106.md) | Migration | Info | Use <xref:PolyType.ConstructorShapeAttribute>
 [NBMsgPack110](NBMsgPack110.md) | Usage | Warning | Add DefaultValueAttribute when using non-default initializers
 [NBMsgPack120](NBMsgPack120.md) | Usage | Error | <xref:Nerdbank.MessagePack.IMessagePackSerializationCallbacks> is only supported on reference types
+[NBMsgPack130](NBMsgPack130.md) | Usage | Warning | Object encoding setting requires <xref:Nerdbank.MessagePack.MessagePackObjectEncodingAttribute>

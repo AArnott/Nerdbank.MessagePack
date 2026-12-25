@@ -49,6 +49,13 @@ void WriteClass(bool targetNET) {
             _ => throw new NotSupportedException(),
         };
         typeConstraint = typeConstraint is null ? "" : $"where {typeConstraint} ";
+        const string Dam = targetNET ? "[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] " : "";
+        // Witness overloads must not annotate T or TElement. Those type arguments can be BCL types
+        // such as JsonNode, Guid, and BigInteger, and nested-member analysis of those types produces IL3050.
+        // The witness type carries the nested preserver that keeps generated object factories.
+        string preservedGenericTypeParameters = shapeSource == ShapeSource.TProvider ? "T, " + Dam + "TProvider" : Dam + "T";
+        string preservedGenericTypeParametersWithElement = shapeSource == ShapeSource.TProvider ? "T, TElement, " + Dam + "TProvider" : Dam + "T, " + Dam + "TElement";
+        string constraintLine = typeConstraint.Length == 0 ? "" : "\t\t" + typeConstraint.TrimEnd() + "\n";
 
         string serializerClassQualifier = targetNET ? "" : "MessagePackSerializer.";
         string thisParameter = targetNET ? "" : "this MessagePackSerializer self, ";
@@ -99,8 +106,10 @@ void WriteClass(bool targetNET) {
 
 	/// <inheritdoc cref="<#=serializerClassQualifier#>Serialize{T}(<#=firstParameterDocId#>in T, ITypeShape{T}, CancellationToken)" /><#= sourceGenRequiredDocs($"Serialize{{T, TProvider}}({thisParameterDocId}{firstParameterDocId}in T, CancellationToken)") #>
 	[ExcludeFromCodeCoverage]<#= methodAttributes #>
-	public <#= staticModifier #><#= returnType #> Serialize<<#=genericTypeParameters#>>(<#=thisParameter#><#=firstParameter#>in T? value, CancellationToken cancellationToken = default)
-		<#=typeConstraint#>=> <#= thisKeyword #>.Serialize(<#=firstArg#>value, <#=getShape#>, cancellationToken);
+	public <#= staticModifier #><#= returnType #> Serialize<<#=preservedGenericTypeParameters#>>(<#=thisParameter#><#=firstParameter#>in T? value, CancellationToken cancellationToken = default)
+<#=constraintLine#>	{
+		<#= returnType == "void" ? "" : "return " #><#= thisKeyword #>.Serialize(<#=firstArg#>value, <#=getShape#>, cancellationToken);
+	}
 <#
         }
 
@@ -119,8 +128,10 @@ void WriteClass(bool targetNET) {
 
 	/// <inheritdoc cref="<#=serializerClassQualifier#>Deserialize{T}(<#=firstParameterDocId#>ITypeShape{T}, CancellationToken)" /><#= sourceGenRequiredDocs($"Deserialize{{T, TProvider}}({thisParameterDocId}{firstParameterDocId}CancellationToken)") #>
 	[ExcludeFromCodeCoverage]<#= methodAttributes #>
-	public <#= staticModifier #>T? Deserialize<<#=genericTypeParameters#>>(<#=thisParameter#><#=firstParameter#>, CancellationToken cancellationToken = default)
-		<#=typeConstraint#>=> <#= thisKeyword #>.Deserialize(<#=firstArg#>, <#=getShape#>, cancellationToken);
+	public <#= staticModifier #>T? Deserialize<<#=preservedGenericTypeParameters#>>(<#=thisParameter#><#=firstParameter#>, CancellationToken cancellationToken = default)
+<#=constraintLine#>	{
+		return <#= thisKeyword #>.Deserialize(<#=firstArg#>, <#=getShape#>, cancellationToken);
+	}
 <#
         }
 
@@ -139,23 +150,29 @@ void WriteClass(bool targetNET) {
 	/// <inheritdoc cref="<#=serializerClassQualifier#>DeserializeAsync{T}(<#=firstParameterDocId#>ITypeShape{T}, CancellationToken)" /><#= sourceGenRequiredDocs($"DeserializeAsync{{T, TProvider}}({thisParameterDocId}{firstParameterDocId}CancellationToken)") #>
 #pragma warning disable RS0027 // optional parameter on a method with overloads
 	[ExcludeFromCodeCoverage]<#= methodAttributes #>
-	public <#= staticModifier #>ValueTask<T?> DeserializeAsync<<#=genericTypeParameters#>>(<#=thisParameter#><#=firstParameter#>, CancellationToken cancellationToken = default)
+	public <#= staticModifier #>ValueTask<T?> DeserializeAsync<<#=preservedGenericTypeParameters#>>(<#=thisParameter#><#=firstParameter#>, CancellationToken cancellationToken = default)
 #pragma warning restore RS0027 // optional parameter on a method with overloads
-		<#=typeConstraint#>=> <#= thisKeyword #>.DeserializeAsync(<#=firstArg#>, <#=getShape#>, cancellationToken);
+<#=constraintLine#>	{
+		return <#= thisKeyword #>.DeserializeAsync(<#=firstArg#>, <#=getShape#>, cancellationToken);
+	}
 
 	/// <inheritdoc cref="<#=serializerClassQualifier#>DeserializeEnumerableAsync{T}(<#=firstParameterDocId#>ITypeShape{T}, CancellationToken)" /><#= sourceGenRequiredDocs($"DeserializeEnumerableAsync{{T, TProvider}}({thisParameterDocId}{firstParameterDocId}CancellationToken)") #>
 #pragma warning disable RS0027 // optional parameter on a method with overloads
 	[ExcludeFromCodeCoverage]<#= methodAttributes #>
-	public <#= staticModifier #>IAsyncEnumerable<T?> DeserializeEnumerableAsync<<#=genericTypeParameters#>>(<#=thisParameter#><#=firstParameter#>, CancellationToken cancellationToken = default)
+	public <#= staticModifier #>IAsyncEnumerable<T?> DeserializeEnumerableAsync<<#=preservedGenericTypeParameters#>>(<#=thisParameter#><#=firstParameter#>, CancellationToken cancellationToken = default)
 #pragma warning restore RS0027 // optional parameter on a method with overloads
-		<#=typeConstraint#>=> <#= thisKeyword #>.DeserializeEnumerableAsync(<#=firstArg#>, <#=getShape#>, cancellationToken);
+<#=constraintLine#>	{
+		return <#= thisKeyword #>.DeserializeEnumerableAsync(<#=firstArg#>, <#=getShape#>, cancellationToken);
+	}
 
 	/// <inheritdoc cref="<#=serializerClassQualifier#>DeserializePathEnumerableAsync{T, TElement}(<#=firstParameterDocId#>ITypeShape{T}, <#=serializerClassQualifier#>StreamingEnumerationOptions{T, TElement}, CancellationToken)" /><#= sourceGenRequiredDocs($"DeserializePathEnumerableAsync{{T, TElement, TProvider}}({thisParameterDocId}{firstParameterDocId}{serializerClassQualifier}StreamingEnumerationOptions{{T, TElement}}, CancellationToken)") #>
 #pragma warning disable RS0027 // optional parameter on a method with overloads
 	[ExcludeFromCodeCoverage]<#= methodAttributes #>
-	public <#= staticModifier #>IAsyncEnumerable<TElement?> DeserializePathEnumerableAsync<<#=genericTypeParametersWithElement#>>(<#=thisParameter#><#=firstParameter#>, <#=serializerClassQualifier#>StreamingEnumerationOptions<T, TElement> options, CancellationToken cancellationToken = default)
+	public <#= staticModifier #>IAsyncEnumerable<TElement?> DeserializePathEnumerableAsync<<#=preservedGenericTypeParametersWithElement#>>(<#=thisParameter#><#=firstParameter#>, <#=serializerClassQualifier#>StreamingEnumerationOptions<T, TElement> options, CancellationToken cancellationToken = default)
 #pragma warning restore RS0027 // optional parameter on a method with overloads
-		<#=typeConstraint#>=> <#= thisKeyword #>.DeserializePathEnumerableAsync(<#=firstArg#>, <#=getShape#>, options, cancellationToken);
+<#=constraintLine#>	{
+		return <#= thisKeyword #>.DeserializePathEnumerableAsync(<#=firstArg#>, <#=getShape#>, options, cancellationToken);
+	}
 <#
         }
 
@@ -174,8 +191,10 @@ void WriteClass(bool targetNET) {
 
 	/// <inheritdoc cref="<#=serializerClassQualifier#>DeserializePath{T, TElement}(<#=firstParameterDocId#>ITypeShape{T}, in <#=serializerClassQualifier#>DeserializePathOptions{T, TElement}, CancellationToken)" /><#= sourceGenRequiredDocs($"DeserializePath{{T, TElement, TProvider}}({thisParameterDocId}{firstParameterDocId}in {serializerClassQualifier}DeserializePathOptions{{T, TElement}}, CancellationToken)") #>
 	[ExcludeFromCodeCoverage]<#= methodAttributes #>
-	public <#= staticModifier #>TElement? DeserializePath<<#=genericTypeParametersWithElement#>>(<#=thisParameter#><#=firstParameter#>in <#=serializerClassQualifier#>DeserializePathOptions<T, TElement> options, CancellationToken cancellationToken = default)
-		<#=typeConstraint#>=> <#= thisKeyword #>.DeserializePath(<#=firstArg#><#=getShape#>, options, cancellationToken);
+	public <#= staticModifier #>TElement? DeserializePath<<#=preservedGenericTypeParametersWithElement#>>(<#=thisParameter#><#=firstParameter#>in <#=serializerClassQualifier#>DeserializePathOptions<T, TElement> options, CancellationToken cancellationToken = default)
+<#=constraintLine#>	{
+		return <#= thisKeyword #>.DeserializePath(<#=firstArg#><#=getShape#>, options, cancellationToken);
+	}
 <#
         }
 
@@ -194,9 +213,11 @@ void WriteClass(bool targetNET) {
 	/// <inheritdoc cref="<#=serializerClassQualifier#>SerializeAsync{T}(<#=firstParameterDocId#>T, ITypeShape{T}, CancellationToken)" /><#= sourceGenRequiredDocs($"SerializeAsync{{T, TProvider}}({thisParameterDocId}{firstParameterDocId}in T, CancellationToken)") #>
 #pragma warning disable RS0027 // optional parameter on a method with overloads
 	[ExcludeFromCodeCoverage]<#= methodAttributes #>
-	public <#= staticModifier #>ValueTask SerializeAsync<<#=genericTypeParameters#>>(<#=thisParameter#><#=firstParameter#>, in T? value, CancellationToken cancellationToken = default)
+	public <#= staticModifier #>ValueTask SerializeAsync<<#=preservedGenericTypeParameters#>>(<#=thisParameter#><#=firstParameter#>, in T? value, CancellationToken cancellationToken = default)
 #pragma warning restore RS0027 // optional parameter on a method with overloads
-		<#=typeConstraint#>=> <#= thisKeyword #>.SerializeAsync(<#=firstArg#>, value, <#=getShape#>, cancellationToken);
+<#=constraintLine#>	{
+		return <#= thisKeyword #>.SerializeAsync(<#=firstArg#>, value, <#=getShape#>, cancellationToken);
+	}
 <#
         }
 
@@ -215,9 +236,11 @@ void WriteClass(bool targetNET) {
 	/// <inheritdoc cref="<#=serializerClassQualifier#>SerializeEnumerableAsync{T}(<#=firstParameterDocId#>IAsyncEnumerable{T}, ITypeShape{T}, CancellationToken)" /><#= sourceGenRequiredDocs($"SerializeEnumerableAsync{{T, TProvider}}({thisParameterDocId}{firstParameterDocId}IAsyncEnumerable{{T}}, CancellationToken)") #>
 #pragma warning disable RS0027 // optional parameter on a method with overloads
 	[ExcludeFromCodeCoverage]<#= methodAttributes #>
-	public <#= staticModifier #>ValueTask SerializeEnumerableAsync<<#=genericTypeParameters#>>(<#=thisParameter#><#=firstParameter#>, IAsyncEnumerable<T?> values, CancellationToken cancellationToken = default)
+	public <#= staticModifier #>ValueTask SerializeEnumerableAsync<<#=preservedGenericTypeParameters#>>(<#=thisParameter#><#=firstParameter#>, IAsyncEnumerable<T?> values, CancellationToken cancellationToken = default)
 #pragma warning restore RS0027 // optional parameter on a method with overloads
-		<#=typeConstraint#>=> <#= thisKeyword #>.SerializeEnumerableAsync(<#=firstArg#>, values, <#=getShape#>, cancellationToken);
+<#=constraintLine#>	{
+		return <#= thisKeyword #>.SerializeEnumerableAsync(<#=firstArg#>, values, <#=getShape#>, cancellationToken);
+	}
 <#
         }
     }

@@ -64,7 +64,7 @@ public partial class AllocationAmplificationTests
 		}
 	}
 
-	public class Attacks : AllocationAmplificationTests
+	public partial class Attacks : AllocationAmplificationTests
 	{
 		[Test]
 		public void NestedArrayHeaders_CannotAllShareTheSameTrailingBytes()
@@ -340,7 +340,7 @@ public partial class AllocationAmplificationTests
 		}
 	}
 
-	public class PositiveCompatibility : AllocationAmplificationTests
+	public partial class PositiveCompatibility : AllocationAmplificationTests
 	{
 		[Test]
 		public void ValidDeeplyNestedArrays_AreAccepted()
@@ -610,7 +610,7 @@ public partial class AllocationAmplificationTests
 		}
 	}
 
-	public class Arithmetic : AllocationAmplificationTests
+	public partial class Arithmetic : AllocationAmplificationTests
 	{
 		/// <summary>
 		/// A declared count at <see cref="int.MaxValue"/> must be rejected without allocating.

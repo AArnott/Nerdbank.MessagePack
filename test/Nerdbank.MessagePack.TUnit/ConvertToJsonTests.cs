@@ -1,6 +1,7 @@
 ﻿// Copyright (c) Andrew Arnott. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Numerics;
 
@@ -231,7 +232,7 @@ public partial class ConvertToJsonTests : MessagePackSerializerTestBase
 			new() { Indentation = "\t", TrailingCommas = true });
 	}
 
-	private void AssertConvertToJson<T>([StringSyntax("json")] string expected, T? value, MessagePackSerializer.JsonOptions? options = null)
+	private void AssertConvertToJson<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T>([StringSyntax("json")] string expected, T? value, MessagePackSerializer.JsonOptions? options = null)
 #if NET
 		where T : IShapeable<T>
 #endif
@@ -241,7 +242,7 @@ public partial class ConvertToJsonTests : MessagePackSerializerTestBase
 		Assert.Equal(expected, json);
 	}
 
-	private void AssertConvertToJson5<T>([StringSyntax("json5")] string expected, T? value, MessagePackSerializer.JsonOptions? options = null)
+	private void AssertConvertToJson5<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T>([StringSyntax("json5")] string expected, T? value, MessagePackSerializer.JsonOptions? options = null)
 #if NET
 		where T : IShapeable<T>
 #endif
@@ -251,7 +252,7 @@ public partial class ConvertToJsonTests : MessagePackSerializerTestBase
 		Assert.Equal(expected, json);
 	}
 
-	private string ConvertToJson<T>(T? value, MessagePackSerializer.JsonOptions? options)
+	private string ConvertToJson<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(T? value, MessagePackSerializer.JsonOptions? options)
 #if NET
 		where T : IShapeable<T>
 #endif
