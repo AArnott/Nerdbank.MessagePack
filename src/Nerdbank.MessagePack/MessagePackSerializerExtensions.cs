@@ -39,7 +39,7 @@ public static partial class MessagePackSerializerExtensions
 	[EditorBrowsable(EditorBrowsableState.Never)]
 	[Obsolete("Use the MessagePackSerializer.GetJsonSchema<T>() instance method instead. If using the extension method syntax, check that your type argument actually has a [GenerateShape] attribute or otherwise implements IShapeable<T> to avoid a runtime failure.", error: true)]
 #endif
-	public static JsonObject GetJsonSchema<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(this MessagePackSerializer self)
+	public static JsonObject GetJsonSchema<T>(this MessagePackSerializer self)
 	{
 		GeneratedObjectConverterFacts.PreserveObjectFactory<T>();
 		return Requires.NotNull(self).GetJsonSchema(ResolveTypeShapeOrThrow<T>(self.ConverterCache));
@@ -63,7 +63,7 @@ public static partial class MessagePackSerializerExtensions
 	[EditorBrowsable(EditorBrowsableState.Never)]
 	[Obsolete("Use the MessagePackSerializer.GetJsonSchema<T>(JsonSchemaOptions) instance method instead. If using the extension method syntax, check that your type argument actually has a [GenerateShape] attribute or otherwise implements IShapeable<T> to avoid a runtime failure.", error: true)]
 #endif
-	public static JsonObject GetJsonSchema<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(this MessagePackSerializer self, JsonSchemaOptions options)
+	public static JsonObject GetJsonSchema<T>(this MessagePackSerializer self, JsonSchemaOptions options)
 	{
 		GeneratedObjectConverterFacts.PreserveObjectFactory<T>();
 		return Requires.NotNull(self).GetJsonSchema(ResolveTypeShapeOrThrow<T>(self.ConverterCache), options);
@@ -87,7 +87,7 @@ public static partial class MessagePackSerializerExtensions
 	[Obsolete("Use the MessagePackSerializer.GetJsonSchema<T, TProvider>() instance method instead. If using the extension method syntax, check that your type argument actually has a [GenerateShape] attribute or otherwise implements IShapeable<T> to avoid a runtime failure.", error: true)]
 #endif
 	[UnconditionalSuppressMessage("Trimming", "IL2091", Justification = "Witness overloads preserve factories through TProvider. Annotating T would analyze BCL types such as JsonNode, Guid, and BigInteger.")]
-	public static JsonObject GetJsonSchema<T, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicMethods)] TProvider>(this MessagePackSerializer self)
+	public static JsonObject GetJsonSchema<T, TProvider>(this MessagePackSerializer self)
 	{
 		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();
 		return Requires.NotNull(self).GetJsonSchema(ResolveTypeShapeOrThrow<T, TProvider>(self.ConverterCache));
@@ -112,7 +112,7 @@ public static partial class MessagePackSerializerExtensions
 	[Obsolete("Use the MessagePackSerializer.GetJsonSchema<T, TProvider>(JsonSchemaOptions) instance method instead. If using the extension method syntax, check that your type argument actually has a [GenerateShape] attribute or otherwise implements IShapeable<T> to avoid a runtime failure.", error: true)]
 #endif
 	[UnconditionalSuppressMessage("Trimming", "IL2091", Justification = "Witness overloads preserve factories through TProvider. Annotating T would analyze BCL types such as JsonNode, Guid, and BigInteger.")]
-	public static JsonObject GetJsonSchema<T, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicMethods)] TProvider>(this MessagePackSerializer self, JsonSchemaOptions options)
+	public static JsonObject GetJsonSchema<T, TProvider>(this MessagePackSerializer self, JsonSchemaOptions options)
 	{
 		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();
 		return Requires.NotNull(self).GetJsonSchema(ResolveTypeShapeOrThrow<T, TProvider>(self.ConverterCache), options);
@@ -130,7 +130,7 @@ public static partial class MessagePackSerializerExtensions
 	[EditorBrowsable(EditorBrowsableState.Never)]
 	[Obsolete("Use the SerializationContext.GetConverter<T>() instance method instead. If using the extension method syntax, check that your type argument actually has a [GenerateShape] attribute or otherwise implements IShapeable<T> to avoid a runtime failure.", error: true)]
 #endif
-	public static MessagePackConverter<T> GetConverter<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(this SerializationContext context)
+	public static MessagePackConverter<T> GetConverter<T>(this SerializationContext context)
 	{
 		GeneratedObjectConverterFacts.PreserveObjectFactory<T>();
 		return context.GetConverter(ResolveTypeShapeOrThrow<T>(context.Cache, contextualCall: true));
@@ -148,7 +148,7 @@ public static partial class MessagePackSerializerExtensions
 	[Obsolete("Use the SerializationContext.GetConverter<T, TProvider>() instance method instead. If using the extension method syntax, check that your type argument actually has a [GenerateShape] attribute or otherwise implements IShapeable<T> to avoid a runtime failure.", error: true)]
 #endif
 	[UnconditionalSuppressMessage("Trimming", "IL2091", Justification = "Witness overloads preserve factories through TProvider. Annotating T would analyze BCL types such as JsonNode, Guid, and BigInteger.")]
-	public static MessagePackConverter<T> GetConverter<T, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicMethods)] TProvider>(this SerializationContext context)
+	public static MessagePackConverter<T> GetConverter<T, TProvider>(this SerializationContext context)
 	{
 		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();
 		return context.GetConverter(ResolveTypeShapeOrThrow<T, TProvider>(context.Cache, contextualCall: true));
@@ -166,7 +166,7 @@ public static partial class MessagePackSerializerExtensions
 	[EditorBrowsable(EditorBrowsableState.Never)]
 	[Obsolete("Use the ConverterContext.GetConverter<T>() instance method instead. If using the extension method syntax, check that your type argument actually has a [GenerateShape] attribute or otherwise implements IShapeable<T> to avoid a runtime failure.", error: true)]
 #endif
-	public static MessagePackConverter<T> GetConverter<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(this ConverterContext context)
+	public static MessagePackConverter<T> GetConverter<T>(this ConverterContext context)
 	{
 		GeneratedObjectConverterFacts.PreserveObjectFactory<T>();
 		return context.GetConverter(ResolveTypeShapeOrThrow<T>(context.Cache, contextualCall: true));
@@ -184,7 +184,7 @@ public static partial class MessagePackSerializerExtensions
 	[Obsolete("Use the ConverterContext.GetConverter<T, TProvider>() instance method instead. If using the extension method syntax, check that your type argument actually has a [GenerateShape] attribute or otherwise implements IShapeable<T> to avoid a runtime failure.", error: true)]
 #endif
 	[UnconditionalSuppressMessage("Trimming", "IL2091", Justification = "Witness overloads preserve factories through TProvider. Annotating T would analyze BCL types such as JsonNode, Guid, and BigInteger.")]
-	public static MessagePackConverter<T> GetConverter<T, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicMethods)] TProvider>(this ConverterContext context)
+	public static MessagePackConverter<T> GetConverter<T, TProvider>(this ConverterContext context)
 	{
 		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();
 		return context.GetConverter(ResolveTypeShapeOrThrow<T, TProvider>(context.Cache, contextualCall: true));

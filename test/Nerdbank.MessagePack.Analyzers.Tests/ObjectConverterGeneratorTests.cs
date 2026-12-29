@@ -403,7 +403,15 @@ public class ObjectConverterGeneratorTests
 		Assert.Contains("partial struct PointStruct", source);
 		Assert.Contains("partial union Pet", source);
 		Assert.Contains("private sealed new class __MessagePackFactory", source);
+		Assert.Contains("GeneratedMessagePackFactoryAttribute(typeof(__MessagePackFactory))", source);
+		Assert.Contains("GeneratedMessagePackFactoryAttribute(typeof(__MessagePackPreserve))", source);
 		Assert.Contains("GeneratedMessagePackObjectEncodingAttribute(global::Nerdbank.MessagePack.ObjectEncoding.Map)", source);
+		int boxFactory = source.IndexOf("partial class Box<T>", StringComparison.Ordinal);
+		Assert.True(boxFactory >= 0);
+		string boxFactorySource = source[boxFactory..];
+		int boxFactoryEnd = boxFactorySource.IndexOf("__MessagePackCreateFactory", StringComparison.Ordinal);
+		Assert.True(boxFactoryEnd >= 0);
+		Assert.DoesNotContain("GeneratedMessagePackFactoryAttribute", boxFactorySource[..boxFactoryEnd]);
 		Assert.Contains("TypeShapeProvider_Consumer", source);
 		Assert.Contains("__MessagePackCreatePreserve()", source);
 		Assert.Contains("RegisterFactory<global::Sample.NonPartialPoint>", source);
@@ -438,6 +446,18 @@ public class ObjectConverterGeneratorTests
 		Assert.DoesNotContain("Factory0", encodingsLookup);
 		Assert.DoesNotContain("BuildMapObjectConverter", encodingsLookup);
 		Assert.DoesNotContain("BuildArrayObjectConverter", encodingsLookup);
+	}
+
+	[Test]
+	public async Task EmitsAssociatedTypeStubsForGenericHosts()
+	{
+		CSharpCompilation compilation = await CreateCompilationAsync(RichSource, "Consumer");
+		string stubs = FactoryStubEmitter.Emit(compilation);
+
+		Assert.Contains("AssociatedTypeShape(typeof(global::Sample.Box<>.__MessagePackFactory)", stubs);
+		Assert.Contains("partial class Box<T>", stubs);
+		Assert.Contains("partial class __MessagePackFactory", stubs);
+		Assert.DoesNotContain("Sample.MapPerson", stubs);
 	}
 
 	private static async Task<string> GenerateAsync(string source, string assemblyName, bool includeLibrary = true, CSharpCompilation? referencedCompilation = null)

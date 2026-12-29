@@ -139,6 +139,17 @@ internal partial class StandardVisitor
 			return true;
 		}
 
+		if (GeneratedObjectConverterFacts.TryCreateFactoryFromAssociatedShape(objectShape) is IGeneratedObjectConverterFactory associated)
+		{
+			GeneratedObjectConverterCache<T>.Register(associated);
+			ObjectEncoding associatedRequested = arrayEncoding ? ObjectEncoding.Array : ObjectEncoding.Map;
+			if ((associated.Encodings & associatedRequested) != 0)
+			{
+				factory = associated;
+				return true;
+			}
+		}
+
 		// Nested factories can be discovered reflectively when the JIT has preserved them.
 		if (TryGetNestedFactoryJit<T>(arrayEncoding, out factory))
 		{

@@ -100,6 +100,31 @@ public partial class NativeAOTTests
 	}
 
 	[Test]
+	public void SerializeGenericTypeThroughTypeShape()
+	{
+		Box<int> value = new() { Value = 17 };
+		MessagePackSerializer serializer = new();
+		ITypeShape<Box<int>> shape = BoxWitness.GeneratedTypeShapeProvider.GetTypeShapeOrThrow<Box<int>>();
+
+		byte[] bytes = serializer.Serialize(value, shape);
+		Box<int>? roundtripped = serializer.Deserialize(bytes, shape);
+
+		Assert.Equal(17, roundtripped?.Value);
+	}
+
+	[Test]
+	public void SerializeCrossAssemblyGenericTypeThroughWitness()
+	{
+		SharedBox<int> value = new() { Value = 23 };
+		MessagePackSerializer serializer = new();
+
+		byte[] bytes = serializer.Serialize<SharedBox<int>, SharedBoxWitness>(value);
+		SharedBox<int>? roundtripped = serializer.Deserialize<SharedBox<int>, SharedBoxWitness>(bytes);
+
+		Assert.Equal(23, roundtripped?.Value);
+	}
+
+	[Test]
 	public void SerializeCrossAssemblyTypeThroughWitness()
 	{
 		SharedPerson value = new() { Name = "Blair", Age = 7 };
@@ -184,6 +209,11 @@ public partial class NativeAOTTests
 		=> TypeShapeResolver.ResolveDynamicOrThrow<T>();
 #endif
 
+	public partial class Box<T>
+	{
+		public T? Value { get; set; }
+	}
+
 	[GenerateShape]
 	public partial class Tree
 	{
@@ -208,4 +238,10 @@ public partial class NativeAOTTests
 
 	[GenerateShapeFor<WitnessOnlyModel>]
 	private partial class WitnessOnlyModelWitness;
+
+	[GenerateShapeFor<Box<int>>]
+	private partial class BoxWitness;
+
+	[GenerateShapeFor<SharedBox<int>>]
+	private partial class SharedBoxWitness;
 }

@@ -40,7 +40,7 @@ public class DerivedShapeMapping<TBase> : DerivedTypeUnion, IDerivedTypeMapping,
 	/// <param name="alias">The alias for the sub-type.</param>
 	/// <param name="typeShape">The shape of the sub-type.</param>
 	/// <exception cref="ArgumentException">Thrown when <paramref name="alias"/> or the <see cref="Type"/> described by <paramref name="typeShape"/> have already been added to this mapping.</exception>
-	public void Add<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicMethods)] TDerived>(DerivedTypeIdentifier alias, ITypeShape<TDerived> typeShape)
+	public void Add<TDerived>(DerivedTypeIdentifier alias, ITypeShape<TDerived> typeShape)
 		where TDerived : TBase
 	{
 		GeneratedObjectConverterFacts.PreserveObjectFactory<TDerived>();
@@ -55,7 +55,7 @@ public class DerivedShapeMapping<TBase> : DerivedTypeUnion, IDerivedTypeMapping,
 	/// <param name="provider"><inheritdoc cref="MessagePackSerializer.CreateSerializationContext(ITypeShapeProvider, CancellationToken)" path="/param[@name='provider']"/></param>
 	/// <exception cref="ArgumentException">Thrown when <paramref name="alias"/> or <typeparamref name="TDerived"/> has already been added to this mapping.</exception>
 	[SuppressMessage("ApiDesign", "RS0030:Do not use banned APIs", Justification = "Public API accepts an ITypeShapeProvider.")]
-	public void Add<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicMethods)] TDerived>(DerivedTypeIdentifier alias, ITypeShapeProvider provider)
+	public void Add<TDerived>(DerivedTypeIdentifier alias, ITypeShapeProvider provider)
 		where TDerived : TBase
 	{
 		Requires.NotNull(provider);
@@ -65,7 +65,7 @@ public class DerivedShapeMapping<TBase> : DerivedTypeUnion, IDerivedTypeMapping,
 
 #if NET
 	/// <inheritdoc cref="Add{TDerived}(DerivedTypeIdentifier, ITypeShape{TDerived})" />
-	public void Add<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicMethods)] TDerived>(DerivedTypeIdentifier alias)
+	public void Add<TDerived>(DerivedTypeIdentifier alias)
 		where TDerived : TBase, IShapeable<TDerived>
 	{
 		GeneratedObjectConverterFacts.PreserveObjectFactory<TDerived>();
@@ -78,7 +78,7 @@ public class DerivedShapeMapping<TBase> : DerivedTypeUnion, IDerivedTypeMapping,
 	/// <typeparam name="TDerived"><inheritdoc cref="Add{TDerived}(DerivedTypeIdentifier, ITypeShape{TDerived})" path="/typeparam[@name='TDerived']"/></typeparam>
 	/// <typeparam name="TProvider">The witness class that provides a type shape for <typeparamref name="TDerived"/>.</typeparam>
 	[UnconditionalSuppressMessage("Trimming", "IL2091", Justification = "Witness overloads preserve factories through TProvider. Annotating TDerived would analyze BCL types such as JsonNode, Guid, and BigInteger.")]
-	public void Add<TDerived, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicMethods)] TProvider>(DerivedTypeIdentifier alias)
+	public void Add<TDerived, TProvider>(DerivedTypeIdentifier alias)
 		where TDerived : TBase
 		where TProvider : IShapeable<TDerived>
 	{
@@ -98,7 +98,7 @@ public class DerivedShapeMapping<TBase> : DerivedTypeUnion, IDerivedTypeMapping,
 	[PreferDotNetAlternativeApi(UseDotNetAlternativeMessage)]
 	[EditorBrowsable(EditorBrowsableState.Never)]
 #endif
-	public void AddSourceGenerated<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicMethods)] TDerived>(DerivedTypeIdentifier alias)
+	public void AddSourceGenerated<TDerived>(DerivedTypeIdentifier alias)
 		where TDerived : TBase
 	{
 		GeneratedObjectConverterFacts.PreserveObjectFactory<TDerived>();
@@ -120,7 +120,7 @@ public class DerivedShapeMapping<TBase> : DerivedTypeUnion, IDerivedTypeMapping,
 	[EditorBrowsable(EditorBrowsableState.Never)]
 #endif
 	[UnconditionalSuppressMessage("Trimming", "IL2091", Justification = "Witness overloads preserve factories through TProvider. Annotating TDerived would analyze BCL types such as JsonNode, Guid, and BigInteger.")]
-	public void AddSourceGenerated<TDerived, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicMethods)] TProvider>(DerivedTypeIdentifier alias)
+	public void AddSourceGenerated<TDerived, TProvider>(DerivedTypeIdentifier alias)
 		where TDerived : TBase
 	{
 		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();

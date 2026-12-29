@@ -255,6 +255,7 @@ So instead, we serialize as a map automatically, which pays only 1 byte to add t
 The source generator emits one converter factory per shaped type.
 By default that factory matches the type's natural encoding: a map when members have no <xref:Nerdbank.MessagePack.KeyAttribute>, and an array when they do.
 NativeAOT can then omit the unused converter.
+Generic factories are activated through the type's PolyType associated shape, so public serializer methods do not require trim annotations on generic type arguments.
 
 <xref:Nerdbank.MessagePack.MessagePackSerializer.PerfOverSchemaStability> and <xref:Nerdbank.MessagePack.MessagePackSerializer.IgnoreKeyAttributes> can ask for the other encoding.
 Opt in with <xref:Nerdbank.MessagePack.MessagePackObjectEncodingAttribute> on the type, a witness, or the assembly.

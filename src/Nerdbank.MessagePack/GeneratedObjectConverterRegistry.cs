@@ -133,8 +133,8 @@ public static class GeneratedObjectConverterFacts
 	/// The static method name that constructs a generated nested converter factory.
 	/// </summary>
 	/// <remarks>
-	/// NativeAOT cannot activate a nested factory on a closed generic type through <see cref="Type.MakeGenericType"/> .
-	/// The generated static method closes over the declaring type and constructs the matching nested factory.
+	/// Generic factories are activated through a PolyType associated type shape.
+	/// This method remains for non-generic types and for JIT fallback.
 	/// </remarks>
 	public const string NestedFactoryMethodName = "__MessagePackCreateFactory";
 
@@ -154,9 +154,8 @@ public static class GeneratedObjectConverterFacts
 	/// <typeparam name="T">The data type whose nested factory should be preserved.</typeparam>
 	/// <remarks>
 	/// Converter construction calls this so JIT can discover a nested factory.
-	/// NativeAOT callers must use a <see cref="DynamicallyAccessedMembersAttribute"/>-annotated entry point
-	/// so the private factory methods are preserved for that later lookup. The nested factory type is
-	/// reached from those methods; unrelated nested types on <typeparamref name="T"/> stay trimmable.
+	/// NativeAOT activates generic factories through the type's associated shape, and non-generic
+	/// factories through <see cref="GeneratedMessagePackFactoryAttribute"/>.
 	/// </remarks>
 	public static void PreserveFactory<T>()
 		=> GeneratedObjectConverterCache<T>.EnsureInitialized();
@@ -252,14 +251,14 @@ public static class GeneratedObjectConverterFacts
 	/// IShapeable serializer entry points and generated factories call this so NativeAOT preserves
 	/// nested factories for user-defined object types without inspecting unrelated BCL types.
 	/// </remarks>
-	public static void PreserveObjectFactory<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicMethods)] T>()
+	public static void PreserveObjectFactory<T>()
 		=> GeneratedObjectConverterCache<T>.EnsureInitialized();
 
 	/// <summary>
 	/// Ensures generated converter factories required by an object witness type are available to the serializer.
 	/// </summary>
 	/// <typeparam name="TProvider">The witness type whose nested factory preserver should be preserved.</typeparam>
-	public static void PreserveObjectProviderFactories<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicMethods)] TProvider>()
+	public static void PreserveObjectProviderFactories<TProvider>()
 		=> GeneratedProviderPreserveCache<TProvider>.EnsureInitialized();
 
 	/// <summary>
@@ -294,16 +293,56 @@ public static class GeneratedObjectConverterFacts
 	/// <remarks>
 	/// This runs only on converter cache misses so steady-state serialization does no factory discovery.
 	/// </remarks>
-	[UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "NativeAOT preserves nested factories through DAM-annotated serializer entry points. Construction-time lookup reflects over those preserved members.")]
+	[UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "NativeAOT preserves nested factories through associated type shapes and GeneratedMessagePackFactoryAttribute. Construction-time lookup reflects over those preserved members.")]
+	[UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "The open nested factory and preserve types are kept by PolyType associated type shapes.")]
 	internal static void PreserveFactoriesForConstruction(ITypeShape shape)
 	{
 		Requires.NotNull(shape);
 		PreserveProviderFactories(shape.Provider);
 		ActivatePreserveType(shape.Type);
-		if (TryCreateNestedFactory(shape.Type) is IGeneratedObjectConverterFactory nested)
+		ActivatePreserveFromAssociatedShape(shape);
+		if (TryCreateFactoryFromAssociatedShape(shape) is IGeneratedObjectConverterFactory associated)
+		{
+			RememberFactory(shape.Type, associated);
+		}
+		else if (TryCreateNestedFactory(shape.Type) is IGeneratedObjectConverterFactory nested)
 		{
 			RememberFactory(shape.Type, nested);
 		}
+	}
+
+	/// <summary>
+	/// Activates a generic nested factory preserver through the shape's associated type.
+	/// </summary>
+	/// <param name="shape">The shape of the witness or data type.</param>
+	/// <returns><see langword="true"/> when an associated preserve type was activated.</returns>
+	/// <remarks>
+	/// The associated type is the open nested preserver. PolyType closes it with the shape's type
+	/// arguments and returns a constructor delegate, so activation does not construct a generic type.
+	/// </remarks>
+	[UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "The open nested preserve type is kept by the PolyType associated type shape.")]
+	internal static bool ActivatePreserveFromAssociatedShape(ITypeShape shape)
+	{
+		Type type = shape.Type;
+		if (!type.IsGenericType)
+		{
+			return false;
+		}
+
+		Type definition = type.GetGenericTypeDefinition();
+		Type? nested = definition.GetNestedType(NestedPreserveTypeName, BindingFlags.Public | BindingFlags.NonPublic);
+		if (nested is null)
+		{
+			return false;
+		}
+
+		if ((shape.GetAssociatedTypeShape(nested) as IObjectTypeShape)?.GetDefaultConstructor() is not Func<object> constructor)
+		{
+			return false;
+		}
+
+		constructor();
+		return true;
 	}
 
 	/// <summary>
@@ -321,20 +360,18 @@ public static class GeneratedObjectConverterFacts
 	/// Activates the nested factory preserver on <paramref name="type"/>, if one was generated.
 	/// </summary>
 	/// <param name="type">The witness or data type that may host a nested preserver.</param>
-	[UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "JIT lookup reflects over nested factory preservers that trimming does not remove. NativeAOT preserves those members through PreserveObjectProviderFactories<TProvider>().")]
+	[UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "JIT lookup reflects over nested factory preservers that trimming does not remove. NativeAOT preserves those members through GeneratedMessagePackFactoryAttribute.")]
 	internal static void ActivatePreserveType(Type type)
 	{
+		if (TryActivateAttributedNestedType(type))
+		{
+			return;
+		}
+
 		MethodInfo? createPreserve = type.GetMethod(NestedPreserveMethodName, BindingFlags.NonPublic | BindingFlags.Static);
 		if (createPreserve is not null && !createPreserve.ContainsGenericParameters)
 		{
 			createPreserve.Invoke(null, null);
-			return;
-		}
-
-		Type? nested = GetClosedNestedType(type, NestedPreserveTypeName);
-		if (nested is not null)
-		{
-			Activator.CreateInstance(nested, nonPublic: true);
 		}
 	}
 
@@ -343,52 +380,85 @@ public static class GeneratedObjectConverterFacts
 	/// </summary>
 	/// <param name="type">The data type that may host a generated factory.</param>
 	/// <returns>The factory, or <see langword="null"/> when none was generated.</returns>
-	[UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "JIT lookup reflects over nested factories that trimming does not remove. NativeAOT preserves those members through PreserveObjectFactory<T>().")]
-	[UnconditionalSuppressMessage("Trimming", "IL2072", Justification = "JIT lookup reflects over nested factories that trimming does not remove. NativeAOT preserves those members through PreserveObjectFactory<T>().")]
+	[UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "JIT lookup reflects over nested factories that trimming does not remove. NativeAOT preserves generic factories through associated type shapes and non-generic factories through GeneratedMessagePackFactoryAttribute.")]
+	[UnconditionalSuppressMessage("Trimming", "IL2072", Justification = "JIT lookup reflects over nested factories that trimming does not remove. NativeAOT preserves generic factories through associated type shapes and non-generic factories through GeneratedMessagePackFactoryAttribute.")]
 	internal static IGeneratedObjectConverterFactory? TryCreateNestedFactory(Type type)
 	{
-		MethodInfo? createFactory = type.GetMethod(NestedFactoryMethodName, BindingFlags.NonPublic | BindingFlags.Static);
+		MethodInfo? createFactory = type.GetMethod(NestedFactoryMethodName, BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Public);
 		if (createFactory is not null && !createFactory.ContainsGenericParameters)
 		{
 			return createFactory.Invoke(null, null) as IGeneratedObjectConverterFactory;
 		}
 
-		Type? nested = GetClosedNestedType(type, NestedFactoryTypeName);
-		return nested is null ? null : Activator.CreateInstance(nested, nonPublic: true) as IGeneratedObjectConverterFactory;
+		foreach (GeneratedMessagePackFactoryAttribute attribute in type.GetCustomAttributes<GeneratedMessagePackFactoryAttribute>())
+		{
+			if (attribute.FactoryType.ContainsGenericParameters || attribute.FactoryType.Name != NestedFactoryTypeName)
+			{
+				continue;
+			}
+
+			if (Activator.CreateInstance(attribute.FactoryType, nonPublic: true) is IGeneratedObjectConverterFactory factory)
+			{
+				return factory;
+			}
+		}
+
+		return null;
 	}
 
 	/// <summary>
-	/// Gets a nested type, closing it over <paramref name="type"/> when the declaring type is a generic instantiation.
+	/// Activates a generic nested factory through the shape's associated type.
 	/// </summary>
-	/// <param name="type">The declaring type.</param>
-	/// <param name="nestedName">The nested type name.</param>
-	/// <returns>The nested type, or <see langword="null"/> when none exists.</returns>
+	/// <param name="shape">The shape of the data type.</param>
+	/// <returns>The factory, or <see langword="null"/> when no associated factory shape exists.</returns>
 	/// <remarks>
-	/// <see cref="Type.GetNestedType(string, BindingFlags)"/> on a closed generic type can return the nested type
-	/// of the generic definition. NativeAOT and JIT both need the closed nested type before activation.
+	/// The associated type is the open nested factory. PolyType closes it with the shape's type
+	/// arguments and returns a constructor delegate, so activation does not construct a generic type.
 	/// </remarks>
-	[UnconditionalSuppressMessage("Trimming", "IL2055", Justification = "The nested factory or preserver is generated on the declaring type and uses the same generic parameters.")]
-	[UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "JIT lookup reflects over nested factories that trimming does not remove. NativeAOT preserves those members through PreserveObjectFactory<T>().")]
-	[UnconditionalSuppressMessage("AOT", "IL3050", Justification = "The nested type is closed over a generic instantiation that serialization already requires.")]
-	[return: DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicParameterlessConstructor | DynamicallyAccessedMemberTypes.NonPublicConstructors)]
-	internal static Type? GetClosedNestedType(Type type, string nestedName)
+	[UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "The open nested factory type is kept by the PolyType associated type shape.")]
+	internal static IGeneratedObjectConverterFactory? TryCreateFactoryFromAssociatedShape(ITypeShape shape)
 	{
-		Type? nested = type.GetNestedType(nestedName, BindingFlags.NonPublic);
+		Type type = shape.Type;
+		if (!type.IsGenericType)
+		{
+			return null;
+		}
+
+		Type definition = type.GetGenericTypeDefinition();
+		Type? nested = definition.GetNestedType(NestedFactoryTypeName, BindingFlags.Public | BindingFlags.NonPublic);
 		if (nested is null)
 		{
 			return null;
 		}
 
-		if (nested.ContainsGenericParameters && type.IsGenericType)
+		if ((shape.GetAssociatedTypeShape(nested) as IObjectTypeShape)?.GetDefaultConstructor() is not Func<object> constructor)
 		{
-			Type[] arguments = type.GetGenericArguments();
-			if (nested.GetGenericArguments().Length == arguments.Length)
-			{
-				nested = nested.MakeGenericType(arguments);
-			}
+			return null;
 		}
 
-		return nested.ContainsGenericParameters ? null : nested;
+		return constructor() as IGeneratedObjectConverterFactory;
+	}
+
+	/// <summary>
+	/// Activates a non-generic nested factory or preserver recorded by <see cref="GeneratedMessagePackFactoryAttribute"/>.
+	/// </summary>
+	/// <param name="type">The type that may carry the attribute.</param>
+	/// <returns><see langword="true"/> when a non-generic nested type was activated.</returns>
+	private static bool TryActivateAttributedNestedType(Type type)
+	{
+		bool activated = false;
+		foreach (GeneratedMessagePackFactoryAttribute attribute in type.GetCustomAttributes<GeneratedMessagePackFactoryAttribute>())
+		{
+			if (attribute.FactoryType.ContainsGenericParameters || attribute.FactoryType.Name != NestedPreserveTypeName)
+			{
+				continue;
+			}
+
+			Activator.CreateInstance(attribute.FactoryType, nonPublic: true);
+			activated = true;
+		}
+
+		return activated;
 	}
 }
 

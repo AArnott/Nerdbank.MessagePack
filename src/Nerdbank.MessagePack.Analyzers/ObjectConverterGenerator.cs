@@ -50,6 +50,114 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 		context.RegisterSourceOutput(context.CompilationProvider, static (spc, compilation) => Execute(spc, compilation));
 	}
 
+	/// <summary>
+	/// Collects generic types that need a compile-visible factory or preserve stub so PolyType can generate an associated shape.
+	/// </summary>
+	/// <param name="compilation">The compilation to inspect.</param>
+	/// <returns>The generic host types and the nested stub kinds they need.</returns>
+	internal static List<(INamedTypeSymbol Host, bool Factory, bool Preserve)> CollectAssociatedTypeStubHosts(Compilation compilation)
+	{
+		List<(INamedTypeSymbol Host, bool Factory, bool Preserve)> hosts = [];
+		if (compilation.AssemblyName == "Nerdbank.MessagePack" ||
+			!ReferenceSymbols.TryCreate(compilation, out ReferenceSymbols? referenceSymbols))
+		{
+			return hosts;
+		}
+
+		KnownSymbols knownSymbols = new(compilation);
+		INamedTypeSymbol? shapeableInterface = compilation.GetTypeByMetadataName("PolyType.IShapeable`1");
+		INamedTypeSymbol? marshalerInterface = compilation.GetTypeByMetadataName("PolyType.IMarshaler`2");
+		List<ITypeSymbol> shapeRoots = [];
+		List<string> shapePatterns = [];
+		CollectShapeRootsFromNamespace(compilation.Assembly.GlobalNamespace, shapeRoots, shapePatterns, referenceSymbols, shapeableInterface);
+		foreach (IAssemblySymbol referencedAssembly in compilation.SourceModule.ReferencedAssemblySymbols)
+		{
+			if (ShouldScanReferencedAssembly(referencedAssembly))
+			{
+				CollectShapeRootsFromNamespace(referencedAssembly.GlobalNamespace, shapeRoots, shapePatterns, referenceSymbols, shapeableInterface);
+			}
+		}
+
+		if (shapeRoots.Count == 0 && shapePatterns.Count == 0)
+		{
+			return hosts;
+		}
+
+		PolyTypeShapeSynthesis generator = new(compilation.Assembly, knownSymbols, referenceSymbols, CancellationToken.None, includeDerivedTypes: true);
+		foreach (ITypeSymbol shapeRoot in shapeRoots)
+		{
+			generator.IncludeType(shapeRoot);
+		}
+
+		foreach (string pattern in shapePatterns)
+		{
+			if (pattern.Length == 0)
+			{
+				continue;
+			}
+
+			foreach (INamedTypeSymbol declaredType in GetDeclaredTypes(compilation.Assembly.GlobalNamespace))
+			{
+				if (declaredType is not { IsGenericType: true, IsDefinition: true } &&
+					IsMatch(declaredType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat), pattern))
+				{
+					generator.IncludeType(declaredType);
+				}
+			}
+		}
+
+		IncludeMarshalerSurrogates(generator, marshalerInterface);
+
+		Dictionary<INamedTypeSymbol, (bool Factory, bool Preserve)> needed = new(SymbolEqualityComparer.Default);
+		foreach (TypeDataModel model in generator.GeneratedModels.Values)
+		{
+			if (model.Type.TypeKind is TypeKind.Error || model.Type.ContainsGenericParameters())
+			{
+				continue;
+			}
+
+			if (model is not (ObjectDataModel or TupleDataModel or CSharpUnionDataModel) ||
+				HasCustomConverter(model.Type, referenceSymbols) ||
+				model.Type is not INamedTypeSymbol namedType)
+			{
+				continue;
+			}
+
+			INamedTypeSymbol host = namedType.OriginalDefinition;
+			if (host.IsGenericType && CanHostNestedFactory(host, compilation))
+			{
+				needed[host] = needed.TryGetValue(host, out (bool Factory, bool Preserve) existing)
+					? (true, existing.Preserve)
+					: (true, false);
+			}
+		}
+
+		foreach (INamedTypeSymbol witness in CollectWitnessTypes(compilation, referenceSymbols))
+		{
+			INamedTypeSymbol host = witness.OriginalDefinition;
+			if (!host.IsGenericType || !CanHostNestedFactory(host, compilation))
+			{
+				continue;
+			}
+
+			if (CollectWitnessFactoryTypeNames(witness, referenceSymbols, generator.GeneratedModels, marshalerInterface).Count == 0)
+			{
+				continue;
+			}
+
+			needed[host] = needed.TryGetValue(host, out (bool Factory, bool Preserve) existing)
+				? (existing.Factory, true)
+				: (false, true);
+		}
+
+		foreach (KeyValuePair<INamedTypeSymbol, (bool Factory, bool Preserve)> pair in needed.OrderBy(static pair => pair.Key.ToDisplayString(), StringComparer.Ordinal))
+		{
+			hosts.Add((pair.Key, pair.Value.Factory, pair.Value.Preserve));
+		}
+
+		return hosts;
+	}
+
 	private static void Execute(SourceProductionContext context, Compilation compilation)
 	{
 		if (compilation.AssemblyName == "Nerdbank.MessagePack")
@@ -472,11 +580,16 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 		}
 
 		int indent = namespaceName is null ? 0 : 1;
+		bool associatedStub = type.GetTypeMembers("__MessagePackFactory").Length > 0;
 		foreach (INamedTypeSymbol containingType in containingTypes)
 		{
 			if (SymbolEqualityComparer.Default.Equals(containingType, type))
 			{
 				source.AppendLine($"{new string('\t', indent)}[global::Nerdbank.MessagePack.GeneratedMessagePackObjectEncodingAttribute(global::Nerdbank.MessagePack.ObjectEncoding.{encodings})]");
+				if (!associatedStub && !type.IsGenericType)
+				{
+					source.AppendLine($"{new string('\t', indent)}[global::Nerdbank.MessagePack.GeneratedMessagePackFactoryAttribute(typeof(__MessagePackFactory))]");
+				}
 			}
 
 			source.AppendLine($"{new string('\t', indent)}{GetPartialTypeDeclaration(containingType)}");
@@ -486,10 +599,28 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 
 		source.AppendLine($"{new string('\t', indent)}private {GetNewModifier(type, compilation)}static object __MessagePackCreateFactory() => new __MessagePackFactory();");
 		source.AppendLine();
-		source.AppendLine($"{new string('\t', indent)}private sealed {GetNewModifier(type, compilation)}class __MessagePackFactory : global::Nerdbank.MessagePack.IGeneratedObjectConverterFactory");
+		if (associatedStub)
+		{
+			source.AppendLine($"{new string('\t', indent)}partial class __MessagePackFactory : global::Nerdbank.MessagePack.IGeneratedObjectConverterFactory");
+		}
+		else
+		{
+			source.AppendLine($"{new string('\t', indent)}private sealed {GetNewModifier(type, compilation)}class __MessagePackFactory : global::Nerdbank.MessagePack.IGeneratedObjectConverterFactory");
+		}
+
 		source.AppendLine($"{new string('\t', indent)}{{");
+		if (associatedStub)
+		{
+			source.AppendLine($"{new string('\t', indent + 1)}/// <inheritdoc/>");
+		}
+
 		source.AppendLine($"{new string('\t', indent + 1)}public global::Nerdbank.MessagePack.ObjectEncoding Encodings => global::Nerdbank.MessagePack.ObjectEncoding.{encodings};");
 		source.AppendLine();
+		if (associatedStub)
+		{
+			source.AppendLine($"{new string('\t', indent + 1)}/// <inheritdoc/>");
+		}
+
 		source.AppendLine($"{new string('\t', indent + 1)}public object? Create(object visitor, object objectShape)");
 		source.AppendLine($"{new string('\t', indent + 1)}{{");
 		AppendFactoryPreservationCalls(source, new string('\t', indent + 2), dependencyTypeNames, factoryBindings);
@@ -608,8 +739,14 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 		}
 
 		int indent = namespaceName is null ? 0 : 1;
+		bool associatedStub = type.GetTypeMembers("__MessagePackPreserve").Length > 0;
 		foreach (INamedTypeSymbol containingType in containingTypes)
 		{
+			if (SymbolEqualityComparer.Default.Equals(containingType, type) && !associatedStub && !type.IsGenericType)
+			{
+				source.AppendLine($"{new string('\t', indent)}[global::Nerdbank.MessagePack.GeneratedMessagePackFactoryAttribute(typeof(__MessagePackPreserve))]");
+			}
+
 			source.AppendLine($"{new string('\t', indent)}{GetPartialTypeDeclaration(containingType)}");
 			source.AppendLine($"{new string('\t', indent)}{{");
 			indent++;
@@ -617,8 +754,21 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 
 		source.AppendLine($"{new string('\t', indent)}private {GetNewModifier(type, compilation)}static void __MessagePackCreatePreserve() => _ = new __MessagePackPreserve();");
 		source.AppendLine();
-		source.AppendLine($"{new string('\t', indent)}private sealed {GetNewModifier(type, compilation)}class __MessagePackPreserve");
+		if (associatedStub)
+		{
+			source.AppendLine($"{new string('\t', indent)}partial class __MessagePackPreserve");
+		}
+		else
+		{
+			source.AppendLine($"{new string('\t', indent)}private sealed {GetNewModifier(type, compilation)}class __MessagePackPreserve");
+		}
+
 		source.AppendLine($"{new string('\t', indent)}{{");
+		if (associatedStub)
+		{
+			source.AppendLine($"{new string('\t', indent + 1)}/// <summary>Preserves generated factories required by this witness.</summary>");
+		}
+
 		source.AppendLine($"{new string('\t', indent + 1)}public __MessagePackPreserve()");
 		source.AppendLine($"{new string('\t', indent + 1)}{{");
 		AppendFactoryPreservationCalls(source, new string('\t', indent + 2), factoryTypeNames, factoryBindings);
@@ -698,6 +848,7 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 		source.AppendLine();
 		source.AppendLine("namespace PolyType.SourceGenerator");
 		source.AppendLine("{");
+		source.AppendLine($"	[global::Nerdbank.MessagePack.GeneratedMessagePackFactoryAttribute(typeof({providerName}.__MessagePackPreserve))]");
 		source.AppendLine($"	internal sealed partial class {providerName}");
 		source.AppendLine("	{");
 		if (emitTrimAttributes)

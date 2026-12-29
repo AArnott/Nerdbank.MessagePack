@@ -220,7 +220,7 @@ public record struct SerializationContext
 
 #if NET
 	/// <inheritdoc cref="GetConverter{T, TProvider}()"/>
-	public MessagePackConverter<T> GetConverter<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicMethods)] T>()
+	public MessagePackConverter<T> GetConverter<T>()
 		where T : IShapeable<T>
 	{
 		Verify.Operation(this.Cache is not null, "No serialization operation is in progress.");
@@ -240,7 +240,7 @@ public record struct SerializationContext
 	/// This method is intended only for use by custom converters in order to delegate conversion of sub-values.
 	/// </remarks>
 	[UnconditionalSuppressMessage("Trimming", "IL2091", Justification = "Witness overloads preserve factories through TProvider. Annotating T would analyze BCL types such as JsonNode, Guid, and BigInteger.")]
-	public MessagePackConverter<T> GetConverter<T, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicMethods)] TProvider>()
+	public MessagePackConverter<T> GetConverter<T, TProvider>()
 		where TProvider : IShapeable<T>
 	{
 		Verify.Operation(this.Cache is not null, "No serialization operation is in progress.");
@@ -265,7 +265,7 @@ public record struct SerializationContext
 	/// This method is intended only for use by custom converters in order to delegate conversion of sub-values.
 	/// </remarks>
 	[OverloadResolutionPriority(1)] // for null values, prefer this method over the one that takes ITypeShape.
-	public MessagePackConverter<T> GetConverter<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(ITypeShapeProvider? provider)
+	public MessagePackConverter<T> GetConverter<T>(ITypeShapeProvider? provider)
 	{
 		Verify.Operation(this.Cache is not null, "No serialization operation is in progress.");
 		GeneratedObjectConverterFacts.PreserveObjectFactory<T>();
@@ -300,7 +300,7 @@ public record struct SerializationContext
 	/// <remarks>
 	/// This method is intended only for use by custom converters in order to delegate conversion of sub-values.
 	/// </remarks>
-	public MessagePackConverter<T> GetConverter<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(ITypeShape<T> typeShape)
+	public MessagePackConverter<T> GetConverter<T>(ITypeShape<T> typeShape)
 	{
 		Requires.NotNull(typeShape);
 		Verify.Operation(this.Cache is not null, "No serialization operation is in progress.");

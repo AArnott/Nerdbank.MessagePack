@@ -49,7 +49,7 @@ void WriteClass(bool targetNET) {
             _ => throw new NotSupportedException(),
         };
         typeConstraint = typeConstraint is null ? "" : $"where {typeConstraint} ";
-        const string Dam = "[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicMethods)] ";
+        const string Dam = "";
         // Witness overloads must not annotate T or TElement. Those type arguments can be BCL types
         // such as JsonNode, Guid, and BigInteger, and non-public method analysis of those types produces IL3050.
         // The witness type carries the nested preserver that keeps generated object factories.

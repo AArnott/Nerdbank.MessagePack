@@ -16,6 +16,13 @@
     <IlcGenerateDgmlFile>true</IlcGenerateDgmlFile>
   </PropertyGroup>
 
+  <PropertyGroup>
+    <MessagePackFactoryStubToolPath>$(RepoRootPath)bin\Nerdbank.MessagePack.FactoryStubs\$(Configuration)\net10.0\Nerdbank.MessagePack.FactoryStubs.dll</MessagePackFactoryStubToolPath>
+  </PropertyGroup>
+  <Import Project="$(RepoRootPath)src\Nerdbank.MessagePack\build\Nerdbank.MessagePack.FactoryStubs.targets" />
+  <Target Name="BuildMessagePackFactoryStubTool" BeforeTargets="GenerateMessagePackFactoryStubs">
+    <MSBuild Projects="$(RepoRootPath)src\Nerdbank.MessagePack.FactoryStubs\Nerdbank.MessagePack.FactoryStubs.csproj" Targets="Build" Properties="Configuration=$(Configuration);TargetFramework=net10.0" />
+  </Target>
   <ItemGroup>
     <ProjectReference Include="..\..\src\Nerdbank.MessagePack\Nerdbank.MessagePack.csproj" />
     <PackageReference Include="PolyType" />
