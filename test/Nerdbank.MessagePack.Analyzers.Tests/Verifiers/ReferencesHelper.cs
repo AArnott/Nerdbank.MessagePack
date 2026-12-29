@@ -15,7 +15,7 @@ internal static class ReferencesHelper
 		.WithPackages([
 			new PackageIdentity("System.Memory", "4.6.3"),
 			new PackageIdentity("System.Runtime.Serialization.Primitives", "4.3.0"),
-			new PackageIdentity("System.Text.Json", "10.0.14"),
+			new PackageIdentity("System.Text.Json", "10.0.16"),
 		]);
 #endif
 
