@@ -6,12 +6,16 @@
   <PropertyGroup>
     <MessagePackFactoryStubTool Condition="'$(MessagePackFactoryStubTool)' == '' and '$(MessagePackFactoryStubToolPath)' != ''">$(MessagePackFactoryStubToolPath)</MessagePackFactoryStubTool>
     <MessagePackFactoryStubTool Condition="'$(MessagePackFactoryStubTool)' == '' and Exists('$(MSBuildThisFileDirectory)../tools/net10.0/Nerdbank.MessagePack.FactoryStubs.dll')">$(MSBuildThisFileDirectory)../tools/net10.0/Nerdbank.MessagePack.FactoryStubs.dll</MessagePackFactoryStubTool>
+    <MessagePackFactoryStubHost Condition="'$(MessagePackFactoryStubHost)' == '' and '$(DOTNET_HOST_PATH)' != ''">$(DOTNET_HOST_PATH)</MessagePackFactoryStubHost>
+    <MessagePackFactoryStubHost Condition="'$(MessagePackFactoryStubHost)' == ''">dotnet</MessagePackFactoryStubHost>
   </PropertyGroup>
 
   <Target Name="GenerateMessagePackFactoryStubs"
           BeforeTargets="CoreCompile"
           DependsOnTargets="ResolveReferences"
-          Condition="'$(Language)' == 'C#' and '$(MessagePackFactoryStubTool)' != '' and '@(Compile)' != ''">
+          Inputs="@(Compile);@(ReferencePath);$(MessagePackFactoryStubTool);$(DefineConstants)"
+          Outputs="$(IntermediateOutputPath)Nerdbank.MessagePack.FactoryStubs.g.cs"
+          Condition="'$(Language)' == 'C#' and '$(DesignTimeBuild)' != 'true' and '$(MessagePackFactoryStubTool)' != '' and '@(Compile)' != ''">
     <PropertyGroup>
       <MessagePackFactoryStubFile>$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', 'Nerdbank.MessagePack.FactoryStubs.g.cs'))</MessagePackFactoryStubFile>
       <_MessagePackFactoryStubResponse>$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', 'Nerdbank.MessagePack.FactoryStubs.rsp'))</_MessagePackFactoryStubResponse>
@@ -22,7 +26,7 @@
       <_MessagePackFactoryStubDefine Include="$(DefineConstants.Split(';'))" />
     </ItemGroup>
     <WriteLinesToFile File="$(_MessagePackFactoryStubResponse)" Lines="@(_MessagePackFactoryStubSource->'source:%(FullPath)');@(_MessagePackFactoryStubReference->'reference:%(FullPath)');@(_MessagePackFactoryStubDefine->'define:%(Identity)')" Overwrite="true" Encoding="UTF-8" />
-    <Exec Command="dotnet &quot;$(MessagePackFactoryStubTool)&quot; &quot;$(MessagePackFactoryStubFile)&quot; &quot;$(_MessagePackFactoryStubResponse)&quot;" />
+    <Exec Command="&quot;$(MessagePackFactoryStubHost)&quot; exec --roll-forward LatestMajor &quot;$(MessagePackFactoryStubTool)&quot; &quot;$(MessagePackFactoryStubFile)&quot; &quot;$(_MessagePackFactoryStubResponse)&quot;" />
     <ItemGroup>
       <Compile Include="$(MessagePackFactoryStubFile)" />
       <FileWrites Include="$(MessagePackFactoryStubFile);$(_MessagePackFactoryStubResponse)" />

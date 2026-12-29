@@ -4,7 +4,6 @@
 using System.Collections.Concurrent;
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
-using System.Runtime.CompilerServices;
 using System.Text;
 using PolyType.Utilities;
 
@@ -23,12 +22,7 @@ internal partial class StandardVisitor
 	/// <summary>
 	/// Gets a value indicating whether reflection-based generic instantiation is available.
 	/// </summary>
-	private static bool DynamicCodeSupported =>
-#if NET
-		RuntimeFeature.IsDynamicCodeSupported;
-#else
-		true;
-#endif
+	private static bool DynamicCodeSupported => DynamicCodeSupport.IsSupported;
 
 	/// <inheritdoc/>
 	public object? BuildMapObjectConverter<T>(IObjectTypeShape<T> objectShape)
@@ -298,6 +292,24 @@ internal partial class StandardVisitor
 	}
 
 	/// <summary>
+	/// Gets the assembly-specific generated type name used by the object converter generator.
+	/// </summary>
+	/// <param name="assembly">The assembly that owns the generated type.</param>
+	/// <param name="baseName">The generated type name without the assembly suffix.</param>
+	/// <returns>The fully qualified generated type name.</returns>
+	private static string GetGeneratedTypeName(Assembly assembly, string baseName)
+	{
+		string name = assembly.GetName().Name ?? "AnonAssembly";
+		StringBuilder builder = new(name.Length);
+		foreach (char c in name)
+		{
+			builder.Append(char.IsLetterOrDigit(c) ? c : '_');
+		}
+
+		return "Nerdbank.MessagePack.Generated." + baseName + "_" + builder;
+	}
+
+	/// <summary>
 	/// Gets the generated converter catalog for <paramref name="assembly"/>, if that assembly has one.
 	/// </summary>
 	/// <param name="assembly">The assembly to inspect.</param>
@@ -314,7 +326,7 @@ internal partial class StandardVisitor
 
 		return CatalogsByAssembly.GetOrAdd(assembly, static asm =>
 		{
-			Type? catalogType = asm.GetType("Nerdbank.MessagePack.Generated.ObjectConverterCatalog", throwOnError: false);
+			Type? catalogType = asm.GetType(GetGeneratedTypeName(asm, "ObjectConverterCatalog"), throwOnError: false);
 			if (catalogType is null)
 			{
 				return null;
@@ -642,25 +654,20 @@ internal partial class StandardVisitor
 		/// <returns>The compiled encodings, or <see cref="ObjectEncoding.Default"/> when the type has no v2 metadata.</returns>
 		private static ObjectEncoding ReadCompiledEncodings<T>(Assembly? providerAssembly)
 		{
-			ObjectEncoding generated = ReadGeneratedEncodings(typeof(T));
-			if (generated != ObjectEncoding.Default)
-			{
-				return generated;
-			}
-
+			ObjectEncoding compiled = ReadGeneratedEncodings(typeof(T));
 			if (TryGetGeneratedEncodings(typeof(T).Assembly, typeof(T), out ObjectEncoding typeAssemblyEncodings))
 			{
-				return typeAssemblyEncodings;
+				compiled |= typeAssemblyEncodings;
 			}
 
 			if (providerAssembly is not null &&
 				providerAssembly != typeof(T).Assembly &&
 				TryGetGeneratedEncodings(providerAssembly, typeof(T), out ObjectEncoding providerAssemblyEncodings))
 			{
-				return providerAssemblyEncodings;
+				compiled |= providerAssemblyEncodings;
 			}
 
-			return ObjectEncoding.Default;
+			return compiled;
 		}
 
 		/// <summary>
@@ -778,7 +785,7 @@ internal partial class StandardVisitor
 
 			if (IsCollectible(assembly))
 			{
-				Type? collectibleTableType = assembly.GetType("Nerdbank.MessagePack.Generated.ObjectConverterEncodings", throwOnError: false);
+				Type? collectibleTableType = assembly.GetType(GetGeneratedTypeName(assembly, "ObjectConverterEncodings"), throwOnError: false);
 				return collectibleTableType?.GetMethod("TryGet", BindingFlags.NonPublic | BindingFlags.Static);
 			}
 
@@ -789,7 +796,7 @@ internal partial class StandardVisitor
 					return null;
 				}
 
-				Type? tableType = asm.GetType("Nerdbank.MessagePack.Generated.ObjectConverterEncodings", throwOnError: false);
+				Type? tableType = asm.GetType(GetGeneratedTypeName(asm, "ObjectConverterEncodings"), throwOnError: false);
 				return tableType?.GetMethod("TryGet", BindingFlags.NonPublic | BindingFlags.Static);
 			});
 		}

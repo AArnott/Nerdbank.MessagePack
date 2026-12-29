@@ -10,11 +10,6 @@ public partial class ConstructorAcronymReproTests : MessagePackSerializerTestBas
 	[Arguments(true, true)]
 	public async Task AcronymParameterAndInitializerRoundtrip(bool array, bool async)
 	{
-		if (array)
-		{
-			SkipIfNativeAotCannotSwitchObjectEncoding();
-		}
-
 		this.Serializer = this.Serializer with { SerializeDefaultValues = SerializeDefaultValuesPolicy.Required, PerfOverSchemaStability = array };
 		IObjectTypeShape shape = Assert.IsAssignableFrom<IObjectTypeShape>(TypeShapeResolver.ResolveDynamicOrThrow<Delta>());
 		Assert.NotNull(shape.Constructor);
@@ -38,11 +33,6 @@ public partial class ConstructorAcronymReproTests : MessagePackSerializerTestBas
 	[Arguments(true)]
 	public void OptionalConstructorDefaultIsUsed(bool array)
 	{
-		if (array)
-		{
-			SkipIfNativeAotCannotSwitchObjectEncoding();
-		}
-
 		this.Serializer = this.Serializer with { SerializeDefaultValues = SerializeDefaultValuesPolicy.Never, PerfOverSchemaStability = array };
 		OptionalDelta? result = this.Roundtrip(new OptionalDelta());
 		Assert.NotNull(result);
@@ -64,11 +54,6 @@ public partial class ConstructorAcronymReproTests : MessagePackSerializerTestBas
 	[Arguments(true)]
 	public void ConstructorEstablishedValueIsNotOverwritten(bool array)
 	{
-		if (array)
-		{
-			SkipIfNativeAotCannotSwitchObjectEncoding();
-		}
-
 		this.Serializer = this.Serializer with { PerfOverSchemaStability = array };
 		Sequence<byte> buffer = new();
 		MessagePackWriter writer = new(buffer);
@@ -92,11 +77,6 @@ public partial class ConstructorAcronymReproTests : MessagePackSerializerTestBas
 	[Arguments(true)]
 	public void ExplicitPropertyNameAndKeyRoundtrip(bool ignoreKeys)
 	{
-		if (ignoreKeys)
-		{
-			SkipIfNativeAotCannotSwitchObjectEncoding();
-		}
-
 		this.Serializer = this.Serializer with { IgnoreKeyAttributes = ignoreKeys, SerializeDefaultValues = SerializeDefaultValuesPolicy.Required };
 		Assert.Equal(42, this.Roundtrip(new KeyedDelta(42)).ILDelta);
 		Assert.Contains("\"required\"", this.Serializer.GetJsonSchema<KeyedDelta>().ToJsonString());
@@ -107,11 +87,6 @@ public partial class ConstructorAcronymReproTests : MessagePackSerializerTestBas
 	[Arguments(true)]
 	public void MissingRequiredConstructorArgumentThrows(bool array)
 	{
-		if (array)
-		{
-			SkipIfNativeAotCannotSwitchObjectEncoding();
-		}
-
 		this.Serializer = this.Serializer with { PerfOverSchemaStability = array };
 		byte[] empty = [array ? (byte)0x90 : (byte)0x80];
 		MessagePackSerializationException exception = Assert.Throws<MessagePackSerializationException>(
@@ -125,11 +100,6 @@ public partial class ConstructorAcronymReproTests : MessagePackSerializerTestBas
 	[Arguments(true)]
 	public void RequiredInitializerConflictIsDescriptive(bool array)
 	{
-		if (array)
-		{
-			SkipIfNativeAotCannotSwitchObjectEncoding();
-		}
-
 		this.Serializer = this.Serializer with { PerfOverSchemaStability = array };
 		MessagePackSerializationException exception = Assert.Throws<MessagePackSerializationException>(
 			() => this.Serializer.Serialize(new RequiredDelta(42) { ILDelta = 42 }));
@@ -141,11 +111,6 @@ public partial class ConstructorAcronymReproTests : MessagePackSerializerTestBas
 	[Arguments(true)]
 	public void IncompatibleArgumentTypeIsDescriptive(bool array)
 	{
-		if (array)
-		{
-			SkipIfNativeAotCannotSwitchObjectEncoding();
-		}
-
 		this.Serializer = this.Serializer with { PerfOverSchemaStability = array };
 		MessagePackSerializationException exception = Assert.Throws<MessagePackSerializationException>(
 			() => this.Serializer.Serialize(new IncompatibleDelta("42")));
@@ -157,11 +122,6 @@ public partial class ConstructorAcronymReproTests : MessagePackSerializerTestBas
 	[Arguments(true)]
 	public void AcronymAwareMatchingDoesNotMergeUnmatchedParameters(bool array)
 	{
-		if (array)
-		{
-			SkipIfNativeAotCannotSwitchObjectEncoding();
-		}
-
 		this.Serializer = this.Serializer with { PerfOverSchemaStability = array };
 		MessagePackSerializationException exception = Assert.Throws<MessagePackSerializationException>(
 			() => this.Roundtrip(new MultipleParametersDelta(1, 2)));
@@ -173,11 +133,6 @@ public partial class ConstructorAcronymReproTests : MessagePackSerializerTestBas
 	[Arguments(true)]
 	public void AcronymAwareMatchingDoesNotUseLegacyFallback(bool array)
 	{
-		if (array)
-		{
-			SkipIfNativeAotCannotSwitchObjectEncoding();
-		}
-
 		this.Serializer = this.Serializer with { PerfOverSchemaStability = array };
 		MessagePackSerializationException exception = Assert.Throws<MessagePackSerializationException>(
 			() => this.Roundtrip(new AmbiguousDelta(42)));
@@ -189,11 +144,6 @@ public partial class ConstructorAcronymReproTests : MessagePackSerializerTestBas
 	[Arguments(true)]
 	public void ExactMatchesPreserveCaseDistinctProperties(bool array)
 	{
-		if (array)
-		{
-			SkipIfNativeAotCannotSwitchObjectEncoding();
-		}
-
 		this.Serializer = this.Serializer with { PerfOverSchemaStability = array };
 		CaseDistinctDelta? result = this.Roundtrip(new CaseDistinctDelta(1, 2));
 		Assert.NotNull(result);

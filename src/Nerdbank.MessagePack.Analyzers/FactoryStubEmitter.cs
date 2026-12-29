@@ -150,7 +150,7 @@ public static class FactoryStubEmitter
 		Stack<string> names = new();
 		for (INamedTypeSymbol? current = type; current is not null; current = current.ContainingType)
 		{
-			string name = current.Name;
+			string name = ObjectConverterGenerator.EscapeIdentifier(current.Name);
 			if (current.TypeParameters.Length > 0)
 			{
 				name += "<" + new string(',', current.TypeParameters.Length - 1) + ">";
@@ -174,20 +174,7 @@ public static class FactoryStubEmitter
 	/// <param name="type">The type to declare.</param>
 	/// <returns>The partial declaration text.</returns>
 	private static string GetStubPartialDeclaration(INamedTypeSymbol type)
-	{
-		string keyword = type.TypeKind == TypeKind.Interface
-			? "interface"
-			: type.TypeKind == TypeKind.Struct
-				? (type.IsRecord ? "record struct" : "struct")
-				: type.IsRecord ? "record" : "class";
-		string declaration = $"partial {keyword} {type.Name}";
-		if (type.TypeParameters.Length > 0)
-		{
-			declaration += "<" + string.Join(", ", type.TypeParameters.Select(parameter => parameter.Name)) + ">";
-		}
-
-		return declaration;
-	}
+		=> ObjectConverterGenerator.GetPartialTypeDeclaration(type);
 
 	/// <summary>
 	/// Returns whether <paramref name="type"/> and its containing types are publicly visible.

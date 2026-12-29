@@ -4,10 +4,10 @@
 #pragma warning disable SA1402 // File may only contain a single type
 #pragma warning disable SA1649 // File name should match first type name
 
-using System.Collections.Concurrent;
 using System.ComponentModel;
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using Microsoft;
 
 namespace Nerdbank.MessagePack;
@@ -146,7 +146,7 @@ public static class GeneratedObjectConverterFacts
 	/// <summary>
 	/// Map and array factories discovered or registered for runtime <see cref="Type"/> lookup.
 	/// </summary>
-	private static readonly ConcurrentDictionary<Type, GeneratedFactorySlots> FactoriesByType = new();
+	private static readonly ConditionalWeakTable<Type, GeneratedFactorySlots> FactoriesByType = new();
 
 	/// <summary>
 	/// Ensures the generated converter factory for <typeparamref name="T"/> is available to the serializer.
@@ -252,14 +252,28 @@ public static class GeneratedObjectConverterFacts
 	/// nested factories for user-defined object types without inspecting unrelated BCL types.
 	/// </remarks>
 	public static void PreserveObjectFactory<T>()
-		=> GeneratedObjectConverterCache<T>.EnsureInitialized();
+	{
+		if (DynamicCodeSupport.IsSupported)
+		{
+			return;
+		}
+
+		GeneratedObjectConverterCache<T>.EnsureInitialized();
+	}
 
 	/// <summary>
 	/// Ensures generated converter factories required by an object witness type are available to the serializer.
 	/// </summary>
 	/// <typeparam name="TProvider">The witness type whose nested factory preserver should be preserved.</typeparam>
 	public static void PreserveObjectProviderFactories<TProvider>()
-		=> GeneratedProviderPreserveCache<TProvider>.EnsureInitialized();
+	{
+		if (DynamicCodeSupport.IsSupported)
+		{
+			return;
+		}
+
+		GeneratedProviderPreserveCache<TProvider>.EnsureInitialized();
+	}
 
 	/// <summary>
 	/// Ensures generated converter factories required by <paramref name="provider"/> are available when the provider type was preserved.
@@ -352,7 +366,7 @@ public static class GeneratedObjectConverterFacts
 	/// <param name="factory">The generated factory.</param>
 	internal static void RememberFactory(Type dataType, IGeneratedObjectConverterFactory factory)
 	{
-		GeneratedFactorySlots slots = FactoriesByType.GetOrAdd(dataType, static _ => new GeneratedFactorySlots());
+		GeneratedFactorySlots slots = FactoriesByType.GetValue(dataType, static _ => new GeneratedFactorySlots());
 		slots.Add(factory);
 	}
 

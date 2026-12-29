@@ -110,7 +110,6 @@ public partial class CSharpUnionTests : MessagePackSerializerTestBase
 	[Test]
 	public void PerfOverSchemaStability_UsesIntegerTags()
 	{
-		SkipIfNativeAotCannotSwitchObjectEncoding();
 		this.Serializer = this.Serializer with { PerfOverSchemaStability = true };
 		CSharpHierarchyUnion result = this.Roundtrip(new CSharpHierarchyUnion(new CSharpDog("Rover", 10)));
 		Assert.Equal(new CSharpDog("Rover", 10), result.Value);

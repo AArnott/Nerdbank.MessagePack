@@ -116,12 +116,7 @@ internal class ConverterCache(SerializerConfiguration configuration)
 	/// <summary>
 	/// Gets a value indicating whether reflection-based generic instantiation is available.
 	/// </summary>
-	private static bool DynamicCodeSupported =>
-#if NET
-		RuntimeFeature.IsDynamicCodeSupported;
-#else
-		true;
-#endif
+	private static bool DynamicCodeSupported => DynamicCodeSupport.IsSupported;
 
 	/// <summary>
 	/// Gets all the converters this instance knows about so far.

@@ -49,12 +49,11 @@ void WriteClass(bool targetNET) {
             _ => throw new NotSupportedException(),
         };
         typeConstraint = typeConstraint is null ? "" : $"where {typeConstraint} ";
-        const string Dam = "";
         // Witness overloads must not annotate T or TElement. Those type arguments can be BCL types
         // such as JsonNode, Guid, and BigInteger, and non-public method analysis of those types produces IL3050.
         // The witness type carries the nested preserver that keeps generated object factories.
-        string preservedGenericTypeParameters = shapeSource == ShapeSource.TProvider ? "T, " + Dam + "TProvider" : Dam + "T";
-        string preservedGenericTypeParametersWithElement = shapeSource == ShapeSource.TProvider ? "T, TElement, " + Dam + "TProvider" : Dam + "T, " + Dam + "TElement";
+        string preservedGenericTypeParameters = shapeSource == ShapeSource.TProvider ? "T, TProvider" : "T";
+        string preservedGenericTypeParametersWithElement = shapeSource == ShapeSource.TProvider ? "T, TElement, TProvider" : "T, TElement";
         string tproviderSuppress = shapeSource == ShapeSource.TProvider
             ? """
 
@@ -62,9 +61,6 @@ void WriteClass(bool targetNET) {
 """
             : "";
         string preserveCall = shapeSource == ShapeSource.TProvider
-            ? "GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();"
-            : "";
-        string preserveElementCall = shapeSource == ShapeSource.TProvider
             ? "GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();"
             : "";
         string constraintLine = typeConstraint.Length == 0 ? "" : "\t\t" + typeConstraint.TrimEnd() + "\n";
@@ -195,8 +191,8 @@ void WriteClass(bool targetNET) {
 	public <#= staticModifier #>IAsyncEnumerable<TElement?> DeserializePathEnumerableAsync<<#=preservedGenericTypeParametersWithElement#>>(<#=thisParameter#><#=firstParameter#>, <#=serializerClassQualifier#>StreamingEnumerationOptions<T, TElement> options, CancellationToken cancellationToken = default)
 #pragma warning restore RS0027 // optional parameter on a method with overloads
 <#=constraintLine#>	{
-<# if (preserveElementCall.Length > 0) { #>
-		<#= preserveElementCall #>
+<# if (preserveCall.Length > 0) { #>
+		<#= preserveCall #>
 <# } #>
 		return <#= thisKeyword #>.DeserializePathEnumerableAsync(<#=firstArg#>, <#=getShape#>, options, cancellationToken);
 	}
@@ -220,8 +216,8 @@ void WriteClass(bool targetNET) {
 	[ExcludeFromCodeCoverage]<#= methodAttributes #><#= tproviderSuppress #>
 	public <#= staticModifier #>TElement? DeserializePath<<#=preservedGenericTypeParametersWithElement#>>(<#=thisParameter#><#=firstParameter#>in <#=serializerClassQualifier#>DeserializePathOptions<T, TElement> options, CancellationToken cancellationToken = default)
 <#=constraintLine#>	{
-<# if (preserveElementCall.Length > 0) { #>
-		<#= preserveElementCall #>
+<# if (preserveCall.Length > 0) { #>
+		<#= preserveCall #>
 <# } #>
 		return <#= thisKeyword #>.DeserializePath(<#=firstArg#><#=getShape#>, options, cancellationToken);
 	}

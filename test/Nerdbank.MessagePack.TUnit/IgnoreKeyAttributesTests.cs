@@ -7,7 +7,6 @@ public partial class IgnoreKeyAttributesTests : MessagePackSerializerTestBase
 	[Test]
 	public void ObjectWithKeyAttributesBecomesMap()
 	{
-		SkipIfNativeAotCannotSwitchObjectEncoding();
 		this.Serializer = this.Serializer with { IgnoreKeyAttributes = true };
 		ReadOnlySequence<byte> msgpack = this.AssertRoundtrip(new RecordWithKeyAttributes("Andrew", 99));
 		MessagePackReader reader = new(msgpack);
@@ -58,7 +57,6 @@ public partial class IgnoreKeyAttributesTests : MessagePackSerializerTestBase
 	[Test]
 	public void ComplexObject_WithNestedKeyAttributes()
 	{
-		SkipIfNativeAotCannotSwitchObjectEncoding();
 		this.Serializer = this.Serializer with { IgnoreKeyAttributes = true };
 		ComplexRecord original = new(
 			new RecordWithKeyAttributes("Alice", 30),

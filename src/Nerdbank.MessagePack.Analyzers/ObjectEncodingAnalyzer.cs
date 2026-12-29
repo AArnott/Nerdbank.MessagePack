@@ -46,8 +46,7 @@ public class ObjectEncodingAnalyzer : DiagnosticAnalyzer
 				return;
 			}
 
-			bool hasMapOptIn = CompilationHasEncoding(context.Compilation, map: true);
-			bool hasArrayOptIn = CompilationHasEncoding(context.Compilation, map: false);
+			(bool hasMapOptIn, bool hasArrayOptIn) = CompilationHasEncodings(context.Compilation);
 
 			context.RegisterOperationAction(
 				context => AnalyzeAssignment(context, serializer, hasMapOptIn, hasArrayOptIn),
@@ -102,69 +101,74 @@ public class ObjectEncodingAnalyzer : DiagnosticAnalyzer
 		return value.ConstantValue.HasValue is false;
 	}
 
-	private static bool CompilationHasEncoding(Compilation compilation, bool map)
+	private static (bool Map, bool Array) CompilationHasEncodings(Compilation compilation)
 	{
-		if (SymbolHasEncoding(compilation.Assembly, map))
+		bool map = false;
+		bool array = false;
+		ConsiderAssembly(compilation.Assembly, ref map, ref array);
+		if (map && array)
 		{
-			return true;
-		}
-
-		if (NamespaceHasEncoding(compilation.Assembly.GlobalNamespace, map))
-		{
-			return true;
+			return (true, true);
 		}
 
 		foreach (IAssemblySymbol referenced in compilation.SourceModule.ReferencedAssemblySymbols)
 		{
-			if (SymbolHasEncoding(referenced, map) || NamespaceHasEncoding(referenced.GlobalNamespace, map))
+			if (IsFrameworkAssembly(referenced))
 			{
-				return true;
+				continue;
+			}
+
+			ConsiderAssembly(referenced, ref map, ref array);
+			if (map && array)
+			{
+				break;
 			}
 		}
 
-		return false;
+		return (map, array);
 	}
 
-	private static bool NamespaceHasEncoding(INamespaceSymbol ns, bool map)
+	private static void ConsiderAssembly(IAssemblySymbol assembly, ref bool map, ref bool array)
+	{
+		ConsiderSymbol(assembly, ref map, ref array);
+		ConsiderNamespace(assembly.GlobalNamespace, ref map, ref array);
+	}
+
+	private static void ConsiderNamespace(INamespaceSymbol ns, ref bool map, ref bool array)
 	{
 		foreach (INamedTypeSymbol type in ns.GetTypeMembers())
 		{
-			if (TypeHasEncoding(type, map))
+			ConsiderType(type, ref map, ref array);
+			if (map && array)
 			{
-				return true;
+				return;
 			}
 		}
 
 		foreach (INamespaceSymbol child in ns.GetNamespaceMembers())
 		{
-			if (NamespaceHasEncoding(child, map))
+			ConsiderNamespace(child, ref map, ref array);
+			if (map && array)
 			{
-				return true;
+				return;
 			}
 		}
-
-		return false;
 	}
 
-	private static bool TypeHasEncoding(INamedTypeSymbol type, bool map)
+	private static void ConsiderType(INamedTypeSymbol type, ref bool map, ref bool array)
 	{
-		if (SymbolHasEncoding(type, map))
-		{
-			return true;
-		}
-
+		ConsiderSymbol(type, ref map, ref array);
 		foreach (INamedTypeSymbol nested in type.GetTypeMembers())
 		{
-			if (TypeHasEncoding(nested, map))
+			ConsiderType(nested, ref map, ref array);
+			if (map && array)
 			{
-				return true;
+				return;
 			}
 		}
-
-		return false;
 	}
 
-	private static bool SymbolHasEncoding(ISymbol symbol, bool map)
+	private static void ConsiderSymbol(ISymbol symbol, ref bool map, ref bool array)
 	{
 		foreach (AttributeData attribute in symbol.GetAttributes())
 		{
@@ -175,13 +179,16 @@ public class ObjectEncodingAnalyzer : DiagnosticAnalyzer
 				continue;
 			}
 
-			int required = map ? 1 : 2;
-			if ((value & required) != 0)
-			{
-				return true;
-			}
+			map |= (value & 1) != 0;
+			array |= (value & 2) != 0;
 		}
+	}
 
-		return false;
+	private static bool IsFrameworkAssembly(IAssemblySymbol assembly)
+	{
+		string name = assembly.Identity.Name;
+		return name is "mscorlib" or "netstandard" or "System" or "WindowsBase" ||
+			name.StartsWith("System.", StringComparison.Ordinal) ||
+			name.StartsWith("Microsoft.", StringComparison.Ordinal);
 	}
 }

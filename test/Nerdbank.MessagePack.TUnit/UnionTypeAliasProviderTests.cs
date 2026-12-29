@@ -15,11 +15,6 @@ public partial class UnionTypeAliasProviderTests : MessagePackSerializerTestBase
 	[Test, MatrixDataSource]
 	public async Task CustomAliases(bool async, bool integerAliases, bool discriminatorObjects, bool perfOverSchemaStability, bool useMapping)
 	{
-		if (perfOverSchemaStability)
-		{
-			SkipIfNativeAotCannotSwitchObjectEncoding();
-		}
-
 		DerivedTypeIdentifier numberAlias = integerAliases ? new(-73) : new("stable.number");
 		DerivedTypeIdentifier textAlias = integerAliases ? new(74) : new("stable.text");
 		IUnionTypeAliasProvider provider;

@@ -21,6 +21,7 @@
   </PropertyGroup>
   <Import Project="$(RepoRootPath)src\Nerdbank.MessagePack\build\Nerdbank.MessagePack.FactoryStubs.targets" />
   <Target Name="BuildMessagePackFactoryStubTool" BeforeTargets="GenerateMessagePackFactoryStubs">
+    <Exec Command="dotnet restore &quot;$(RepoRootPath)src\Nerdbank.MessagePack.FactoryStubs\Nerdbank.MessagePack.FactoryStubs.csproj&quot;" Condition="!Exists('$(RepoRootPath)obj/src/Nerdbank.MessagePack.FactoryStubs/project.assets.json')" />
     <MSBuild Projects="$(RepoRootPath)src\Nerdbank.MessagePack.FactoryStubs\Nerdbank.MessagePack.FactoryStubs.csproj" Targets="Build" Properties="Configuration=$(Configuration);TargetFramework=net10.0" />
   </Target>
   <ItemGroup>

@@ -17,11 +17,6 @@ public partial class ConstructorArgumentStateTests : MessagePackSerializerTestBa
 	[Test, MatrixDataSource]
 	public async Task Read_ReturnsArgumentState(bool async, bool indexed, ReadOutcome outcome)
 	{
-		if (indexed)
-		{
-			SkipIfNativeAotCannotSwitchObjectEncoding();
-		}
-
 		this.Serializer = this.Serializer with { PerfOverSchemaStability = indexed };
 		GeneratedObjectConverterFacts.PreserveObjectFactory<Model>();
 		TrackingArgumentState state = new() { AreRequiredArgumentsSet = outcome != ReadOutcome.MissingRequiredArgument };
