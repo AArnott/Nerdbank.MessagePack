@@ -2,7 +2,9 @@
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 using System.Collections.Specialized;
+#if NET
 using System.Runtime.CompilerServices;
+#endif
 using ObjectEncoding.Models;
 
 public partial class NativeAOTTests
@@ -127,6 +129,7 @@ public partial class NativeAOTTests
 		MessagePackSerializer serializer = new();
 		ITypeShape shape = GetShape<UntypedOnlyModel>();
 
+#if NET
 		if (!RuntimeFeature.IsDynamicCodeSupported)
 		{
 			try
@@ -140,13 +143,13 @@ public partial class NativeAOTTests
 				Assert.Contains("generic Serialize, Deserialize, or GetConverter overload", ex.GetBaseException().Message);
 				Assert.Contains(nameof(UntypedOnlyModel), ex.GetBaseException().Message);
 			}
+
+			return;
 		}
-		else
-		{
-			byte[] bytes = serializer.SerializeObject(value, shape);
-			UntypedOnlyModel? roundtripped = (UntypedOnlyModel?)serializer.DeserializeObject(bytes, shape);
-			Assert.Equal(3, roundtripped?.Value);
-		}
+#endif
+		byte[] serialized = serializer.SerializeObject(value, shape);
+		UntypedOnlyModel? deserialized = (UntypedOnlyModel?)serializer.DeserializeObject(serialized, shape);
+		Assert.Equal(3, deserialized?.Value);
 	}
 
 	[Test]
@@ -155,6 +158,7 @@ public partial class NativeAOTTests
 		MessagePackSerializer serializer = new();
 		ITypeShape shape = GetShape<UntypedOnlyModel>();
 
+#if NET
 		if (!RuntimeFeature.IsDynamicCodeSupported)
 		{
 			try
@@ -165,11 +169,11 @@ public partial class NativeAOTTests
 			{
 				Assert.Contains("generic Serialize, Deserialize, or GetConverter overload", ex.GetBaseException().Message);
 			}
+
+			return;
 		}
-		else
-		{
-			Assert.NotNull(serializer.GetJsonSchema(shape));
-		}
+#endif
+		Assert.NotNull(serializer.GetJsonSchema(shape));
 	}
 
 	private static ITypeShape<T> GetShape<T>()
@@ -177,7 +181,7 @@ public partial class NativeAOTTests
 		where T : IShapeable<T>
 		=> T.GetTypeShape();
 #else
-		=> PolyType.ReflectionProvider.TypeShapeResolver.ResolveDynamicOrThrow<T>();
+		=> TypeShapeResolver.ResolveDynamicOrThrow<T>();
 #endif
 
 	[GenerateShape]
