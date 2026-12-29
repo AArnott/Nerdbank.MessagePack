@@ -386,6 +386,7 @@ public class ObjectConverterGeneratorTests
 	public async Task EmitsNestedFactoriesCatalogAndWitnessPreserver()
 	{
 		CSharpCompilation library = await CreateCompilationAsync(LibrarySource, "ShapeLibrary");
+		CSharpCompilation compilation = await CreateCompilationAsync(RichSource, "Consumer", referencedCompilation: library);
 		string source = await GenerateAsync(RichSource, "Consumer", referencedCompilation: library);
 
 		Assert.Contains("__MessagePackFactory", source);
@@ -406,7 +407,17 @@ public class ObjectConverterGeneratorTests
 		Assert.Contains("TypeShapeProvider_Consumer", source);
 		Assert.Contains("__MessagePackCreatePreserve()", source);
 		Assert.Contains("RegisterFactory<global::Sample.NonPartialPoint>", source);
-		Assert.Contains("DynamicDependency", source);
+
+		// DynamicDependency is unavailable on .NET Framework, where NativeAOT trimming is not used.
+		if (compilation.GetTypeByMetadataName("System.Diagnostics.CodeAnalysis.DynamicDependencyAttribute") is { DeclaredAccessibility: Accessibility.Public })
+		{
+			Assert.Contains("DynamicDependency", source);
+		}
+		else
+		{
+			Assert.DoesNotContain("DynamicDependency", source);
+		}
+
 		Assert.DoesNotContain("[ModuleInitializer]", source);
 		Assert.DoesNotContain("static ObjectConverterCatalog()", source);
 		Assert.DoesNotContain("static ObjectConverterCatalog()", source);
