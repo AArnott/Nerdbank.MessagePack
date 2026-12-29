@@ -173,8 +173,12 @@ public partial class NativeAOTTests
 	}
 
 	private static ITypeShape<T> GetShape<T>()
+#if NET
 		where T : IShapeable<T>
 		=> T.GetTypeShape();
+#else
+		=> PolyType.ReflectionProvider.TypeShapeResolver.ResolveDynamicOrThrow<T>();
+#endif
 
 	[GenerateShape]
 	public partial class Tree
