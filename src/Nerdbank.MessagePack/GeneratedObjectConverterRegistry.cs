@@ -267,10 +267,13 @@ public static class GeneratedObjectConverterFacts
 	/// </summary>
 	/// <param name="provider">The shape provider supplied for the current serialization.</param>
 	/// <remarks>
-	/// This runtime lookup supports JIT serialization through <see cref="ITypeShapeProvider"/>.
-	/// NativeAOT still requires a witness or data-type entry point so the nested preserver is not trimmed.
+	/// PolyType exposes shapes through a top-level <c>TypeShapeProvider_*</c> type. This library emits a
+	/// factory preserver on that provider for types that cannot host a nested factory, and also walks
+	/// declaring types so a nested witness preserver is found when one exists. NativeAOT keeps the
+	/// provider preserver through a generated <c>DynamicDependency</c> when application code uses the provider.
 	/// </remarks>
 	[UnconditionalSuppressMessage("Trimming", "IL2072", Justification = "NativeAOT preserves witness nested types through PreserveProviderFactories<TProvider>(). This runtime Type lookup is the JIT fallback.")]
+	[UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "Walking declaring types finds the witness that hosts the nested factory preserver.")]
 	internal static void PreserveProviderFactories(ITypeShapeProvider? provider)
 	{
 		if (provider is null)
@@ -278,7 +281,10 @@ public static class GeneratedObjectConverterFacts
 			return;
 		}
 
-		ActivatePreserveType(provider.GetType());
+		for (Type? type = provider.GetType(); type is not null; type = type.DeclaringType)
+		{
+			ActivatePreserveType(type);
+		}
 	}
 
 	/// <summary>

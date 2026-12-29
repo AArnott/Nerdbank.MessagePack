@@ -28,6 +28,7 @@ namespace Samples.Converters;
 /// <typeparam name="T1">The second possible type.</typeparam>
 internal class OneOfConverter<T0, T1> : MessagePackConverter<OneOf<T0, T1>>
 {
+#pragma warning disable IL2091 // Converter construction runs after the serialization entry point has preserved generated factories.
     public override void Write(ref MessagePackWriter writer, in OneOf<T0, T1> value, SerializationContext context)
     {
         context.DepthStep();
@@ -46,7 +47,9 @@ internal class OneOfConverter<T0, T1> : MessagePackConverter<OneOf<T0, T1>>
                 throw new MessagePackSerializationException($"Invalid OneOf type index: {value.Index}. Expected 0 or 1.");
         }
     }
+#pragma warning restore IL2091
 
+#pragma warning disable IL2091 // Converter construction runs after the serialization entry point has preserved generated factories.
     public override OneOf<T0, T1> Read(ref MessagePackReader reader, SerializationContext context)
     {
         context.DepthStep();
@@ -64,6 +67,7 @@ internal class OneOfConverter<T0, T1> : MessagePackConverter<OneOf<T0, T1>>
             _ => throw new MessagePackSerializationException($"Invalid OneOf type index: {typeIndex}. Expected 0 or 1."),
         };
     }
+#pragma warning restore IL2091
 
     public override JsonObject? GetJsonSchema(JsonSchemaContext context, ITypeShape typeShape)
     {

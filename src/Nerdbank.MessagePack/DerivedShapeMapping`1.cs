@@ -40,9 +40,10 @@ public class DerivedShapeMapping<TBase> : DerivedTypeUnion, IDerivedTypeMapping,
 	/// <param name="alias">The alias for the sub-type.</param>
 	/// <param name="typeShape">The shape of the sub-type.</param>
 	/// <exception cref="ArgumentException">Thrown when <paramref name="alias"/> or the <see cref="Type"/> described by <paramref name="typeShape"/> have already been added to this mapping.</exception>
-	public void Add<TDerived>(DerivedTypeIdentifier alias, ITypeShape<TDerived> typeShape)
+	public void Add<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicMethods)] TDerived>(DerivedTypeIdentifier alias, ITypeShape<TDerived> typeShape)
 		where TDerived : TBase
 	{
+		GeneratedObjectConverterFacts.PreserveObjectFactory<TDerived>();
 		this.Add(alias, (ITypeShape)typeShape);
 	}
 
@@ -54,10 +55,11 @@ public class DerivedShapeMapping<TBase> : DerivedTypeUnion, IDerivedTypeMapping,
 	/// <param name="provider"><inheritdoc cref="MessagePackSerializer.CreateSerializationContext(ITypeShapeProvider, CancellationToken)" path="/param[@name='provider']"/></param>
 	/// <exception cref="ArgumentException">Thrown when <paramref name="alias"/> or <typeparamref name="TDerived"/> has already been added to this mapping.</exception>
 	[SuppressMessage("ApiDesign", "RS0030:Do not use banned APIs", Justification = "Public API accepts an ITypeShapeProvider.")]
-	public void Add<TDerived>(DerivedTypeIdentifier alias, ITypeShapeProvider provider)
+	public void Add<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicMethods)] TDerived>(DerivedTypeIdentifier alias, ITypeShapeProvider provider)
 		where TDerived : TBase
 	{
 		Requires.NotNull(provider);
+		GeneratedObjectConverterFacts.PreserveObjectFactory<TDerived>();
 		this.Add(alias, provider.GetTypeShapeOrThrow<TDerived>());
 	}
 
@@ -66,6 +68,7 @@ public class DerivedShapeMapping<TBase> : DerivedTypeUnion, IDerivedTypeMapping,
 	public void Add<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicMethods)] TDerived>(DerivedTypeIdentifier alias)
 		where TDerived : TBase, IShapeable<TDerived>
 	{
+		GeneratedObjectConverterFacts.PreserveObjectFactory<TDerived>();
 		this.Add(alias, TDerived.GetTypeShape());
 	}
 
@@ -74,10 +77,12 @@ public class DerivedShapeMapping<TBase> : DerivedTypeUnion, IDerivedTypeMapping,
 	/// <param name="alias"><inheritdoc cref="Add{TDerived}(DerivedTypeIdentifier, ITypeShape{TDerived})" path="/param[@name='alias']" /></param>
 	/// <typeparam name="TDerived"><inheritdoc cref="Add{TDerived}(DerivedTypeIdentifier, ITypeShape{TDerived})" path="/typeparam[@name='TDerived']"/></typeparam>
 	/// <typeparam name="TProvider">The witness class that provides a type shape for <typeparamref name="TDerived"/>.</typeparam>
+	[UnconditionalSuppressMessage("Trimming", "IL2091", Justification = "Witness overloads preserve factories through TProvider. Annotating TDerived would analyze BCL types such as JsonNode, Guid, and BigInteger.")]
 	public void Add<TDerived, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicMethods)] TProvider>(DerivedTypeIdentifier alias)
 		where TDerived : TBase
 		where TProvider : IShapeable<TDerived>
 	{
+		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();
 		this.Add(alias, TProvider.GetTypeShape());
 	}
 #endif
@@ -93,9 +98,10 @@ public class DerivedShapeMapping<TBase> : DerivedTypeUnion, IDerivedTypeMapping,
 	[PreferDotNetAlternativeApi(UseDotNetAlternativeMessage)]
 	[EditorBrowsable(EditorBrowsableState.Never)]
 #endif
-	public void AddSourceGenerated<TDerived>(DerivedTypeIdentifier alias)
+	public void AddSourceGenerated<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicMethods)] TDerived>(DerivedTypeIdentifier alias)
 		where TDerived : TBase
 	{
+		GeneratedObjectConverterFacts.PreserveObjectFactory<TDerived>();
 		this.Add(alias, TypeShapeResolver.ResolveDynamicOrThrow<TDerived>());
 	}
 
@@ -113,9 +119,11 @@ public class DerivedShapeMapping<TBase> : DerivedTypeUnion, IDerivedTypeMapping,
 	[PreferDotNetAlternativeApi(UseDotNetAlternativeMessage)]
 	[EditorBrowsable(EditorBrowsableState.Never)]
 #endif
-	public void AddSourceGenerated<TDerived, TProvider>(DerivedTypeIdentifier alias)
+	[UnconditionalSuppressMessage("Trimming", "IL2091", Justification = "Witness overloads preserve factories through TProvider. Annotating TDerived would analyze BCL types such as JsonNode, Guid, and BigInteger.")]
+	public void AddSourceGenerated<TDerived, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicMethods)] TProvider>(DerivedTypeIdentifier alias)
 		where TDerived : TBase
 	{
+		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();
 		this.Add(alias, TypeShapeResolver.ResolveDynamicOrThrow<TDerived, TProvider>());
 	}
 

@@ -17,13 +17,16 @@ public partial record MessagePackSerializer
 	public JsonObject GetJsonSchema<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicMethods)] T>()
 		where T : IShapeable<T>
 	{
+		GeneratedObjectConverterFacts.PreserveObjectFactory<T>();
 		return this.GetJsonSchema(T.GetTypeShape());
 	}
 
 	/// <inheritdoc cref="MessagePackSerializerExtensions.GetJsonSchema{T, TProvider}(MessagePackSerializer)"/>
+	[UnconditionalSuppressMessage("Trimming", "IL2091", Justification = "Witness overloads preserve factories through TProvider. Annotating T would analyze BCL types such as JsonNode, Guid, and BigInteger.")]
 	public JsonObject GetJsonSchema<T, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicMethods)] TProvider>()
 		where TProvider : IShapeable<T>
 	{
+		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();
 		return this.GetJsonSchema(TProvider.GetTypeShape());
 	}
 
@@ -36,6 +39,7 @@ public partial record MessagePackSerializer
 	public JsonObject GetJsonSchema<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(JsonSchemaOptions options)
 		where T : IShapeable<T>
 	{
+		GeneratedObjectConverterFacts.PreserveObjectFactory<T>();
 		return this.GetJsonSchema(T.GetTypeShape(), options);
 	}
 
@@ -46,9 +50,11 @@ public partial record MessagePackSerializer
 	/// <typeparam name="TProvider">The witness type that provides the shape for <typeparamref name="T"/>.</typeparam>
 	/// <param name="options">The schema generation options.</param>
 	/// <returns>The JSON Schema document.</returns>
+	[UnconditionalSuppressMessage("Trimming", "IL2091", Justification = "Witness overloads preserve factories through TProvider. Annotating T would analyze BCL types such as JsonNode, Guid, and BigInteger.")]
 	public JsonObject GetJsonSchema<T, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicMethods)] TProvider>(JsonSchemaOptions options)
 		where TProvider : IShapeable<T>
 	{
+		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();
 		return this.GetJsonSchema(TProvider.GetTypeShape(), options);
 	}
 #endif
@@ -60,7 +66,7 @@ public partial record MessagePackSerializer
 	/// <param name="provider"><inheritdoc cref="MessagePackSerializer.CreateSerializationContext(ITypeShapeProvider, CancellationToken)" path="/param[@name='provider']"/></param>
 	/// <returns><inheritdoc cref="GetJsonSchema(ITypeShape)" path="/returns"/></returns>
 	[System.Diagnostics.CodeAnalysis.SuppressMessage("ApiDesign", "RS0030:Do not use banned APIs", Justification = "Public API accepts an ITypeShapeProvider.")]
-	public JsonObject GetJsonSchema<T>(ITypeShapeProvider provider) => this.GetJsonSchema<T>(provider, JsonSchemaOptions.Default);
+	public JsonObject GetJsonSchema<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(ITypeShapeProvider provider) => this.GetJsonSchema<T>(provider, JsonSchemaOptions.Default);
 
 	/// <summary>
 	/// Creates a JSON Schema using the specified options and type shape provider.
@@ -70,10 +76,11 @@ public partial record MessagePackSerializer
 	/// <param name="options">The schema generation options.</param>
 	/// <returns>The JSON Schema document.</returns>
 	[System.Diagnostics.CodeAnalysis.SuppressMessage("ApiDesign", "RS0030:Do not use banned APIs", Justification = "Public API accepts an ITypeShapeProvider.")]
-	public JsonObject GetJsonSchema<T>(ITypeShapeProvider provider, JsonSchemaOptions options)
+	public JsonObject GetJsonSchema<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(ITypeShapeProvider provider, JsonSchemaOptions options)
 	{
 		Requires.NotNull(provider);
 		Requires.NotNull(options);
+		GeneratedObjectConverterFacts.PreserveObjectFactory<T>();
 		return this.GetJsonSchema(provider.GetTypeShape(typeof(T)) ?? throw new ArgumentException($"This provider had no type shape for {typeof(T)}.", nameof(provider)), options);
 	}
 

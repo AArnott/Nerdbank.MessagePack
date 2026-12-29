@@ -97,6 +97,7 @@ public static class StructuralEqualityComparer
 	public static IEqualityComparer<T> GetDefault<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicMethods)] T>()
 		where T : IShapeable<T>
 	{
+		GeneratedObjectConverterFacts.PreserveObjectFactory<T>();
 		return (IEqualityComparer<T>)DefaultEqualityComparerCache.GetOrAdd(T.GetTypeShape())!;
 	}
 
@@ -111,6 +112,7 @@ public static class StructuralEqualityComparer
 	public static IEqualityComparer<T> GetHashCollisionResistant<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicMethods)] T>()
 		where T : IShapeable<T>
 	{
+		GeneratedObjectConverterFacts.PreserveObjectFactory<T>();
 		return (IEqualityComparer<T>)HashCollisionResistantEqualityComparerCache.GetOrAdd(T.GetTypeShape())!;
 	}
 
@@ -123,9 +125,11 @@ public static class StructuralEqualityComparer
 	/// <remarks>
 	/// See the remarks on the class for important notes about correctness of this implementation.
 	/// </remarks>
+	[UnconditionalSuppressMessage("Trimming", "IL2091", Justification = "Witness overloads preserve factories through TProvider. Annotating T would analyze BCL types such as JsonNode, Guid, and BigInteger.")]
 	public static IEqualityComparer<T> GetDefault<T, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicMethods)] TProvider>()
 		where TProvider : IShapeable<T>
 	{
+		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();
 		return (IEqualityComparer<T>)DefaultEqualityComparerCache.GetOrAdd(TProvider.GetTypeShape())!;
 	}
 
@@ -138,9 +142,11 @@ public static class StructuralEqualityComparer
 	/// <remarks>
 	/// See the remarks on the class for important notes about correctness of this implementation.
 	/// </remarks>
+	[UnconditionalSuppressMessage("Trimming", "IL2091", Justification = "Witness overloads preserve factories through TProvider. Annotating T would analyze BCL types such as JsonNode, Guid, and BigInteger.")]
 	public static IEqualityComparer<T> GetHashCollisionResistant<T, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicMethods)] TProvider>()
 		where TProvider : IShapeable<T>
 	{
+		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();
 		return (IEqualityComparer<T>)HashCollisionResistantEqualityComparerCache.GetOrAdd(TProvider.GetTypeShape())!;
 	}
 #endif
@@ -154,8 +160,11 @@ public static class StructuralEqualityComparer
 	/// <remarks>
 	/// See the remarks on the class for important notes about correctness of this implementation.
 	/// </remarks>
-	public static IEqualityComparer<T> GetDefault<T>(ITypeShape<T> shape)
-		=> (IEqualityComparer<T>)DefaultEqualityComparerCache.GetOrAdd(shape)!;
+	public static IEqualityComparer<T> GetDefault<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(ITypeShape<T> shape)
+	{
+		GeneratedObjectConverterFacts.PreserveObjectFactory<T>();
+		return (IEqualityComparer<T>)DefaultEqualityComparerCache.GetOrAdd(shape)!;
+	}
 
 	/// <summary>
 	/// Gets a deep by-value equality comparer for the type <typeparamref name="T"/>, with hash collision resistance.
@@ -166,6 +175,9 @@ public static class StructuralEqualityComparer
 	/// <remarks>
 	/// See the remarks on the class for important notes about correctness of this implementation.
 	/// </remarks>
-	public static IEqualityComparer<T> GetHashCollisionResistant<T>(ITypeShape<T> shape)
-		=> (IEqualityComparer<T>)HashCollisionResistantEqualityComparerCache.GetOrAdd(shape)!;
+	public static IEqualityComparer<T> GetHashCollisionResistant<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(ITypeShape<T> shape)
+	{
+		GeneratedObjectConverterFacts.PreserveObjectFactory<T>();
+		return (IEqualityComparer<T>)HashCollisionResistantEqualityComparerCache.GetOrAdd(shape)!;
+	}
 }

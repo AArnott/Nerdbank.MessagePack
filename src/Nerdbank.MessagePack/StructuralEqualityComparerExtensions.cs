@@ -4,6 +4,7 @@
 #if !DOCFX
 
 using System.ComponentModel;
+using System.Diagnostics.CodeAnalysis;
 
 namespace Nerdbank.MessagePack;
 
@@ -34,8 +35,11 @@ public static class StructuralEqualityComparerExtensions
 		[EditorBrowsable(EditorBrowsableState.Never)]
 		[Obsolete("Use the StructuralEqualityComparer.GetDefault<T>() method instead. Check that T actually has a [GenerateShape] attribute or otherwise implements IShapeable<T> to avoid a runtime failure.", error: true)]
 #endif
-		public static IEqualityComparer<T> GetDefault<T>()
-			=> (IEqualityComparer<T>)StructuralEqualityComparer.DefaultEqualityComparerCache.GetOrAdd(TypeShapeResolver.ResolveDynamicOrThrow<T>())!;
+		public static IEqualityComparer<T> GetDefault<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicMethods)] T>()
+		{
+			GeneratedObjectConverterFacts.PreserveObjectFactory<T>();
+			return (IEqualityComparer<T>)StructuralEqualityComparer.DefaultEqualityComparerCache.GetOrAdd(TypeShapeResolver.ResolveDynamicOrThrow<T>())!;
+		}
 
 		/// <summary>
 		/// Gets a deep by-value equality comparer for the type <typeparamref name="T"/>, with hash collision resistance.
@@ -57,8 +61,11 @@ public static class StructuralEqualityComparerExtensions
 		[EditorBrowsable(EditorBrowsableState.Never)]
 		[Obsolete("Use the StructuralEqualityComparer.GetHashCollisionResistant<T>() method instead. Check that T actually has a [GenerateShape] attribute or otherwise implements IShapeable<T> to avoid a runtime failure.", error: true)]
 #endif
-		public static IEqualityComparer<T> GetHashCollisionResistant<T>()
-			=> (IEqualityComparer<T>)StructuralEqualityComparer.HashCollisionResistantEqualityComparerCache.GetOrAdd(TypeShapeResolver.ResolveDynamicOrThrow<T>())!;
+		public static IEqualityComparer<T> GetHashCollisionResistant<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicMethods)] T>()
+		{
+			GeneratedObjectConverterFacts.PreserveObjectFactory<T>();
+			return (IEqualityComparer<T>)StructuralEqualityComparer.HashCollisionResistantEqualityComparerCache.GetOrAdd(TypeShapeResolver.ResolveDynamicOrThrow<T>())!;
+		}
 
 		/// <summary>
 		/// Gets a deep by-value equality comparer for the type <typeparamref name="T"/>, without hash collision resistance.
@@ -80,8 +87,12 @@ public static class StructuralEqualityComparerExtensions
 		[EditorBrowsable(EditorBrowsableState.Never)]
 		[Obsolete("Use the StructuralEqualityComparer.GetDefault<T, TProvider>() method instead. Check that TProvider actually has a [GenerateShapeFor<T>] attribute or otherwise implements IShapeable<T> to avoid a runtime failure.", error: true)]
 #endif
-		public static IEqualityComparer<T> GetDefault<T, TProvider>()
-			=> (IEqualityComparer<T>)StructuralEqualityComparer.DefaultEqualityComparerCache.GetOrAdd(TypeShapeResolver.ResolveDynamicOrThrow<T, TProvider>())!;
+		[UnconditionalSuppressMessage("Trimming", "IL2091", Justification = "Witness overloads preserve factories through TProvider. Annotating T would analyze BCL types such as JsonNode, Guid, and BigInteger.")]
+		public static IEqualityComparer<T> GetDefault<T, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicMethods)] TProvider>()
+		{
+			GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();
+			return (IEqualityComparer<T>)StructuralEqualityComparer.DefaultEqualityComparerCache.GetOrAdd(TypeShapeResolver.ResolveDynamicOrThrow<T, TProvider>())!;
+		}
 
 		/// <summary>
 		/// Gets a deep by-value equality comparer for the type <typeparamref name="T"/>, with hash collision resistance.
@@ -103,8 +114,12 @@ public static class StructuralEqualityComparerExtensions
 		[EditorBrowsable(EditorBrowsableState.Never)]
 		[Obsolete("Use the StructuralEqualityComparer.GetHashCollisionResistant<T, TProvider>() method instead. Check that TProvider actually has a [GenerateShapeFor<T>] attribute or otherwise implements IShapeable<T> to avoid a runtime failure.", error: true)]
 #endif
-		public static IEqualityComparer<T> GetHashCollisionResistant<T, TProvider>()
-			=> (IEqualityComparer<T>)StructuralEqualityComparer.HashCollisionResistantEqualityComparerCache.GetOrAdd(TypeShapeResolver.ResolveDynamicOrThrow<T, TProvider>())!;
+		[UnconditionalSuppressMessage("Trimming", "IL2091", Justification = "Witness overloads preserve factories through TProvider. Annotating T would analyze BCL types such as JsonNode, Guid, and BigInteger.")]
+		public static IEqualityComparer<T> GetHashCollisionResistant<T, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicMethods)] TProvider>()
+		{
+			GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();
+			return (IEqualityComparer<T>)StructuralEqualityComparer.HashCollisionResistantEqualityComparerCache.GetOrAdd(TypeShapeResolver.ResolveDynamicOrThrow<T, TProvider>())!;
+		}
 	}
 }
 

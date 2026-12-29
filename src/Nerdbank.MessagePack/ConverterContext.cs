@@ -51,6 +51,7 @@ public struct ConverterContext
 		where T : IShapeable<T>
 	{
 		Verify.Operation(this.Cache is not null, "No serialization operation is in progress.");
+		GeneratedObjectConverterFacts.PreserveObjectFactory<T>();
 		MessagePackConverter result = this.Cache.GetOrAddConverter(T.GetTypeShape()).ValueOrThrow;
 		return (MessagePackConverter<T>)(this.preserveReferences ? ((IMessagePackConverterInternal)result).WrapWithReferencePreservation() : result);
 	}
@@ -61,10 +62,12 @@ public struct ConverterContext
 	/// <typeparam name="T">The type for which a converter is required.</typeparam>
 	/// <typeparam name="TProvider">The provider of the type's shape.</typeparam>
 	/// <returns>The converter.</returns>
+	[UnconditionalSuppressMessage("Trimming", "IL2091", Justification = "Witness overloads preserve factories through TProvider. Annotating T would analyze BCL types such as JsonNode, Guid, and BigInteger.")]
 	public MessagePackConverter<T> GetConverter<T, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicMethods)] TProvider>()
 		where TProvider : IShapeable<T>
 	{
 		Verify.Operation(this.Cache is not null, "No serialization operation is in progress.");
+		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();
 		MessagePackConverter result = this.Cache.GetOrAddConverter(TProvider.GetTypeShape()).ValueOrThrow;
 		return (MessagePackConverter<T>)(this.preserveReferences ? ((IMessagePackConverterInternal)result).WrapWithReferencePreservation() : result);
 	}
@@ -85,9 +88,10 @@ public struct ConverterContext
 	/// This method is intended only for use by custom converters in order to delegate conversion of sub-values.
 	/// </remarks>
 	[OverloadResolutionPriority(1)] // for null values, prefer this method over the one that takes ITypeShape.
-	public MessagePackConverter<T> GetConverter<T>(ITypeShapeProvider? provider)
+	public MessagePackConverter<T> GetConverter<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(ITypeShapeProvider? provider)
 	{
 		Verify.Operation(this.Cache is not null, "No serialization operation is in progress.");
+		GeneratedObjectConverterFacts.PreserveObjectFactory<T>();
 		MessagePackConverter result = this.Cache.GetOrAddConverter<T>(provider ?? this.TypeShapeProvider ?? throw new UnreachableException()).ValueOrThrow;
 		return (MessagePackConverter<T>)(this.preserveReferences ? ((IMessagePackConverterInternal)result).WrapWithReferencePreservation() : result);
 	}
@@ -119,10 +123,11 @@ public struct ConverterContext
 	/// <remarks>
 	/// This method is intended only for use by custom converters in order to delegate conversion of sub-values.
 	/// </remarks>
-	public MessagePackConverter<T> GetConverter<T>(ITypeShape<T> typeShape)
+	public MessagePackConverter<T> GetConverter<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(ITypeShape<T> typeShape)
 	{
 		Requires.NotNull(typeShape);
 		Verify.Operation(this.Cache is not null, "No serialization operation is in progress.");
+		GeneratedObjectConverterFacts.PreserveObjectFactory<T>();
 		MessagePackConverter result = this.Cache.GetOrAddConverter(typeShape).ValueOrThrow;
 		return (MessagePackConverter<T>)(this.preserveReferences ? ((IMessagePackConverterInternal)result).WrapWithReferencePreservation() : result);
 	}

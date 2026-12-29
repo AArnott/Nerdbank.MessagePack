@@ -329,7 +329,7 @@ internal partial class StandardVisitor
 	{
 		if (!DynamicCodeSupported)
 		{
-			throw new NotSupportedException($"No generated MessagePack object converter factory was registered for '{typeof(T)}'. NativeAOT applications must compile with the Nerdbank.MessagePack source generator so each user-defined type roots only the map or array converter it needs.");
+			throw new NotSupportedException($"No generated MessagePack object converter factory was registered for '{typeof(T)}'. NativeAOT applications must compile with the Nerdbank.MessagePack source generator and call a generic Serialize, Deserialize, or GetConverter overload so the nested factory is preserved. Non-generic APIs such as SerializeObject and GetConverter(ITypeShape) cannot preserve that factory.");
 		}
 
 		bool arrayEncoding = this.DetermineRuntimeArrayEncoding(objectShape);
@@ -354,7 +354,7 @@ internal partial class StandardVisitor
 	{
 		if (!DynamicCodeSupported)
 		{
-			throw new NotSupportedException($"No generated MessagePack object converter factory was registered for '{typeof(T)}'. NativeAOT applications must compile with the Nerdbank.MessagePack source generator so each user-defined type roots only the map or array converter it needs.");
+			throw new NotSupportedException($"No generated MessagePack object converter factory was registered for '{typeof(T)}'. NativeAOT applications must compile with the Nerdbank.MessagePack source generator and call a generic Serialize, Deserialize, or GetConverter overload so the nested factory is preserved. Non-generic APIs such as SerializeObject and GetConverter(ITypeShape) cannot preserve that factory.");
 		}
 
 		MethodInfo method = typeof(StandardVisitor).GetMethod(methodName, BindingFlags.Instance | BindingFlags.Public)!;

@@ -2,6 +2,8 @@
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 using System.Collections.Specialized;
+using System.Runtime.CompilerServices;
+using ObjectEncoding.Models;
 
 public partial class NativeAOTTests
 {
@@ -43,6 +45,137 @@ public partial class NativeAOTTests
 		Assert.Equal("Value", roundtripped?["Name"]);
 	}
 
+	[Test]
+	public void SerializeAndDeserializeThroughTypeShape()
+	{
+		Tree tree = new()
+		{
+			Fruits = [new Fruit(7)],
+		};
+		MessagePackSerializer serializer = new();
+		ITypeShape<Tree> shape = GetShape<Tree>();
+
+		byte[] bytes = serializer.Serialize(tree, shape);
+		Tree? roundtripped = serializer.Deserialize(bytes, shape);
+
+		Assert.Equal(7, roundtripped?.Fruits[0].Seeds);
+	}
+
+	[Test]
+	public void SerializeWitnessTypeThroughTypeShape()
+	{
+		WitnessOnlyModel value = new() { Value = 11 };
+		MessagePackSerializer serializer = new();
+		ITypeShape<WitnessOnlyModel> shape = WitnessOnlyModelWitness.GeneratedTypeShapeProvider.GetTypeShapeOrThrow<WitnessOnlyModel>();
+
+		byte[] bytes = serializer.Serialize(value, shape);
+		WitnessOnlyModel? roundtripped = serializer.Deserialize(bytes, shape);
+
+		Assert.Equal(11, roundtripped?.Value);
+	}
+
+	[Test]
+	public void GetJsonSchemaThroughTypeShapeProvider()
+	{
+		MessagePackSerializer serializer = new();
+		System.Text.Json.Nodes.JsonObject schema = serializer.GetJsonSchema<Tree>(GetShape<Tree>().Provider);
+
+		Assert.NotNull(schema);
+	}
+
+	[Test]
+	public void SerializeCrossAssemblyTypeThroughTypeShape()
+	{
+		SharedPerson value = new() { Name = "Avery", Age = 41 };
+		MessagePackSerializer serializer = new();
+		ITypeShape<SharedPerson> shape = MapWitness.GeneratedTypeShapeProvider.GetTypeShapeOrThrow<SharedPerson>();
+
+		byte[] bytes = serializer.Serialize(value, shape);
+		SharedPerson? roundtripped = serializer.Deserialize(bytes, shape);
+
+		Assert.Equal("Avery", roundtripped?.Name);
+		Assert.Equal(41, roundtripped?.Age);
+	}
+
+	[Test]
+	public void SerializeCrossAssemblyTypeThroughWitness()
+	{
+		SharedPerson value = new() { Name = "Blair", Age = 7 };
+		MessagePackSerializer serializer = new();
+
+		byte[] bytes = serializer.Serialize<SharedPerson, MapWitness>(value);
+		SharedPerson? roundtripped = serializer.Deserialize<SharedPerson, MapWitness>(bytes);
+
+		Assert.Equal("Blair", roundtripped?.Name);
+		Assert.Equal(7, roundtripped?.Age);
+	}
+
+	[Test]
+	public void GetEqualityComparerThroughTypeShape()
+	{
+		IEqualityComparer<Tree> comparer = StructuralEqualityComparer.GetDefault(GetShape<Tree>());
+		Tree left = new() { Fruits = [new Fruit(4)] };
+		Tree right = new() { Fruits = [new Fruit(4)] };
+
+		Assert.True(comparer.Equals(left, right));
+	}
+
+	[Test]
+	public void SerializeObjectRequiresGenericEntryPointOnNativeAot()
+	{
+		UntypedOnlyModel value = new() { Value = 3 };
+		MessagePackSerializer serializer = new();
+		ITypeShape shape = GetShape<UntypedOnlyModel>();
+
+		if (!RuntimeFeature.IsDynamicCodeSupported)
+		{
+			try
+			{
+				byte[] bytes = serializer.SerializeObject(value, shape);
+				UntypedOnlyModel? roundtripped = (UntypedOnlyModel?)serializer.DeserializeObject(bytes, shape);
+				Assert.Equal(3, roundtripped?.Value);
+			}
+			catch (Exception ex) when (ex is NotSupportedException || ex.GetBaseException() is NotSupportedException)
+			{
+				Assert.Contains("generic Serialize, Deserialize, or GetConverter overload", ex.GetBaseException().Message);
+				Assert.Contains(nameof(UntypedOnlyModel), ex.GetBaseException().Message);
+			}
+		}
+		else
+		{
+			byte[] bytes = serializer.SerializeObject(value, shape);
+			UntypedOnlyModel? roundtripped = (UntypedOnlyModel?)serializer.DeserializeObject(bytes, shape);
+			Assert.Equal(3, roundtripped?.Value);
+		}
+	}
+
+	[Test]
+	public void GetJsonSchemaThroughUntypedShapeRequiresGenericEntryPointOnNativeAot()
+	{
+		MessagePackSerializer serializer = new();
+		ITypeShape shape = GetShape<UntypedOnlyModel>();
+
+		if (!RuntimeFeature.IsDynamicCodeSupported)
+		{
+			try
+			{
+				Assert.NotNull(serializer.GetJsonSchema(shape));
+			}
+			catch (Exception ex)
+			{
+				Assert.Contains("generic Serialize, Deserialize, or GetConverter overload", ex.GetBaseException().Message);
+			}
+		}
+		else
+		{
+			Assert.NotNull(serializer.GetJsonSchema(shape));
+		}
+	}
+
+	private static ITypeShape<T> GetShape<T>()
+		where T : IShapeable<T>
+		=> T.GetTypeShape();
+
 	[GenerateShape]
 	public partial class Tree
 	{
@@ -51,6 +184,20 @@ public partial class NativeAOTTests
 
 	public partial record Fruit(int Seeds);
 
+	public partial class WitnessOnlyModel
+	{
+		public int Value { get; set; }
+	}
+
+	[GenerateShape]
+	public partial class UntypedOnlyModel
+	{
+		public int Value { get; set; }
+	}
+
 	[GenerateShapeFor<NameValueCollection>]
 	private partial class Witness;
+
+	[GenerateShapeFor<WitnessOnlyModel>]
+	private partial class WitnessOnlyModelWitness;
 }

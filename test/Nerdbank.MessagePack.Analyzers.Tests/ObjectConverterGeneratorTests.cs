@@ -403,7 +403,12 @@ public class ObjectConverterGeneratorTests
 		Assert.Contains("partial union Pet", source);
 		Assert.Contains("private sealed new class __MessagePackFactory", source);
 		Assert.Contains("GeneratedMessagePackObjectEncodingAttribute(global::Nerdbank.MessagePack.ObjectEncoding.Map)", source);
+		Assert.Contains("TypeShapeProvider_Consumer", source);
+		Assert.Contains("__MessagePackCreatePreserve()", source);
+		Assert.Contains("RegisterFactory<global::Sample.NonPartialPoint>", source);
+		Assert.Contains("DynamicDependency", source);
 		Assert.DoesNotContain("[ModuleInitializer]", source);
+		Assert.DoesNotContain("static ObjectConverterCatalog()", source);
 		Assert.DoesNotContain("static ObjectConverterCatalog()", source);
 		Assert.Contains("internal static class ObjectConverterEncodings", source);
 		Assert.Contains("encodings = ObjectEncoding.Map;", source);
