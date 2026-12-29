@@ -129,7 +129,7 @@ public abstract partial class MessagePackSerializerTestBase
 		return schemaString;
 	}
 
-	protected bool DataMatchesSchema<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(ReadOnlySequence<byte> msgpack)
+	protected bool DataMatchesSchema<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(ReadOnlySequence<byte> msgpack)
 #if NET
 		where T : IShapeable<T>
 	{
@@ -165,7 +165,7 @@ public abstract partial class MessagePackSerializerTestBase
 
 	protected void Log(string message) => Console.WriteLine(message);
 
-	protected ReadOnlySequence<byte> AssertRoundtrip<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(T? value)
+	protected ReadOnlySequence<byte> AssertRoundtrip<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(T? value)
 #if NET
 		where T : IShapeable<T>
 		=> this.AssertRoundtrip<T, T>(value);
@@ -173,7 +173,7 @@ public abstract partial class MessagePackSerializerTestBase
 		=> this.AssertRoundtrip<T, T>(value);
 #endif
 
-	protected ReadOnlySequence<byte> AssertRoundtrip<T, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] TProvider>(T? value)
+	protected ReadOnlySequence<byte> AssertRoundtrip<T, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicMethods)] TProvider>(T? value)
 #if NET
 		where TProvider : IShapeable<T>
 #endif
@@ -191,7 +191,7 @@ public abstract partial class MessagePackSerializerTestBase
 		return this.lastRoundtrippedMsgpack;
 	}
 
-	protected async Task<ReadOnlySequence<byte>> AssertRoundtripAsync<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(T? value)
+	protected async Task<ReadOnlySequence<byte>> AssertRoundtripAsync<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(T? value)
 #if NET
 		where T : IShapeable<T>
 #endif
@@ -200,7 +200,7 @@ public abstract partial class MessagePackSerializerTestBase
 		return this.lastRoundtrippedMsgpack;
 	}
 
-	protected async Task<ReadOnlySequence<byte>> AssertRoundtripAsync<T, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] TProvider>(T? value)
+	protected async Task<ReadOnlySequence<byte>> AssertRoundtripAsync<T, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicMethods)] TProvider>(T? value)
 #if NET
 		where TProvider : IShapeable<T>
 #endif
@@ -210,7 +210,7 @@ public abstract partial class MessagePackSerializerTestBase
 		return this.lastRoundtrippedMsgpack;
 	}
 
-	protected T? Roundtrip<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(T? value)
+	protected T? Roundtrip<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(T? value)
 #if NET
 		where T : IShapeable<T>
 	{
@@ -221,7 +221,7 @@ public abstract partial class MessagePackSerializerTestBase
 		=> this.Roundtrip(value, TypeShapeResolver.ResolveDynamicOrThrow<T>());
 #endif
 
-	protected T? Roundtrip<T, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] TProvider>(T? value)
+	protected T? Roundtrip<T, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicMethods)] TProvider>(T? value)
 #if NET
 		where TProvider : IShapeable<T>
 	{
@@ -241,7 +241,7 @@ public abstract partial class MessagePackSerializerTestBase
 		return this.Serializer.Deserialize(sequence, shape, this.TimeoutToken);
 	}
 
-	protected ValueTask<T?> RoundtripAsync<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(T? value)
+	protected ValueTask<T?> RoundtripAsync<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(T? value)
 #if NET
 		where T : IShapeable<T>
 	{
@@ -252,7 +252,7 @@ public abstract partial class MessagePackSerializerTestBase
 		=> this.RoundtripAsync(value, TypeShapeResolver.ResolveDynamicOrThrow<T>());
 #endif
 
-	protected ValueTask<T?> RoundtripAsync<T, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] TProvider>(T? value)
+	protected ValueTask<T?> RoundtripAsync<T, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicMethods)] TProvider>(T? value)
 #if NET
 		where TProvider : IShapeable<T>
 	{

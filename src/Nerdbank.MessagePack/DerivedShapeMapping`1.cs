@@ -63,7 +63,7 @@ public class DerivedShapeMapping<TBase> : DerivedTypeUnion, IDerivedTypeMapping,
 
 #if NET
 	/// <inheritdoc cref="Add{TDerived}(DerivedTypeIdentifier, ITypeShape{TDerived})" />
-	public void Add<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] TDerived>(DerivedTypeIdentifier alias)
+	public void Add<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicMethods)] TDerived>(DerivedTypeIdentifier alias)
 		where TDerived : TBase, IShapeable<TDerived>
 	{
 		this.Add(alias, TDerived.GetTypeShape());
@@ -74,7 +74,7 @@ public class DerivedShapeMapping<TBase> : DerivedTypeUnion, IDerivedTypeMapping,
 	/// <param name="alias"><inheritdoc cref="Add{TDerived}(DerivedTypeIdentifier, ITypeShape{TDerived})" path="/param[@name='alias']" /></param>
 	/// <typeparam name="TDerived"><inheritdoc cref="Add{TDerived}(DerivedTypeIdentifier, ITypeShape{TDerived})" path="/typeparam[@name='TDerived']"/></typeparam>
 	/// <typeparam name="TProvider">The witness class that provides a type shape for <typeparamref name="TDerived"/>.</typeparam>
-	public void Add<TDerived, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] TProvider>(DerivedTypeIdentifier alias)
+	public void Add<TDerived, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicMethods)] TProvider>(DerivedTypeIdentifier alias)
 		where TDerived : TBase
 		where TProvider : IShapeable<TDerived>
 	{

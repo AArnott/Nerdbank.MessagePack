@@ -43,7 +43,7 @@ public partial class NamingPolicyApplicationTests : MessagePackSerializerTestBas
 		this.PolicyNotAppliedToExplicitPropertyNamesHelper(new NonDefaultCtor("hi", "bye"));
 	}
 
-	private void PolicyAppliedToInferredPropertyNamesHelper<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(T value)
+	private void PolicyAppliedToInferredPropertyNamesHelper<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(T value)
 #if NET
 		where T : IShapeable<T>
 #endif
@@ -60,7 +60,7 @@ public partial class NamingPolicyApplicationTests : MessagePackSerializerTestBas
 		reader.Skip(new SerializationContext());
 	}
 
-	private void PolicyNotAppliedToExplicitPropertyNamesHelper<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(T value)
+	private void PolicyNotAppliedToExplicitPropertyNamesHelper<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(T value)
 #if NET
 		where T : IShapeable<T>
 #endif

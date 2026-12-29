@@ -49,9 +49,9 @@ void WriteClass(bool targetNET) {
             _ => throw new NotSupportedException(),
         };
         typeConstraint = typeConstraint is null ? "" : $"where {typeConstraint} ";
-        const string Dam = targetNET ? "[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] " : "";
+        const string Dam = targetNET ? "[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicMethods)] " : "";
         // Witness overloads must not annotate T or TElement. Those type arguments can be BCL types
-        // such as JsonNode, Guid, and BigInteger, and nested-member analysis of those types produces IL3050.
+        // such as JsonNode, Guid, and BigInteger, and non-public method analysis of those types produces IL3050.
         // The witness type carries the nested preserver that keeps generated object factories.
         string preservedGenericTypeParameters = shapeSource == ShapeSource.TProvider ? "T, " + Dam + "TProvider" : Dam + "T";
         string preservedGenericTypeParametersWithElement = shapeSource == ShapeSource.TProvider ? "T, TElement, " + Dam + "TProvider" : Dam + "T, " + Dam + "TElement";

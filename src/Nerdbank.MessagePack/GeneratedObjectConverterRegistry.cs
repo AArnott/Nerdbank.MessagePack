@@ -155,7 +155,8 @@ public static class GeneratedObjectConverterFacts
 	/// <remarks>
 	/// Converter construction calls this so JIT can discover a nested factory.
 	/// NativeAOT callers must use a <see cref="DynamicallyAccessedMembersAttribute"/>-annotated entry point
-	/// so the nested factory is preserved for that later lookup.
+	/// so the private factory methods are preserved for that later lookup. The nested factory type is
+	/// reached from those methods; unrelated nested types on <typeparamref name="T"/> stay trimmable.
 	/// </remarks>
 	public static void PreserveFactory<T>()
 		=> GeneratedObjectConverterCache<T>.EnsureInitialized();
@@ -251,14 +252,14 @@ public static class GeneratedObjectConverterFacts
 	/// IShapeable serializer entry points and generated factories call this so NativeAOT preserves
 	/// nested factories for user-defined object types without inspecting unrelated BCL types.
 	/// </remarks>
-	public static void PreserveObjectFactory<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T>()
+	public static void PreserveObjectFactory<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicMethods)] T>()
 		=> GeneratedObjectConverterCache<T>.EnsureInitialized();
 
 	/// <summary>
 	/// Ensures generated converter factories required by an object witness type are available to the serializer.
 	/// </summary>
 	/// <typeparam name="TProvider">The witness type whose nested factory preserver should be preserved.</typeparam>
-	public static void PreserveObjectProviderFactories<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] TProvider>()
+	public static void PreserveObjectProviderFactories<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicMethods)] TProvider>()
 		=> GeneratedProviderPreserveCache<TProvider>.EnsureInitialized();
 
 	/// <summary>

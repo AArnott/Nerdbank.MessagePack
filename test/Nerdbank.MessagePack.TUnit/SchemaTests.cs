@@ -306,7 +306,7 @@ public partial class SchemaTests : MessagePackSerializerTestBase
 		return true;
 	}
 
-	private JSchema AssertSchema<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(JsonSchemaDialect dialect, T?[]? sampleData = null, [CallerMemberName] string? testName = null)
+	private JSchema AssertSchema<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(JsonSchemaDialect dialect, T?[]? sampleData = null, [CallerMemberName] string? testName = null)
 #if NET
 		where T : IShapeable<T>
 #endif

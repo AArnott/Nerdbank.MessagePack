@@ -14,14 +14,14 @@ public partial record MessagePackSerializer
 {
 #if NET
 	/// <inheritdoc cref="MessagePackSerializerExtensions.GetJsonSchema{T}(MessagePackSerializer)"/>
-	public JsonObject GetJsonSchema<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T>()
+	public JsonObject GetJsonSchema<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicMethods)] T>()
 		where T : IShapeable<T>
 	{
 		return this.GetJsonSchema(T.GetTypeShape());
 	}
 
 	/// <inheritdoc cref="MessagePackSerializerExtensions.GetJsonSchema{T, TProvider}(MessagePackSerializer)"/>
-	public JsonObject GetJsonSchema<T, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] TProvider>()
+	public JsonObject GetJsonSchema<T, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicMethods)] TProvider>()
 		where TProvider : IShapeable<T>
 	{
 		return this.GetJsonSchema(TProvider.GetTypeShape());
@@ -33,7 +33,7 @@ public partial record MessagePackSerializer
 	/// <typeparam name="T">The self-describing type whose schema should be produced.</typeparam>
 	/// <param name="options">The schema generation options.</param>
 	/// <returns>The JSON Schema document.</returns>
-	public JsonObject GetJsonSchema<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(JsonSchemaOptions options)
+	public JsonObject GetJsonSchema<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(JsonSchemaOptions options)
 		where T : IShapeable<T>
 	{
 		return this.GetJsonSchema(T.GetTypeShape(), options);
@@ -46,7 +46,7 @@ public partial record MessagePackSerializer
 	/// <typeparam name="TProvider">The witness type that provides the shape for <typeparamref name="T"/>.</typeparam>
 	/// <param name="options">The schema generation options.</param>
 	/// <returns>The JSON Schema document.</returns>
-	public JsonObject GetJsonSchema<T, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicNestedTypes | DynamicallyAccessedMemberTypes.NonPublicMethods)] TProvider>(JsonSchemaOptions options)
+	public JsonObject GetJsonSchema<T, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicMethods)] TProvider>(JsonSchemaOptions options)
 		where TProvider : IShapeable<T>
 	{
 		return this.GetJsonSchema(TProvider.GetTypeShape(), options);
