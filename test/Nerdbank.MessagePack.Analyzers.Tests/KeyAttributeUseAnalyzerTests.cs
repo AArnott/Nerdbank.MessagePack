@@ -593,6 +593,26 @@ public class KeyAttributeUseAnalyzerTests
 	}
 
 	[Test]
+	public async Task ParameterShapeClrNameFallbackInitializesGetterOnlyKeyedMember()
+	{
+		string source = /* lang=c#-test */ """
+			using PolyType;
+			using Nerdbank.MessagePack;
+
+			[GenerateShape]
+			public partial class MyType
+			{
+				public MyType([ParameterShape(Name = "wire")] int id) => this.Id = id;
+
+				[Key(0)]
+				public int Id { get; }
+			}
+			""";
+
+		await VerifyCS.VerifyAnalyzerAsync(source);
+	}
+
+	[Test]
 	public async Task ParameterShapeNameInitializesGetterOnlyKeyedMember()
 	{
 		string source = /* lang=c#-test */ """

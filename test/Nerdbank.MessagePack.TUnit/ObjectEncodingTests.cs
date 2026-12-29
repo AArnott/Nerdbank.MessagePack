@@ -144,6 +144,55 @@ public partial class ObjectEncodingTests
 	}
 
 	[Test]
+	public void ParameterShapeClrNameFallbackInitializesGetterOnlyKeyedMember()
+	{
+		MessagePackSerializer serializer = new();
+		ParameterShapeFallbackPerson value = new(7);
+		byte[] bytes = serializer.Serialize(value);
+		MessagePackReader reader = new(bytes);
+		Assert.Equal(1, reader.ReadArrayHeader());
+		ParameterShapeFallbackPerson? roundtrip = serializer.Deserialize<ParameterShapeFallbackPerson>(bytes);
+		Assert.Equal(7, roundtrip?.Id);
+	}
+
+	[Test]
+	public void ConstructorShapeParameterlessConstructorUsesMapEncoding()
+	{
+		MessagePackSerializer serializer = new();
+		ConstructorShapePerson value = new() { Name = "Finley" };
+		byte[] bytes = serializer.Serialize(value);
+		MessagePackReader reader = new(bytes);
+		Assert.Equal(1, reader.ReadMapHeader());
+		ConstructorShapePerson? roundtrip = serializer.Deserialize<ConstructorShapePerson>(bytes);
+		Assert.Equal("Finley", roundtrip?.Name);
+	}
+
+	[Test]
+	public void DataContractIgnoresKeyedNonDataMember()
+	{
+		MessagePackSerializer serializer = new();
+		ContractPerson value = new() { Name = "Finley", Id = 3 };
+		byte[] bytes = serializer.Serialize(value);
+		MessagePackReader reader = new(bytes);
+		Assert.Equal(1, reader.ReadMapHeader());
+		ContractPerson? roundtrip = serializer.Deserialize<ContractPerson>(bytes);
+		Assert.Equal("Finley", roundtrip?.Name);
+	}
+
+	[Test]
+	public void GetterOnlyKeyedCollectionWithoutCustomConverterUsesArrayEncodingByDefault()
+	{
+		MessagePackSerializer serializer = new();
+		CollectionPerson value = new();
+		value.Values.Add(4);
+		byte[] bytes = serializer.Serialize(value);
+		MessagePackReader reader = new(bytes);
+		Assert.Equal(1, reader.ReadArrayHeader());
+		CollectionPerson? roundtrip = serializer.Deserialize<CollectionPerson>(bytes);
+		Assert.Equal([4], roundtrip?.Values);
+	}
+
+	[Test]
 	public void ParameterShapeNameInitializesGetterOnlyKeyedMember()
 	{
 		MessagePackSerializer serializer = new();
@@ -262,6 +311,55 @@ public partial class ObjectEncodingTests
 
 		[Nerdbank.MessagePack.Key(0)]
 		public int Id { get; }
+	}
+
+	[GenerateShape]
+	public partial class ParameterShapeFallbackPerson
+	{
+		public ParameterShapeFallbackPerson([PolyType.ParameterShape(Name = "wire")] int id) => this.Id = id;
+
+		[Nerdbank.MessagePack.Key(0)]
+		public int Id { get; }
+	}
+
+	[GenerateShape]
+	public partial class ConstructorShapePerson
+	{
+		[PolyType.ConstructorShape]
+		public ConstructorShapePerson()
+		{
+		}
+
+		public ConstructorShapePerson(int id) => this.Id = id;
+
+#pragma warning disable NBMsgPack002 // The selected parameterless constructor does not initialize this getter-only member.
+		[Nerdbank.MessagePack.Key(0)]
+		public int Id { get; }
+#pragma warning restore NBMsgPack002
+
+		public string? Name { get; set; }
+	}
+
+	[GenerateShape]
+	[System.Runtime.Serialization.DataContract]
+	public partial class ContractPerson
+	{
+		[System.Runtime.Serialization.DataMember]
+		public string? Name { get; set; }
+
+#pragma warning disable NBMsgPack002 // DataContract types serialize only DataMember members.
+		[Nerdbank.MessagePack.Key(0)]
+		public int Id { get; set; }
+#pragma warning restore NBMsgPack002
+	}
+
+	[GenerateShape]
+	public partial class CollectionPerson
+	{
+		public CollectionPerson() => this.Values = [];
+
+		[Nerdbank.MessagePack.Key(0)]
+		public List<int> Values { get; }
 	}
 
 	[GenerateShape]

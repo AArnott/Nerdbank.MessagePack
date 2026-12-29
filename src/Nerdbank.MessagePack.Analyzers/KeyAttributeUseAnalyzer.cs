@@ -212,7 +212,7 @@ public class KeyAttributeUseAnalyzer : DiagnosticAnalyzer
 
 	private bool IsMemberSerialized(ISymbol member, ImmutableHashSet<string> ctorParameterNames, ReferenceSymbols referenceSymbols, bool containingTypeHasDataContract)
 	{
-		bool isReadOnly = !ctorParameterNames.Contains(member.Name) && member switch
+		bool isReadOnly = !this.ConstructorInitializesMember(member, ctorParameterNames) && member switch
 		{
 			IPropertySymbol p => p.IsReadOnly,
 			IFieldSymbol f => f.IsReadOnly,
@@ -294,10 +294,43 @@ public class KeyAttributeUseAnalyzer : DiagnosticAnalyzer
 		ImmutableHashSet<string>.Builder names = ImmutableHashSet.CreateBuilder<string>(StringComparer.OrdinalIgnoreCase);
 		foreach (IParameterSymbol parameter in constructor.Parameters)
 		{
+			names.Add(parameter.Name);
 			names.Add(this.GetEffectiveParameterName(parameter));
 		}
 
 		return names.ToImmutable();
+	}
+
+	/// <summary>
+	/// Returns whether a constructor parameter initializes <paramref name="member"/>.
+	/// </summary>
+	/// <param name="member">The member to inspect.</param>
+	/// <param name="ctorParameterNames">The constructor parameter names, including CLR and <c>ParameterShape</c> names.</param>
+	/// <returns><see langword="true"/> when a constructor argument maps to the member.</returns>
+	private bool ConstructorInitializesMember(ISymbol member, ImmutableHashSet<string> ctorParameterNames)
+	{
+		if (ctorParameterNames.Contains(member.Name))
+		{
+			return true;
+		}
+
+		foreach (AttributeData attribute in member.GetAttributes())
+		{
+			if (attribute.AttributeClass?.Name is not "PropertyShapeAttribute")
+			{
+				continue;
+			}
+
+			foreach (KeyValuePair<string, TypedConstant> namedArgument in attribute.NamedArguments)
+			{
+				if (namedArgument.Key == "Name" && namedArgument.Value.Value is string name && name.Length > 0 && ctorParameterNames.Contains(name))
+				{
+					return true;
+				}
+			}
+		}
+
+		return false;
 	}
 
 	/// <summary>

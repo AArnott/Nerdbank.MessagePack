@@ -2,6 +2,7 @@
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 using System.Collections.Immutable;
+using System.Linq;
 using System.Reflection;
 using PolyType.Roslyn;
 
@@ -99,38 +100,200 @@ internal class PolyTypeShapeSynthesis : TypeDataModelGenerator
 		}
 	}
 
+	/// <summary>
+	/// Selects the constructor PolyType would use for the generated shape.
+	/// </summary>
+	/// <param name="type">The type whose constructors should be resolved.</param>
+	/// <param name="properties">The properties included in the object shape.</param>
+	/// <returns>The selected constructor, if any.</returns>
+	protected override IEnumerable<IMethodSymbol> ResolveConstructors(ITypeSymbol type, ImmutableArray<PropertyDataModel> properties)
+	{
+		if (type.IsAbstract || type.TypeKind is TypeKind.Interface)
+		{
+			return [];
+		}
+
+		IMethodSymbol[] constructors = [
+			.. type.GetMembers()
+				.OfType<IMethodSymbol>()
+				.Where(ctor => ctor is { IsStatic: false, MethodKind: MethodKind.Constructor } &&
+					ctor.FindAttributes(this.referenceSymbols.ConstructorShapeAttribute).Any()),
+		];
+
+		if (constructors.Length == 0)
+		{
+			constructors = [
+				.. base.ResolveConstructors(type, properties)
+					.Where(ctor => ctor.DeclaredAccessibility is Accessibility.Public),
+			];
+		}
+
+		if (constructors.Length <= 1)
+		{
+			return constructors;
+		}
+
+		return [SelectConstructor(constructors, properties)];
+	}
+
 	protected override bool IncludeField(IFieldSymbol field, out string? customName, out int order, out bool includeGetter, out bool includeSetter)
 	{
 		AttributeData? attribute = field.FindAttributes(this.referenceSymbols.PropertyShapeAttribute).FirstOrDefault();
-		if (attribute is null)
+		if (attribute is not null)
 		{
-			return base.IncludeField(field, out customName, out order, out includeGetter, out includeSetter);
+			customName = attribute.NamedArguments.FirstOrDefault(a => a.Key == Constants.PropertyShapeAttribute.NameProperty).Value.Value as string;
+			order = 0;
+			includeGetter = true;
+			includeSetter = !field.IsReadOnly;
+			return !IsIgnored(attribute);
 		}
 
-		customName = attribute.NamedArguments.FirstOrDefault(a => a.Key == Constants.PropertyShapeAttribute.NameProperty).Value.Value as string;
-		order = 0;
-		includeGetter = true;
-		includeSetter = !field.IsReadOnly;
-		return !IsIgnored(attribute);
+		if (TryIncludeDataContractMember(field, out customName, out order, out includeGetter, out includeSetter, out bool included))
+		{
+			return included;
+		}
+
+		if (AnalyzerUtilities.HasSerializationAttribute(field, "IgnoreDataMemberAttribute"))
+		{
+			customName = null;
+			order = 0;
+			includeGetter = includeSetter = false;
+			return false;
+		}
+
+		return base.IncludeField(field, out customName, out order, out includeGetter, out includeSetter);
 	}
 
 	protected override bool IncludeProperty(IPropertySymbol property, out string? customName, out int order, out bool includeGetter, out bool includeSetter)
 	{
 		AttributeData? attribute = property.FindAttributes(this.referenceSymbols.PropertyShapeAttribute).FirstOrDefault();
-		if (attribute is null)
+		if (attribute is not null)
 		{
-			return base.IncludeProperty(property, out customName, out order, out includeGetter, out includeSetter);
+			customName = attribute.NamedArguments.FirstOrDefault(a => a.Key == Constants.PropertyShapeAttribute.NameProperty).Value.Value as string;
+			order = 0;
+			includeGetter = property.GetMethod is not null;
+			includeSetter = property.SetMethod is not null;
+			return !IsIgnored(attribute);
 		}
 
-		customName = attribute.NamedArguments.FirstOrDefault(a => a.Key == Constants.PropertyShapeAttribute.NameProperty).Value.Value as string;
-		order = 0;
-		includeGetter = property.GetMethod is not null;
-		includeSetter = property.SetMethod is not null;
-		return !IsIgnored(attribute);
+		if (TryIncludeDataContractMember(property, out customName, out order, out includeGetter, out includeSetter, out bool included))
+		{
+			return included;
+		}
+
+		if (AnalyzerUtilities.HasSerializationAttribute(property, "IgnoreDataMemberAttribute"))
+		{
+			customName = null;
+			order = 0;
+			includeGetter = includeSetter = false;
+			return false;
+		}
+
+		return base.IncludeProperty(property, out customName, out order, out includeGetter, out includeSetter);
 	}
 
 	private static bool IsIgnored(AttributeData attribute) =>
 		attribute.NamedArguments.FirstOrDefault(a => a.Key == Constants.PropertyShapeAttribute.IgnoreProperty).Value.Value as bool? is true;
+
+	/// <summary>
+	/// Applies PolyType constructor selection when more than one candidate remains.
+	/// </summary>
+	/// <param name="constructors">The candidate constructors.</param>
+	/// <param name="properties">The properties included in the object shape.</param>
+	/// <returns>The constructor PolyType would select.</returns>
+	private static IMethodSymbol SelectConstructor(IMethodSymbol[] constructors, ImmutableArray<PropertyDataModel> properties)
+	{
+		Dictionary<(ITypeSymbol Type, string Name), bool> readableProperties = new(ConstructorParameterComparer.Instance);
+		foreach (PropertyDataModel property in properties)
+		{
+			if (!property.IncludeGetter)
+			{
+				continue;
+			}
+
+			(ITypeSymbol Type, string Name) key = (property.PropertyType, property.Name);
+			bool isReadOnly = !property.IncludeSetter;
+			if (readableProperties.TryGetValue(key, out bool existingReadOnly))
+			{
+				readableProperties[key] = existingReadOnly && isReadOnly;
+			}
+			else
+			{
+				readableProperties[key] = isReadOnly;
+			}
+		}
+
+		return constructors
+			.OrderByDescending(ctor =>
+			{
+				int matchingReadOnlyMemberParamCount = 0;
+				int unmatchedRequiredParamCount = 0;
+				foreach (IParameterSymbol parameter in ctor.Parameters)
+				{
+					if (readableProperties.TryGetValue((parameter.Type, parameter.Name), out bool isReadOnly))
+					{
+						if (isReadOnly)
+						{
+							matchingReadOnlyMemberParamCount++;
+						}
+					}
+					else if (!parameter.IsOptional)
+					{
+						unmatchedRequiredParamCount++;
+					}
+				}
+
+				return (-unmatchedRequiredParamCount, matchingReadOnlyMemberParamCount, -ctor.Parameters.Length);
+			})
+			.First();
+	}
+
+	/// <summary>
+	/// Includes a data-contract member when the declaring type uses <c>DataContract</c>.
+	/// </summary>
+	/// <param name="member">The field or property to inspect.</param>
+	/// <param name="customName">Receives the data-member name, if any.</param>
+	/// <param name="order">Receives the data-member order.</param>
+	/// <param name="includeGetter">Receives whether the getter is included.</param>
+	/// <param name="includeSetter">Receives whether the setter is included.</param>
+	/// <param name="included">Receives whether the member is part of the shape.</param>
+	/// <returns><see langword="true"/> when the declaring type is a data contract.</returns>
+	private static bool TryIncludeDataContractMember(ISymbol member, out string? customName, out int order, out bool includeGetter, out bool includeSetter, out bool included)
+	{
+		customName = null;
+		order = 0;
+		includeGetter = includeSetter = false;
+		included = false;
+		if (!AnalyzerUtilities.HasDataContract(member.ContainingType))
+		{
+			return false;
+		}
+
+		AttributeData? dataMember = member.GetAttributes().FirstOrDefault(attribute =>
+			attribute.AttributeClass is { Name: "DataMemberAttribute" } attributeClass &&
+			AnalyzerUtilities.IsInNamespace(attributeClass, new[] { "System", "Runtime", "Serialization" }.AsSpan()));
+		if (dataMember is null || member.IsStatic)
+		{
+			return true;
+		}
+
+		customName = dataMember.NamedArguments.FirstOrDefault(argument => argument.Key == "Name").Value.Value as string;
+		order = dataMember.NamedArguments.FirstOrDefault(argument => argument.Key == "Order").Value.Value as int? ?? 0;
+		includeGetter = member switch
+		{
+			IFieldSymbol => true,
+			IPropertySymbol property => property.GetMethod is not null,
+			_ => false,
+		};
+		includeSetter = member switch
+		{
+			IFieldSymbol field => !field.IsReadOnly,
+			IPropertySymbol property => property.SetMethod is not null,
+			_ => false,
+		};
+		included = true;
+		return true;
+	}
 
 	/// <summary>
 	/// Closes an open generic derived type against a closed generic base, matching PolyType's parser.
@@ -376,5 +539,24 @@ internal class PolyTypeShapeSynthesis : TypeDataModelGenerator
 		}
 
 		return kinds;
+	}
+
+	/// <summary>
+	/// Compares constructor parameter and property keys using symbol equality for types and ordinal names.
+	/// </summary>
+	private sealed class ConstructorParameterComparer : IEqualityComparer<(ITypeSymbol Type, string Name)>
+	{
+		/// <summary>
+		/// Gets the shared comparer instance.
+		/// </summary>
+		internal static ConstructorParameterComparer Instance { get; } = new();
+
+		/// <inheritdoc/>
+		public bool Equals((ITypeSymbol Type, string Name) x, (ITypeSymbol Type, string Name) y) =>
+			SymbolEqualityComparer.Default.Equals(x.Type, y.Type) && string.Equals(x.Name, y.Name, StringComparison.Ordinal);
+
+		/// <inheritdoc/>
+		public int GetHashCode((ITypeSymbol Type, string Name) obj) =>
+			unchecked((SymbolEqualityComparer.Default.GetHashCode(obj.Type) * 397) ^ obj.Name.GetHashCode());
 	}
 }

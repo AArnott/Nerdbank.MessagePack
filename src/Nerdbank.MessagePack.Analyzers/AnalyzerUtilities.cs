@@ -247,7 +247,13 @@ public static class AnalyzerUtilities
 		return SymbolEqualityComparer.Default.Equals(memberType, referenceSymbols.UnusedDataPacket);
 	}
 
-	private static bool HasSerializationAttribute(ISymbol symbol, string name)
+	/// <summary>
+	/// Returns whether <paramref name="symbol"/> declares a serialization attribute with the given metadata name.
+	/// </summary>
+	/// <param name="symbol">The symbol to inspect.</param>
+	/// <param name="name">The attribute metadata name, such as <c>DataMemberAttribute</c>.</param>
+	/// <returns><see langword="true"/> when the attribute is present.</returns>
+	internal static bool HasSerializationAttribute(ISymbol symbol, string name)
 	{
 		foreach (AttributeData attribute in symbol.GetAttributes())
 		{

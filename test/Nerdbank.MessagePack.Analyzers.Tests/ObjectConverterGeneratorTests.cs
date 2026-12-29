@@ -1,7 +1,12 @@
 // Copyright (c) Andrew Arnott. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+extern alias PolyTypeSourceGenerator;
+
+using System.Collections.Immutable;
 using System.Text;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 using Nerdbank.MessagePack.Analyzers;
 using PolyType;
 using Xunit;
@@ -69,7 +74,7 @@ public class ObjectConverterGeneratorTests
 
 			[GenerateShape]
 			[DerivedTypeShape(typeof(Dog), Name = "dog", Tag = 1)]
-			[DerivedTypeShape(typeof(Animal))]
+			[DerivedTypeShape(typeof(Animal), Tag = 0)]
 			public partial class Animal
 			{
 				public string? Name { get; set; }
@@ -431,6 +436,7 @@ public class ObjectConverterGeneratorTests
 		Assert.Contains("partial union Pet", source);
 		Assert.Contains("private sealed new class __MessagePackFactory", source);
 		Assert.Contains("GeneratedMessagePackFactoryAttribute(typeof(__MessagePackFactory))", source);
+		Assert.Contains("GeneratedMessagePackFactoryAttribute(typeof(global::Sample.Box<>.__MessagePackFactory))", source);
 		Assert.Contains("RegisterFactory<global::Sample.Box<int>>", source);
 		Assert.Contains("internal static object __MessagePackCreateFactory()", source);
 		Assert.Contains("GeneratedMessagePackFactoryAttribute(typeof(__MessagePackPreserve))", source);
@@ -896,21 +902,206 @@ public class ObjectConverterGeneratorTests
 		Assert.DoesNotContain("encodings = ObjectEncoding.Array;", generated);
 	}
 
+	[Test]
+	public async Task PatternWitnessIncludesReferencedAssemblyTypes()
+	{
+		CSharpCompilation library = await CreateCompilationAsync(
+			"""
+			namespace Models
+			{
+				public class Person
+				{
+					public string? Name { get; set; }
+				}
+			}
+			""",
+			"PatternModels",
+			includeLibrary: false);
+
+		string generated = await GenerateAsync(
+			"""
+			using PolyType;
+
+			[GenerateShapeFor("Models.*")]
+			public partial class Witness;
+			""",
+			"PatternConsumer",
+			referencedCompilation: library);
+
+		Assert.Contains("typeof(global::Models.Person)", generated);
+		Assert.Contains("BuildMapObjectConverter<global::Models.Person>", generated);
+	}
+
+	[Test]
+	public async Task GenericFactoryAttributeUsesUnboundNestedTypeWithoutStubs()
+	{
+		const string source = """
+			using PolyType;
+
+			[GenerateShape]
+			public partial class Box<T>
+			{
+				public T? Value { get; set; }
+			}
+
+			[GenerateShapeFor<Box<int>>]
+			public partial class Witness;
+			""";
+
+		string generated = await GenerateAsync(source, "GenericFactoryConsumer");
+		Assert.Contains("GeneratedMessagePackFactoryAttribute(typeof(global::Box<>.__MessagePackFactory))", generated);
+		Assert.DoesNotContain("GeneratedMessagePackFactoryAttribute(typeof(__MessagePackFactory))", generated);
+	}
+
+	[Test]
+	public async Task DataContractIgnoresKeyedNonDataMemberWhenSelectingEncoding()
+	{
+		const string source = """
+			using System.Runtime.Serialization;
+			using Nerdbank.MessagePack;
+			using PolyType;
+
+			[GenerateShape]
+			[DataContract]
+			public partial class ContractPerson
+			{
+				[DataMember]
+				public string? Name { get; set; }
+
+				[Key(0)]
+				public int Id { get; set; }
+			}
+			""";
+
+		string generated = await GenerateAsync(source, "DataContractConsumer");
+		Assert.Contains("typeof(global::ContractPerson)", generated);
+		Assert.Contains("encodings = ObjectEncoding.Map;", generated);
+		Assert.DoesNotContain("encodings = ObjectEncoding.Array;", generated);
+	}
+
+	[Test]
+	public async Task GetterOnlyKeyedCollectionWithoutCustomConverterEmitsBothEncodings()
+	{
+		const string source = """
+			using System.Collections.Generic;
+			using Nerdbank.MessagePack;
+			using PolyType;
+
+			[GenerateShape]
+			public partial class CollectionPerson
+			{
+				public CollectionPerson() => this.Values = new List<int>();
+
+				[Key(0)]
+				public List<int> Values { get; }
+			}
+			""";
+
+		string generated = await GenerateAsync(source, "RuntimeCollectionConsumer");
+		Assert.Contains("typeof(global::CollectionPerson)", generated);
+		Assert.Contains("encodings = ObjectEncoding.Both;", generated);
+	}
+
+	[Test]
+	public async Task ConstructorShapeParameterlessConstructorDoesNotForceArrayEncoding()
+	{
+		const string source = """
+			using Nerdbank.MessagePack;
+			using PolyType;
+
+			[GenerateShape]
+			public partial class ConstructorShapePerson
+			{
+				[ConstructorShape]
+				public ConstructorShapePerson()
+				{
+				}
+
+				public ConstructorShapePerson(int id) => this.Id = id;
+
+				[Key(0)]
+				public int Id { get; }
+
+				public string? Name { get; set; }
+			}
+			""";
+
+		string generated = await GenerateAsync(source, "ConstructorShapeConsumer");
+		Assert.Contains("typeof(global::ConstructorShapePerson)", generated);
+		Assert.Contains("encodings = ObjectEncoding.Map;", generated);
+		Assert.DoesNotContain("encodings = ObjectEncoding.Array;", generated);
+	}
+
+	[Test]
+	public async Task ParameterShapeClrNameFallbackInitializesGetterOnlyKeyedMember()
+	{
+		const string source = """
+			using Nerdbank.MessagePack;
+			using PolyType;
+
+			[GenerateShape]
+			public partial class ParameterShapePerson
+			{
+				public ParameterShapePerson([ParameterShape(Name = "wire")] int id) => this.Id = id;
+
+				[Key(0)]
+				public int Id { get; }
+			}
+			""";
+
+		string generated = await GenerateAsync(source, "ParameterShapeFallbackConsumer");
+		Assert.Contains("typeof(global::ParameterShapePerson)", generated);
+		Assert.Contains("encodings = ObjectEncoding.Array;", generated);
+	}
+
 	private static async Task<string> GenerateAsync(string source, string assemblyName, bool includeLibrary = true, CSharpCompilation? referencedCompilation = null)
 	{
 		CSharpCompilation compilation = await CreateCompilationAsync(source, assemblyName, includeLibrary, referencedCompilation);
-		GeneratorDriver driver = CSharpGeneratorDriver.Create(new ObjectConverterGenerator())
-			.RunGenerators(compilation);
-		GeneratorDriverRunResult result = driver.GetRunResult();
-		if (result.Diagnostics.Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error))
+		CSharpParseOptions parseOptions = CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.Preview);
+		List<ISourceGenerator> generators = [new ObjectConverterGenerator().AsSourceGenerator()];
+		if (includeLibrary)
 		{
-			throw new InvalidOperationException(string.Join(Environment.NewLine, result.Diagnostics));
+			generators.Add(new PolyTypeSourceGenerator::PolyType.SourceGenerator.PolyTypeGenerator().AsSourceGenerator());
 		}
 
+		GeneratorDriver driver = CSharpGeneratorDriver.Create(generators, parseOptions: parseOptions)
+			.RunGeneratorsAndUpdateCompilation(compilation, out Compilation updatedCompilation, out ImmutableArray<Diagnostic> diagnostics);
+		Diagnostic[] generatorErrors =
+		[
+			.. diagnostics.Where(diagnostic =>
+				diagnostic.Severity == DiagnosticSeverity.Error &&
+				!diagnostic.Id.StartsWith("PT", StringComparison.Ordinal)),
+		];
+		if (generatorErrors.Length > 0)
+		{
+			throw new InvalidOperationException(string.Join(Environment.NewLine, generatorErrors.Select(static error => error.ToString())));
+		}
+
+		GeneratorDriverRunResult result = driver.GetRunResult();
 		StringBuilder generated = new();
+		HashSet<SyntaxTree> generatedTrees = [];
 		foreach (GeneratedSourceResult generatedSource in result.Results.SelectMany(generatorResult => generatorResult.GeneratedSources))
 		{
-			generated.AppendLine(generatedSource.SourceText.ToString());
+			generatedTrees.Add(generatedSource.SyntaxTree);
+			if (generatedSource.HintName.StartsWith("Nerdbank.MessagePack.", StringComparison.Ordinal))
+			{
+				generated.AppendLine(generatedSource.SourceText.ToString());
+			}
+		}
+
+		if (includeLibrary && generatedTrees.Count > 0)
+		{
+			Diagnostic[] errors =
+			[
+				.. updatedCompilation.GetDiagnostics().Where(diagnostic =>
+					diagnostic.Severity == DiagnosticSeverity.Error &&
+					diagnostic.Location.SourceTree is { } tree &&
+					generatedTrees.Contains(tree)),
+			];
+			if (errors.Length > 0)
+			{
+				throw new InvalidOperationException(string.Join(Environment.NewLine, errors.Select(static error => error.ToString())));
+			}
 		}
 
 		return generated.ToString();

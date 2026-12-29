@@ -106,7 +106,7 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 				continue;
 			}
 
-			foreach (INamedTypeSymbol declaredType in GetDeclaredTypes(compilation.Assembly.GlobalNamespace))
+			foreach (INamedTypeSymbol declaredType in GetPatternCandidateTypes(compilation))
 			{
 				if (declaredType is not { IsGenericType: true, IsDefinition: true } &&
 					IsMatch(declaredType.ToDisplayString(QualifiedNameOnlyFormat), pattern))
@@ -327,7 +327,7 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 				continue;
 			}
 
-			foreach (INamedTypeSymbol declaredType in GetDeclaredTypes(compilation.Assembly.GlobalNamespace))
+			foreach (INamedTypeSymbol declaredType in GetPatternCandidateTypes(compilation))
 			{
 				if (declaredType is not { IsGenericType: true, IsDefinition: true } &&
 					IsMatch(declaredType.ToDisplayString(QualifiedNameOnlyFormat), pattern))
@@ -714,7 +714,7 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 				source.AppendLine($"{new string('\t', indent)}[global::Nerdbank.MessagePack.GeneratedMessagePackObjectEncodingAttribute(global::Nerdbank.MessagePack.ObjectEncoding.{encodings})]");
 				if (!associatedStub)
 				{
-					source.AppendLine($"{new string('\t', indent)}[global::Nerdbank.MessagePack.GeneratedMessagePackFactoryAttribute(typeof(__MessagePackFactory))]");
+					source.AppendLine($"{new string('\t', indent)}[global::Nerdbank.MessagePack.GeneratedMessagePackFactoryAttribute({GetNestedGeneratedTypeOfExpression(type, "__MessagePackFactory")})]");
 				}
 			}
 
@@ -828,7 +828,7 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 				attribute.ConstructorArguments is [{ Kind: TypedConstantKind.Primitive, Value: string pattern }] &&
 				pattern.Length > 0)
 			{
-				foreach (INamedTypeSymbol declaredType in GetDeclaredTypes(compilation.Assembly.GlobalNamespace))
+				foreach (INamedTypeSymbol declaredType in GetPatternCandidateTypes(compilation))
 				{
 					if (declaredType is not { IsGenericType: true, IsDefinition: true } &&
 						IsMatch(declaredType.ToDisplayString(QualifiedNameOnlyFormat), pattern))
@@ -1439,18 +1439,27 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 		return false;
 	}
 
-	private static bool UsesArrayEncoding(TypeDataModel model, ReferenceSymbols referenceSymbols, IReadOnlyDictionary<ITypeSymbol, TypeDataModel> modelsByType)
+	/// <summary>
+	/// Gets the natural encodings for an object model, emitting both encodings when a keyed getter-only collection can be excluded by a runtime converter.
+	/// </summary>
+	/// <param name="model">The generated model.</param>
+	/// <param name="referenceSymbols">Known serialization attributes.</param>
+	/// <param name="modelsByType">Generated models keyed by type symbol.</param>
+	/// <returns>The natural map, array, or both encodings.</returns>
+	private static FactoryEncodings GetObjectNaturalEncodings(TypeDataModel model, ReferenceSymbols referenceSymbols, IReadOnlyDictionary<ITypeSymbol, TypeDataModel> modelsByType)
 	{
 		if (model is TupleDataModel || IsSystemTupleType(model.Type))
 		{
-			return true;
+			return FactoryEncodings.Array;
 		}
 
 		if (model is not ObjectDataModel objectModel)
 		{
-			return false;
+			return FactoryEncodings.Map;
 		}
 
+		bool stableArray = false;
+		bool runtimeDependentArray = false;
 		foreach (PropertyDataModel property in objectModel.Properties)
 		{
 			if (!IsSerializableObjectMember(property, objectModel, modelsByType, referenceSymbols))
@@ -1458,14 +1467,28 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 				continue;
 			}
 
-			if (HasKeyAttribute(property.PropertySymbol, referenceSymbols) ||
-				(property.BaseSymbol is not null && HasKeyAttribute(property.BaseSymbol, referenceSymbols)))
+			if (!HasKeyAttribute(property.PropertySymbol, referenceSymbols) &&
+				(property.BaseSymbol is null || !HasKeyAttribute(property.BaseSymbol, referenceSymbols)))
 			{
-				return true;
+				continue;
+			}
+
+			if (IsRuntimeDependentCollectionMember(property, objectModel, modelsByType, referenceSymbols))
+			{
+				runtimeDependentArray = true;
+			}
+			else
+			{
+				stableArray = true;
 			}
 		}
 
-		return false;
+		if (stableArray)
+		{
+			return FactoryEncodings.Array;
+		}
+
+		return runtimeDependentArray ? FactoryEncodings.Both : FactoryEncodings.Map;
 	}
 
 	private static bool HasKeyAttribute(ISymbol symbol, ReferenceSymbols referenceSymbols)
@@ -1753,6 +1776,86 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 		}
 	}
 
+	/// <summary>
+	/// Enumerates types that a <c>GenerateShapeFor</c> pattern can match, including accessible referenced assemblies.
+	/// </summary>
+	/// <param name="compilation">The current compilation.</param>
+	/// <returns>The candidate types.</returns>
+	private static IEnumerable<INamedTypeSymbol> GetPatternCandidateTypes(Compilation compilation)
+	{
+		foreach (INamedTypeSymbol declaredType in GetDeclaredTypes(compilation.Assembly.GlobalNamespace))
+		{
+			yield return declaredType;
+		}
+
+		foreach (IAssemblySymbol referencedAssembly in compilation.SourceModule.ReferencedAssemblySymbols)
+		{
+			if (!ShouldScanReferencedAssembly(referencedAssembly))
+			{
+				continue;
+			}
+
+			foreach (INamedTypeSymbol declaredType in GetDeclaredTypes(referencedAssembly.GlobalNamespace))
+			{
+				if (compilation.IsSymbolAccessibleWithin(declaredType, compilation.Assembly))
+				{
+					yield return declaredType;
+				}
+			}
+		}
+	}
+
+	/// <summary>
+	/// Gets a <c>typeof</c> expression for a nested generated type that is valid on generic hosts.
+	/// </summary>
+	/// <param name="type">The host type.</param>
+	/// <param name="nestedTypeName">The nested generated type name.</param>
+	/// <returns>The <c>typeof</c> expression text.</returns>
+	/// <remarks>
+	/// Attribute arguments cannot use type parameters, so generic hosts must name the unbound nested type.
+	/// </remarks>
+	private static string GetNestedGeneratedTypeOfExpression(INamedTypeSymbol type, string nestedTypeName)
+	{
+		for (INamedTypeSymbol? current = type; current is not null; current = current.ContainingType)
+		{
+			if (current.IsGenericType)
+			{
+				return $"typeof({GetUnboundNestedTypeName(type, nestedTypeName)})";
+			}
+		}
+
+		return $"typeof({nestedTypeName})";
+	}
+
+	/// <summary>
+	/// Builds an unbound nested type name such as <c>global::Sample.Box&lt;&gt;.__MessagePackFactory</c>.
+	/// </summary>
+	/// <param name="type">The host type.</param>
+	/// <param name="nestedTypeName">The nested generated type name.</param>
+	/// <returns>The fully qualified unbound nested type name.</returns>
+	private static string GetUnboundNestedTypeName(INamedTypeSymbol type, string nestedTypeName)
+	{
+		Stack<string> names = new();
+		for (INamedTypeSymbol? current = type; current is not null; current = current.ContainingType)
+		{
+			string name = EscapeIdentifierCore(current.Name);
+			if (current.TypeParameters.Length > 0)
+			{
+				name += "<" + new string(',', current.TypeParameters.Length - 1) + ">";
+			}
+
+			names.Push(name);
+		}
+
+		string qualified = string.Join(".", names);
+		if (type.ContainingNamespace is { IsGlobalNamespace: false } containingNamespace)
+		{
+			qualified = containingNamespace.ToDisplayString() + "." + qualified;
+		}
+
+		return "global::" + qualified + "." + nestedTypeName;
+	}
+
 	private static IEnumerable<INamedTypeSymbol> GetDeclaredTypes(INamespaceOrTypeSymbol container)
 	{
 		foreach (INamedTypeSymbol type in container.GetTypeMembers())
@@ -1975,6 +2078,33 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 	}
 
 	/// <summary>
+	/// Returns whether a getter-only collection is included only because the default converter supports in-place deserialization.
+	/// </summary>
+	/// <param name="property">The property to inspect.</param>
+	/// <param name="model">The declaring object model.</param>
+	/// <param name="modelsByType">Generated models keyed by type symbol.</param>
+	/// <param name="referenceSymbols">Known serialization attributes.</param>
+	/// <returns><see langword="true"/> when a runtime converter registration can exclude the member.</returns>
+	private static bool IsRuntimeDependentCollectionMember(
+		PropertyDataModel property,
+		ObjectDataModel model,
+		IReadOnlyDictionary<ITypeSymbol, TypeDataModel> modelsByType,
+		ReferenceSymbols referenceSymbols)
+	{
+		if (property.IncludeSetter || ConstructorInitializes(model, property) || !property.IncludeGetter)
+		{
+			return false;
+		}
+
+		if (HasCustomConverter(property.PropertySymbol, referenceSymbols) || HasCustomConverter(property.PropertyType, referenceSymbols))
+		{
+			return false;
+		}
+
+		return SupportsInPlaceCollectionDeserialization(property, modelsByType, referenceSymbols);
+	}
+
+	/// <summary>
 	/// Returns whether a constructor parameter initializes <paramref name="property"/>.
 	/// </summary>
 	/// <param name="model">The declaring object model.</param>
@@ -1986,9 +2116,7 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 		{
 			foreach (ParameterDataModel parameter in constructor.Parameters)
 			{
-				string parameterName = GetEffectiveParameterName(parameter);
-				if (string.Equals(parameterName, property.Name, StringComparison.OrdinalIgnoreCase) ||
-					(property.LogicalName is not null && string.Equals(parameterName, property.LogicalName, StringComparison.OrdinalIgnoreCase)))
+				if (ParameterMatchesProperty(parameter, property))
 				{
 					return true;
 				}
@@ -2008,8 +2136,9 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 	/// <returns>The natural encoding.</returns>
 	private static FactoryEncodings GetNaturalEncodings(INamedTypeSymbol type, TypeDataModel model, ReferenceSymbols referenceSymbols, IReadOnlyDictionary<ITypeSymbol, TypeDataModel> modelsByType)
 	{
-		bool arrayEncoding = model is TupleDataModel || IsSystemTupleType(type) || UsesArrayEncoding(model, referenceSymbols, modelsByType);
-		return arrayEncoding ? FactoryEncodings.Array : FactoryEncodings.Map;
+		return model is TupleDataModel || IsSystemTupleType(type)
+			? FactoryEncodings.Array
+			: GetObjectNaturalEncodings(model, referenceSymbols, modelsByType);
 	}
 
 	/// <summary>
@@ -2074,7 +2203,7 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 					attribute.ConstructorArguments is [{ Kind: TypedConstantKind.Primitive, Value: string pattern }] &&
 					pattern.Length > 0)
 				{
-					foreach (INamedTypeSymbol declaredType in GetDeclaredTypes(compilation.Assembly.GlobalNamespace))
+					foreach (INamedTypeSymbol declaredType in GetPatternCandidateTypes(compilation))
 					{
 						if (declaredType is not { IsGenericType: true, IsDefinition: true } &&
 							IsMatch(declaredType.ToDisplayString(QualifiedNameOnlyFormat), pattern))
@@ -2378,6 +2507,30 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 		}
 
 		return parameter.Parameter.Name;
+	}
+
+	/// <summary>
+	/// Returns whether a constructor parameter matches a property using PolyType and runtime name precedence.
+	/// </summary>
+	/// <param name="parameter">The constructor parameter.</param>
+	/// <param name="property">The candidate property.</param>
+	/// <returns><see langword="true"/> when the parameter can initialize the property.</returns>
+	private static bool ParameterMatchesProperty(ParameterDataModel parameter, PropertyDataModel property)
+	{
+		return NameMatchesProperty(GetEffectiveParameterName(parameter), property) ||
+			NameMatchesProperty(parameter.Parameter.Name, property);
+	}
+
+	/// <summary>
+	/// Returns whether a constructor parameter name matches a property name.
+	/// </summary>
+	/// <param name="parameterName">The parameter name to match.</param>
+	/// <param name="property">The candidate property.</param>
+	/// <returns><see langword="true"/> when the names match.</returns>
+	private static bool NameMatchesProperty(string parameterName, PropertyDataModel property)
+	{
+		return string.Equals(parameterName, property.Name, StringComparison.OrdinalIgnoreCase) ||
+			(property.LogicalName is not null && string.Equals(parameterName, property.LogicalName, StringComparison.OrdinalIgnoreCase));
 	}
 
 	/// <summary>

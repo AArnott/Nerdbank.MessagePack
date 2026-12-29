@@ -178,7 +178,7 @@ public partial class NativeAOTTests
 		if (!RuntimeFeature.IsDynamicCodeSupported)
 		{
 			MessagePackSerializationException ex = Assert.Throws<MessagePackSerializationException>(() => serializer.SerializeObject(value, shape));
-			Assert.Contains("generic Serialize, Deserialize, or GetConverter overload", ex.GetBaseException().Message);
+			Assert.Contains("compile the type with the Nerdbank.MessagePack source generator", ex.GetBaseException().Message);
 			Assert.Contains(nameof(V1Person), ex.GetBaseException().Message);
 			return;
 		}
