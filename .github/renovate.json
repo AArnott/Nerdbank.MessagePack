@@ -6,6 +6,33 @@
 		"github>microsoft/vs-renovate-presets:dotnet_packages_LTS"
 	],
 	"labels": ["dependencies"],
+	"regex": {
+		"ignorePaths": [
+			"**/node_modules/**",
+			"**/bower_components/**",
+			"**/vendor/**",
+			"**/examples/**",
+			"**/__fixtures__/**",
+			"**/.mise/locks/**",
+			"**/.config/mise/locks/**"
+		]
+	},
+	"customManagers": [
+		{
+			"customType": "regex",
+			"description": "Update the System.Text.Json pin used by net472 analyzer tests",
+			"managerFilePatterns": [
+				"test/Nerdbank.MessagePack.Analyzers.Tests/Verifiers/ReferencesHelper.cs"
+			],
+			"matchStrings": [
+				"// renovate: datasource=nuget depName=System\\.Text\\.Json\\r?\\n\\s*new PackageIdentity\\(\"System\\.Text\\.Json\", \"(?<currentValue>[^\"]+)\"\\)"
+			],
+			"depNameTemplate": "System.Text.Json",
+			"packageNameTemplate": "System.Text.Json",
+			"datasourceTemplate": "nuget",
+			"versioningTemplate": "semver"
+		}
+	],
 	"packageRules": [
 		{
 			"matchPackageNames": ["MessagePack"],
