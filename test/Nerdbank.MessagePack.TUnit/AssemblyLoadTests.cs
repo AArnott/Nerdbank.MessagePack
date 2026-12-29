@@ -4,7 +4,6 @@
 #if NETFRAMEWORK
 
 using System.Diagnostics;
-using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using PolyType.ReflectionProvider;
 
@@ -126,7 +125,7 @@ public partial class AssemblyLoadTests
 			return serializer.Deserialize(buffer, typeShape);
 		}
 
-		internal T SerializeRoundtripWithReflectionProvider<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(T value)
+		internal T SerializeRoundtripWithReflectionProvider<T>(T value)
 		{
 			MessagePackSerializer serializer = new();
 
@@ -135,7 +134,7 @@ public partial class AssemblyLoadTests
 			return serializer.Deserialize<T>(buffer, typeProvider.GetTypeShapeOrThrow<T>())!;
 		}
 
-		internal T SerializeRoundtripWithSourceGenProvider<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(T value)
+		internal T SerializeRoundtripWithSourceGenProvider<T>(T value)
 		{
 			MessagePackSerializer serializer = new();
 

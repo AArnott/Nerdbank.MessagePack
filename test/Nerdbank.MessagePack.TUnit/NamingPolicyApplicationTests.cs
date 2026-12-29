@@ -1,8 +1,6 @@
 ﻿// Copyright (c) Andrew Arnott. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
-using System.Diagnostics.CodeAnalysis;
-
 public partial class NamingPolicyApplicationTests : MessagePackSerializerTestBase
 {
 	public NamingPolicyApplicationTests()
@@ -43,7 +41,7 @@ public partial class NamingPolicyApplicationTests : MessagePackSerializerTestBas
 		this.PolicyNotAppliedToExplicitPropertyNamesHelper(new NonDefaultCtor("hi", "bye"));
 	}
 
-	private void PolicyAppliedToInferredPropertyNamesHelper<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(T value)
+	private void PolicyAppliedToInferredPropertyNamesHelper<T>(T value)
 #if NET
 		where T : IShapeable<T>
 #endif
@@ -60,7 +58,7 @@ public partial class NamingPolicyApplicationTests : MessagePackSerializerTestBas
 		reader.Skip(new SerializationContext());
 	}
 
-	private void PolicyNotAppliedToExplicitPropertyNamesHelper<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(T value)
+	private void PolicyNotAppliedToExplicitPropertyNamesHelper<T>(T value)
 #if NET
 		where T : IShapeable<T>
 #endif

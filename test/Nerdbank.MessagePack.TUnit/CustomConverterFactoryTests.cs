@@ -109,7 +109,6 @@ public partial class CustomConverterFactoryTests : MessagePackSerializerTestBase
 
 		private partial class Visitor : TypeShapeVisitor
 		{
-			[UnconditionalSuppressMessage("Trimming", "IL2091", Justification = "TypeShapeVisitor.VisitEnumerable cannot carry nested-factory DAM annotations.")]
 			public override object? VisitEnumerable<TEnumerable, TElement>(IEnumerableTypeShape<TEnumerable, TElement> enumerableShape, object? state = null)
 			{
 				ConverterContext context = (ConverterContext)state!;

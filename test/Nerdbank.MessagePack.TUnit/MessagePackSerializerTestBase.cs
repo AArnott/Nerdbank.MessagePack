@@ -1,7 +1,6 @@
 ﻿// Copyright (c) Andrew Arnott. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
-using System.Diagnostics.CodeAnalysis;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -129,7 +128,7 @@ public abstract partial class MessagePackSerializerTestBase
 		return schemaString;
 	}
 
-	protected bool DataMatchesSchema<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(ReadOnlySequence<byte> msgpack)
+	protected bool DataMatchesSchema<T>(ReadOnlySequence<byte> msgpack)
 #if NET
 		where T : IShapeable<T>
 	{
@@ -165,7 +164,7 @@ public abstract partial class MessagePackSerializerTestBase
 
 	protected void Log(string message) => Console.WriteLine(message);
 
-	protected ReadOnlySequence<byte> AssertRoundtrip<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(T? value)
+	protected ReadOnlySequence<byte> AssertRoundtrip<T>(T? value)
 #if NET
 		where T : IShapeable<T>
 		=> this.AssertRoundtrip<T, T>(value);
@@ -173,8 +172,7 @@ public abstract partial class MessagePackSerializerTestBase
 		=> this.AssertRoundtrip<T, T>(value);
 #endif
 
-	[UnconditionalSuppressMessage("Trimming", "IL2091", Justification = "Witness helpers preserve factories through TProvider, matching the public witness overloads.")]
-	protected ReadOnlySequence<byte> AssertRoundtrip<T, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicMethods)] TProvider>(T? value)
+	protected ReadOnlySequence<byte> AssertRoundtrip<T, TProvider>(T? value)
 #if NET
 		where TProvider : IShapeable<T>
 #endif
@@ -192,7 +190,7 @@ public abstract partial class MessagePackSerializerTestBase
 		return this.lastRoundtrippedMsgpack;
 	}
 
-	protected async Task<ReadOnlySequence<byte>> AssertRoundtripAsync<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(T? value)
+	protected async Task<ReadOnlySequence<byte>> AssertRoundtripAsync<T>(T? value)
 #if NET
 		where T : IShapeable<T>
 #endif
@@ -201,8 +199,7 @@ public abstract partial class MessagePackSerializerTestBase
 		return this.lastRoundtrippedMsgpack;
 	}
 
-	[UnconditionalSuppressMessage("Trimming", "IL2091", Justification = "Witness helpers preserve factories through TProvider, matching the public witness overloads.")]
-	protected async Task<ReadOnlySequence<byte>> AssertRoundtripAsync<T, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicMethods)] TProvider>(T? value)
+	protected async Task<ReadOnlySequence<byte>> AssertRoundtripAsync<T, TProvider>(T? value)
 #if NET
 		where TProvider : IShapeable<T>
 #endif
@@ -212,7 +209,7 @@ public abstract partial class MessagePackSerializerTestBase
 		return this.lastRoundtrippedMsgpack;
 	}
 
-	protected T? Roundtrip<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(T? value)
+	protected T? Roundtrip<T>(T? value)
 #if NET
 		where T : IShapeable<T>
 	{
@@ -223,8 +220,7 @@ public abstract partial class MessagePackSerializerTestBase
 		=> this.Roundtrip(value, TypeShapeResolver.ResolveDynamicOrThrow<T>());
 #endif
 
-	[UnconditionalSuppressMessage("Trimming", "IL2091", Justification = "Witness helpers preserve factories through TProvider, matching the public witness overloads.")]
-	protected T? Roundtrip<T, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicMethods)] TProvider>(T? value)
+	protected T? Roundtrip<T, TProvider>(T? value)
 #if NET
 		where TProvider : IShapeable<T>
 	{
@@ -235,7 +231,7 @@ public abstract partial class MessagePackSerializerTestBase
 		=> this.Roundtrip(value, TypeShapeResolver.ResolveDynamicOrThrow<T, TProvider>());
 #endif
 
-	protected T? Roundtrip<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(T? value, ITypeShape<T> shape)
+	protected T? Roundtrip<T>(T? value, ITypeShape<T> shape)
 	{
 		Sequence<byte> sequence = new();
 		this.Serializer.Serialize(sequence, value, shape, this.TimeoutToken);
@@ -244,7 +240,7 @@ public abstract partial class MessagePackSerializerTestBase
 		return this.Serializer.Deserialize(sequence, shape, this.TimeoutToken);
 	}
 
-	protected ValueTask<T?> RoundtripAsync<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(T? value)
+	protected ValueTask<T?> RoundtripAsync<T>(T? value)
 #if NET
 		where T : IShapeable<T>
 	{
@@ -255,8 +251,7 @@ public abstract partial class MessagePackSerializerTestBase
 		=> this.RoundtripAsync(value, TypeShapeResolver.ResolveDynamicOrThrow<T>());
 #endif
 
-	[UnconditionalSuppressMessage("Trimming", "IL2091", Justification = "Witness helpers preserve factories through TProvider, matching the public witness overloads.")]
-	protected ValueTask<T?> RoundtripAsync<T, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicMethods)] TProvider>(T? value)
+	protected ValueTask<T?> RoundtripAsync<T, TProvider>(T? value)
 #if NET
 		where TProvider : IShapeable<T>
 	{
@@ -267,7 +262,7 @@ public abstract partial class MessagePackSerializerTestBase
 		=> this.RoundtripAsync(value, TypeShapeResolver.ResolveDynamicOrThrow<T, TProvider>());
 #endif
 
-	protected async ValueTask<T?> RoundtripAsync<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(T? value, ITypeShape<T> shape)
+	protected async ValueTask<T?> RoundtripAsync<T>(T? value, ITypeShape<T> shape)
 	{
 		Pipe pipeForSerializing = new();
 		Pipe pipeForDeserializing = new();

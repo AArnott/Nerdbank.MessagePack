@@ -1,8 +1,6 @@
 ﻿// Copyright (c) Andrew Arnott. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
-using System.Diagnostics.CodeAnalysis;
-
 public partial class VersionSafeSerializationTests : MessagePackSerializerTestBase
 {
 	[Test, MatrixDataSource]
@@ -169,7 +167,7 @@ public partial class VersionSafeSerializationTests : MessagePackSerializerTestBa
 		return reader.NextMessagePackType == MessagePackType.Map;
 	}
 
-	private async ValueTask<byte[]> SerializeMaybeAsync<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(T value, bool async)
+	private async ValueTask<byte[]> SerializeMaybeAsync<T>(T value, bool async)
 #if NET
 		where T : IShapeable<T>
 #endif
@@ -188,7 +186,7 @@ public partial class VersionSafeSerializationTests : MessagePackSerializerTestBa
 		}
 	}
 
-	private async ValueTask<T?> DeserializeMaybeAsync<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(byte[] data, bool async)
+	private async ValueTask<T?> DeserializeMaybeAsync<T>(byte[] data, bool async)
 #if NET
 		where T : IShapeable<T>
 #endif
@@ -206,7 +204,7 @@ public partial class VersionSafeSerializationTests : MessagePackSerializerTestBa
 		}
 	}
 
-	private RawMessagePack ReverseRoundtrip<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(RawMessagePack raw)
+	private RawMessagePack ReverseRoundtrip<T>(RawMessagePack raw)
 #if NET
 		where T : IShapeable<T>
 #endif

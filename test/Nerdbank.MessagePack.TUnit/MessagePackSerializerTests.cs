@@ -1128,7 +1128,7 @@ public partial class MessagePackSerializerTests : MessagePackSerializerTestBase
 		public override int GetHashCode() => this.Member;
 	}
 
-	internal partial class CustomDictionaryConverter<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicMethods)] TKey, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicMethods)] TValue> : MessagePackConverter<CustomDictionary<TKey, TValue>>
+	internal partial class CustomDictionaryConverter<TKey, TValue> : MessagePackConverter<CustomDictionary<TKey, TValue>>
 		where TKey : notnull
 	{
 		public override CustomDictionary<TKey, TValue>? Read(ref MessagePackReader reader, SerializationContext context)
@@ -1173,7 +1173,7 @@ public partial class MessagePackSerializerTests : MessagePackSerializerTestBase
 		}
 	}
 
-	internal partial class CustomListConverter<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicMethods)] T> : MessagePackConverter<CustomList<T>>
+	internal partial class CustomListConverter<T> : MessagePackConverter<CustomList<T>>
 	{
 		public override CustomList<T>? Read(ref MessagePackReader reader, SerializationContext context)
 		{

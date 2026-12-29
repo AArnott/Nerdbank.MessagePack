@@ -445,7 +445,6 @@ public partial class SerializerLifetimeTests
 	private sealed class TypedRoundTrip(MessagePackSerializer serializer) : ITypeShapeFunc
 	{
 		[UnconditionalSuppressMessage("Trimming", "IL2087", Justification = "The emitted test type has a public parameterless constructor.")]
-		[UnconditionalSuppressMessage("Trimming", "IL2091", Justification = "ITypeShapeFunc.Invoke cannot carry nested-factory DAM annotations.")]
 		public object? Invoke<T>(ITypeShape<T> typeShape, object? state = null)
 		{
 			T value = (T)Activator.CreateInstance(typeof(T))!;

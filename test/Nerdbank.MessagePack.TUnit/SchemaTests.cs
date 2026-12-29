@@ -9,7 +9,6 @@
 #endif
 
 using System.ComponentModel;
-using System.Diagnostics.CodeAnalysis;
 using System.Drawing;
 using System.Globalization;
 using System.Reflection;
@@ -306,7 +305,7 @@ public partial class SchemaTests : MessagePackSerializerTestBase
 		return true;
 	}
 
-	private JSchema AssertSchema<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(JsonSchemaDialect dialect, T?[]? sampleData = null, [CallerMemberName] string? testName = null)
+	private JSchema AssertSchema<T>(JsonSchemaDialect dialect, T?[]? sampleData = null, [CallerMemberName] string? testName = null)
 #if NET
 		where T : IShapeable<T>
 #endif

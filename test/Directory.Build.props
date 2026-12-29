@@ -8,7 +8,7 @@
     <IsPackable>false</IsPackable>
     <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
     <UseMicrosoftTestingPlatformRunner>true</UseMicrosoftTestingPlatformRunner>
-    <!-- net472 targeting packs expose trimming attributes as internal; tests annotate generic helpers with DAM. -->
+    <!-- net472 targeting packs expose trimming attributes as internal; tests still use trim/AOT suppressions. -->
     <PolySharpIncludeRuntimeSupportedAttributes>true</PolySharpIncludeRuntimeSupportedAttributes>
   </PropertyGroup>
 

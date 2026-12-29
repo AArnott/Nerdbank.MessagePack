@@ -200,7 +200,7 @@ public partial class SchemaTests
 		}
 	}
 
-	private JSchema AssertDialectSchema<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.NonPublicMethods)] T>(T value, JsonSchemaDialect dialect)
+	private JSchema AssertDialectSchema<T>(T value, JsonSchemaDialect dialect)
 	{
 		GeneratedObjectConverterFacts.PreserveObjectFactory<T>();
 		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<DialectWitness>();
