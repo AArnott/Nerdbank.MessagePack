@@ -266,6 +266,7 @@ A type attribute overrides a witness attribute, and a witness attribute override
 [!code-csharp[](../../samples/cs/CustomizingSerialization.cs#GeneratedObjectEncoding)]
 
 If a generated type is missing the requested factory, serialization throws <xref:System.NotSupportedException> on both JIT and NativeAOT.
+This is a runtime change from earlier versions, where JIT could still build either converter for any shaped type.
 NativeAOT object serialization requires a generated factory for each shaped user-defined type.
 Hand-written <xref:PolyType.ITypeShape`1> implementations can supply a shape, but they do not emit that factory.
 The [NBMsgPack130](../analyzers/NBMsgPack130.md) analyzer warns when those serializer properties are set to `true` or to a non-constant value and the compilation has no matching encoding opt-in.

@@ -6,6 +6,7 @@ using System.Collections.Specialized;
 using System.Runtime.CompilerServices;
 #endif
 using ObjectEncoding.Models;
+using ObjectEncoding.V1Models;
 
 public partial class NativeAOTTests
 {
@@ -148,57 +149,43 @@ public partial class NativeAOTTests
 	}
 
 	[Test]
-	public void SerializeObjectRequiresGenericEntryPointOnNativeAot()
+	public void SerializeObjectThroughGeneratedShapeSucceedsOnNativeAot()
 	{
-		UntypedOnlyModel value = new() { Value = 3 };
+		UntypedSerializeObjectModel value = new() { Value = 3 };
 		MessagePackSerializer serializer = new();
-		ITypeShape shape = GetShape<UntypedOnlyModel>();
-
-#if NET
-		if (!RuntimeFeature.IsDynamicCodeSupported)
-		{
-			try
-			{
-				byte[] bytes = serializer.SerializeObject(value, shape);
-				UntypedOnlyModel? roundtripped = (UntypedOnlyModel?)serializer.DeserializeObject(bytes, shape);
-				Assert.Equal(3, roundtripped?.Value);
-			}
-			catch (Exception ex) when (ex is NotSupportedException || ex.GetBaseException() is NotSupportedException)
-			{
-				Assert.Contains("generic Serialize, Deserialize, or GetConverter overload", ex.GetBaseException().Message);
-				Assert.Contains(nameof(UntypedOnlyModel), ex.GetBaseException().Message);
-			}
-
-			return;
-		}
-#endif
+		ITypeShape shape = GetShape<UntypedSerializeObjectModel>();
 		byte[] serialized = serializer.SerializeObject(value, shape);
-		UntypedOnlyModel? deserialized = (UntypedOnlyModel?)serializer.DeserializeObject(serialized, shape);
+		UntypedSerializeObjectModel? deserialized = (UntypedSerializeObjectModel?)serializer.DeserializeObject(serialized, shape);
 		Assert.Equal(3, deserialized?.Value);
 	}
 
 	[Test]
-	public void GetJsonSchemaThroughUntypedShapeRequiresGenericEntryPointOnNativeAot()
+	public void GetJsonSchemaThroughGeneratedShapeSucceedsOnNativeAot()
 	{
 		MessagePackSerializer serializer = new();
-		ITypeShape shape = GetShape<UntypedOnlyModel>();
+		ITypeShape shape = GetShape<UntypedJsonSchemaModel>();
+		Assert.NotNull(serializer.GetJsonSchema(shape));
+	}
+
+	[Test]
+	public void SerializeObjectWithoutGeneratedFactoryThrowsOnNativeAot()
+	{
+		V1Person value = new() { Value = 3 };
+		MessagePackSerializer serializer = new();
+		ITypeShape shape = GetShape<V1Person>();
 
 #if NET
 		if (!RuntimeFeature.IsDynamicCodeSupported)
 		{
-			try
-			{
-				Assert.NotNull(serializer.GetJsonSchema(shape));
-			}
-			catch (Exception ex)
-			{
-				Assert.Contains("generic Serialize, Deserialize, or GetConverter overload", ex.GetBaseException().Message);
-			}
-
+			MessagePackSerializationException ex = Assert.Throws<MessagePackSerializationException>(() => serializer.SerializeObject(value, shape));
+			Assert.Contains("generic Serialize, Deserialize, or GetConverter overload", ex.GetBaseException().Message);
+			Assert.Contains(nameof(V1Person), ex.GetBaseException().Message);
 			return;
 		}
 #endif
-		Assert.NotNull(serializer.GetJsonSchema(shape));
+		byte[] serialized = serializer.SerializeObject(value, shape);
+		V1Person? deserialized = (V1Person?)serializer.DeserializeObject(serialized, shape);
+		Assert.Equal(3, deserialized?.Value);
 	}
 
 	private static ITypeShape<T> GetShape<T>()
@@ -228,7 +215,13 @@ public partial class NativeAOTTests
 	}
 
 	[GenerateShape]
-	public partial class UntypedOnlyModel
+	public partial class UntypedSerializeObjectModel
+	{
+		public int Value { get; set; }
+	}
+
+	[GenerateShape]
+	public partial class UntypedJsonSchemaModel
 	{
 		public int Value { get; set; }
 	}

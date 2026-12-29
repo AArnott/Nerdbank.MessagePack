@@ -71,5 +71,9 @@ if (!File.Exists(outputPath) || File.ReadAllText(outputPath) != generated)
 {
 	File.WriteAllText(outputPath, generated);
 }
+else
+{
+	File.SetLastWriteTimeUtc(outputPath, DateTime.UtcNow);
+}
 
 return 0;

@@ -9,6 +9,7 @@ The object is entirely publicly immutable.
 
 > [!TIP]
 > You can get a quick performance boost by setting <xref:Nerdbank.MessagePack.MessagePackSerializer.PerfOverSchemaStability> to `true`, if you do not need to be able to deserialize data written with a previous version of your application.
+> Source-generated types also need a matching <xref:Nerdbank.MessagePack.MessagePackObjectEncodingAttribute> opt-in, typically <xref:Nerdbank.MessagePack.ObjectEncoding.Array> or <xref:Nerdbank.MessagePack.ObjectEncoding.Both>, so the array converter is emitted. See [Generated object encodings](customizing-serialization.md#generated-object-encodings).
 
 ## Synchronous
 

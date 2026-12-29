@@ -188,9 +188,17 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 	/// <param name="type">The type that will host the nested generated type.</param>
 	/// <param name="compilation">The current compilation.</param>
 	/// <param name="pendingStubHosts">Generic hosts that will receive stubs in the current stub emission pass.</param>
+	/// <param name="memberAccessibility">The accessibility of the generated member that may hide a base member.</param>
 	/// <returns><c>new </c> when hiding is visible to the compiler; otherwise an empty string.</returns>
-	internal static string GetNewModifier(INamedTypeSymbol type, Compilation compilation, IReadOnlyCollection<INamedTypeSymbol>? pendingStubHosts = null)
+	internal static string GetNewModifier(INamedTypeSymbol type, Compilation compilation, IReadOnlyCollection<INamedTypeSymbol>? pendingStubHosts = null, Accessibility memberAccessibility = Accessibility.Public)
 	{
+		if (memberAccessibility == Accessibility.Private)
+		{
+			// Nested types can access private members of their enclosing types, so CS0108 applies there.
+			// Top-level derived types cannot access a base type's private members, so `new` would be CS0109.
+			return type.ContainingType is null ? string.Empty : GetNewModifier(type, compilation, pendingStubHosts);
+		}
+
 		for (INamedTypeSymbol? baseType = type.BaseType; baseType is not null && baseType.SpecialType != SpecialType.System_Object; baseType = baseType.BaseType)
 		{
 			if (HasAccessibleGeneratedNestedType(baseType) || HostWillReceiveGeneratedNestedType(baseType, pendingStubHosts))
@@ -685,7 +693,7 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 			indent++;
 		}
 
-		source.AppendLine($"{new string('\t', indent)}private {GetNewModifier(type, compilation, pendingStubHosts)}static object __MessagePackCreateFactory() => new __MessagePackFactory();");
+		source.AppendLine($"{new string('\t', indent)}private {GetNewModifier(type, compilation, pendingStubHosts, Accessibility.Private)}static object __MessagePackCreateFactory() => new __MessagePackFactory();");
 		source.AppendLine();
 		if (associatedStub)
 		{
@@ -857,7 +865,7 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 			indent++;
 		}
 
-		source.AppendLine($"{new string('\t', indent)}private {GetNewModifier(type, compilation, pendingStubHosts)}static void __MessagePackCreatePreserve() => _ = new __MessagePackPreserve();");
+		source.AppendLine($"{new string('\t', indent)}private {GetNewModifier(type, compilation, pendingStubHosts, Accessibility.Private)}static void __MessagePackCreatePreserve() => _ = new __MessagePackPreserve();");
 		source.AppendLine();
 		if (associatedStub)
 		{
@@ -1110,8 +1118,9 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 	/// <param name="names">The set that receives dependent type names.</param>
 	/// <param name="marshalerInterface">The marshaler interface used to discover surrogate types.</param>
 	/// <param name="compilation">The current compilation.</param>
-	private static void CollectTypeAndMembers(ITypeSymbol type, IReadOnlyDictionary<ITypeSymbol, TypeDataModel> generatedModels, HashSet<string> names, INamedTypeSymbol? marshalerInterface, Compilation compilation)
-		=> CollectTypeAndMembers(type, generatedModels, names, marshalerInterface, compilation, new HashSet<ITypeSymbol>(SymbolEqualityComparer.Default));
+	/// <param name="walkObjectMembers">Whether to walk object, tuple, and union members so encoding requests reach nested types.</param>
+	private static void CollectTypeAndMembers(ITypeSymbol type, IReadOnlyDictionary<ITypeSymbol, TypeDataModel> generatedModels, HashSet<string> names, INamedTypeSymbol? marshalerInterface, Compilation compilation, bool walkObjectMembers = false)
+		=> CollectTypeAndMembers(type, generatedModels, names, marshalerInterface, compilation, new HashSet<ITypeSymbol>(SymbolEqualityComparer.Default), walkObjectMembers);
 
 	/// <summary>
 	/// Adds generated object types reachable from <paramref name="type"/>, including array elements and generic arguments.
@@ -1122,7 +1131,8 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 	/// <param name="marshalerInterface">The marshaler interface used to discover surrogate types.</param>
 	/// <param name="compilation">The current compilation.</param>
 	/// <param name="visited">Types already inspected, used to break collection cycles.</param>
-	private static void CollectTypeAndMembers(ITypeSymbol type, IReadOnlyDictionary<ITypeSymbol, TypeDataModel> generatedModels, HashSet<string> names, INamedTypeSymbol? marshalerInterface, Compilation compilation, HashSet<ITypeSymbol> visited)
+	/// <param name="walkObjectMembers">Whether to walk object, tuple, and union members. Encoding collection needs this so a witness opt-in reaches nested types; factory preservation leaves nested hostable types to each factory's dependency list so unused graphs stay trimmed.</param>
+	private static void CollectTypeAndMembers(ITypeSymbol type, IReadOnlyDictionary<ITypeSymbol, TypeDataModel> generatedModels, HashSet<string> names, INamedTypeSymbol? marshalerInterface, Compilation compilation, HashSet<ITypeSymbol> visited, bool walkObjectMembers)
 	{
 		if (!visited.Add(type))
 		{
@@ -1131,13 +1141,13 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 
 		if (type is IArrayTypeSymbol arrayType)
 		{
-			CollectTypeAndMembers(arrayType.ElementType, generatedModels, names, marshalerInterface, compilation, visited);
+			CollectTypeAndMembers(arrayType.ElementType, generatedModels, names, marshalerInterface, compilation, visited, walkObjectMembers);
 			return;
 		}
 
 		if (type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T, TypeArguments: [ITypeSymbol underlying] })
 		{
-			CollectTypeAndMembers(underlying, generatedModels, names, marshalerInterface, compilation, visited);
+			CollectTypeAndMembers(underlying, generatedModels, names, marshalerInterface, compilation, visited, walkObjectMembers);
 			return;
 		}
 
@@ -1147,7 +1157,7 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 			{
 				foreach (ITypeSymbol argument in namedType.TypeArguments)
 				{
-					CollectTypeAndMembers(argument, generatedModels, names, marshalerInterface, compilation, visited);
+					CollectTypeAndMembers(argument, generatedModels, names, marshalerInterface, compilation, visited, walkObjectMembers);
 				}
 			}
 
@@ -1162,29 +1172,63 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 				{
 					names.Add(namedType.GetFullyQualifiedName());
 				}
-				else if (model is EnumerableDataModel enumerableModel)
+
+				if (walkObjectMembers)
 				{
-					CollectTypeAndMembers(enumerableModel.ElementType, generatedModels, names, marshalerInterface, compilation, visited);
+					if (model is ObjectDataModel objectModel)
+					{
+						foreach (PropertyDataModel property in objectModel.Properties)
+						{
+							CollectTypeAndMembers(property.PropertyType, generatedModels, names, marshalerInterface, compilation, visited, walkObjectMembers);
+						}
+
+						foreach (ConstructorDataModel constructor in objectModel.Constructors)
+						{
+							foreach (ParameterDataModel parameter in constructor.Parameters)
+							{
+								CollectTypeAndMembers(parameter.Parameter.Type, generatedModels, names, marshalerInterface, compilation, visited, walkObjectMembers);
+							}
+						}
+					}
+					else if (model is TupleDataModel tupleModel)
+					{
+						foreach (PropertyDataModel element in tupleModel.Elements)
+						{
+							CollectTypeAndMembers(element.PropertyType, generatedModels, names, marshalerInterface, compilation, visited, walkObjectMembers);
+						}
+					}
+					else if (model is CSharpUnionDataModel unionModel)
+					{
+						foreach (UnionCaseDataModel unionCase in unionModel.UnionCases)
+						{
+							CollectTypeAndMembers(unionCase.Type, generatedModels, names, marshalerInterface, compilation, visited, walkObjectMembers);
+						}
+					}
+				}
+
+				if (model is EnumerableDataModel enumerableModel)
+				{
+					CollectTypeAndMembers(enumerableModel.ElementType, generatedModels, names, marshalerInterface, compilation, visited, walkObjectMembers);
 				}
 				else if (model is DictionaryDataModel dictionaryModel)
 				{
-					CollectTypeAndMembers(dictionaryModel.KeyType, generatedModels, names, marshalerInterface, compilation, visited);
-					CollectTypeAndMembers(dictionaryModel.ValueType, generatedModels, names, marshalerInterface, compilation, visited);
+					CollectTypeAndMembers(dictionaryModel.KeyType, generatedModels, names, marshalerInterface, compilation, visited, walkObjectMembers);
+					CollectTypeAndMembers(dictionaryModel.ValueType, generatedModels, names, marshalerInterface, compilation, visited, walkObjectMembers);
 				}
 				else if (model is OptionalDataModel optionalModel)
 				{
-					CollectTypeAndMembers(optionalModel.ElementType, generatedModels, names, marshalerInterface, compilation, visited);
+					CollectTypeAndMembers(optionalModel.ElementType, generatedModels, names, marshalerInterface, compilation, visited, walkObjectMembers);
 				}
 
 				foreach (DerivedTypeModel derivedType in model.DerivedTypes)
 				{
-					CollectTypeAndMembers(derivedType.Type, generatedModels, names, marshalerInterface, compilation, visited);
+					CollectTypeAndMembers(derivedType.Type, generatedModels, names, marshalerInterface, compilation, visited, walkObjectMembers);
 				}
 			}
 
 			if (marshalerInterface is not null && TryGetMarshalerSurrogateType(namedType, marshalerInterface, compilation) is ITypeSymbol surrogate)
 			{
-				CollectTypeAndMembers(surrogate, generatedModels, names, marshalerInterface, compilation, visited);
+				CollectTypeAndMembers(surrogate, generatedModels, names, marshalerInterface, compilation, visited, walkObjectMembers);
 			}
 		}
 	}
@@ -1806,9 +1850,28 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 			return true;
 		}
 
-		return property.IncludeGetter &&
-			modelsByType.TryGetValue(property.PropertyType, out TypeDataModel? propertyModel) &&
-			propertyModel is EnumerableDataModel or DictionaryDataModel;
+		return property.IncludeGetter && SupportsInPlaceCollectionDeserialization(property.PropertyType, modelsByType);
+	}
+
+	/// <summary>
+	/// Returns whether a getter-only collection can be deserialized into an existing instance.
+	/// </summary>
+	/// <param name="propertyType">The collection property type.</param>
+	/// <param name="modelsByType">Generated models keyed by type symbol.</param>
+	/// <returns><see langword="true"/> when the collection supports in-place deserialization.</returns>
+	private static bool SupportsInPlaceCollectionDeserialization(ITypeSymbol propertyType, IReadOnlyDictionary<ITypeSymbol, TypeDataModel> modelsByType)
+	{
+		if (!modelsByType.TryGetValue(propertyType, out TypeDataModel? propertyModel))
+		{
+			return false;
+		}
+
+		return propertyModel switch
+		{
+			EnumerableDataModel enumerable => enumerable.AppendMethod is not null && enumerable.InsertionMode != EnumerableInsertionMode.None,
+			DictionaryDataModel dictionary => dictionary.AvailableInsertionModes != DictionaryInsertionMode.None,
+			_ => false,
+		};
 	}
 
 	/// <summary>
@@ -1959,7 +2022,7 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 		HashSet<INamedTypeSymbol> explicitWitnessTypes)
 	{
 		HashSet<string> names = new(StringComparer.Ordinal);
-		CollectTypeAndMembers(shapedType, modelsByType, names, marshalerInterface, compilation);
+		CollectTypeAndMembers(shapedType, modelsByType, names, marshalerInterface, compilation, walkObjectMembers: true);
 		foreach (KeyValuePair<ITypeSymbol, TypeDataModel> pair in modelsByType)
 		{
 			if (pair.Key is not INamedTypeSymbol namedType || namedType.ContainsGenericParameters())

@@ -124,6 +124,38 @@ public partial class ObjectEncodingTests
 	}
 
 	[Test]
+	public void CrossAssemblyWitnessEncodingsMergeForRuntimeSwitch()
+	{
+		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<MapWitness>();
+		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<ArrayWitness>();
+
+		SharedPerson value = new() { Name = "Avery", Age = 41 };
+		ITypeShape<SharedPerson> mapShape = MapWitness.GeneratedTypeShapeProvider.GetTypeShapeOrThrow<SharedPerson>();
+		ITypeShape<SharedPerson> arrayShape = ArrayWitness.GeneratedTypeShapeProvider.GetTypeShapeOrThrow<SharedPerson>();
+
+		MessagePackSerializer arraySerializer = new() { PerfOverSchemaStability = true };
+		byte[] arrayBytes = arraySerializer.Serialize(value, arrayShape);
+		MessagePackReader arrayReader = new(arrayBytes);
+		Assert.Equal(2, arrayReader.ReadArrayHeader());
+
+		byte[] switchedBytes = arraySerializer.Serialize(value, mapShape);
+		MessagePackReader switchedReader = new(switchedBytes);
+		Assert.Equal(2, switchedReader.ReadArrayHeader());
+	}
+
+	[Test]
+	public void GetterOnlyKeyedArrayDoesNotForceArrayEncoding()
+	{
+		MessagePackSerializer serializer = new();
+		GetterOnlyKeyedArrayPerson value = new() { Name = "Finley" };
+		byte[] bytes = serializer.Serialize(value);
+		MessagePackReader reader = new(bytes);
+		Assert.Equal(1, reader.ReadMapHeader());
+		GetterOnlyKeyedArrayPerson? roundtrip = serializer.Deserialize<GetterOnlyKeyedArrayPerson>(bytes);
+		Assert.Equal("Finley", roundtrip?.Name);
+	}
+
+	[Test]
 	public void GetterOnlyKeyedPropertyDoesNotForceArrayEncoding()
 	{
 		MessagePackSerializer serializer = new();
@@ -167,6 +199,17 @@ public partial class ObjectEncodingTests
 	[MessagePackObjectEncoding(Nerdbank.MessagePack.ObjectEncoding.Map)]
 	public partial class MapOnlyPerson
 	{
+		public string? Name { get; set; }
+	}
+
+	[GenerateShape]
+	public partial class GetterOnlyKeyedArrayPerson
+	{
+#pragma warning disable NBMsgPack002 // Getter-only arrays are not deserialized in place; leftover keys must not force array encoding.
+		[Nerdbank.MessagePack.Key(0)]
+		public int[]? Values { get; }
+#pragma warning restore NBMsgPack002
+
 		public string? Name { get; set; }
 	}
 

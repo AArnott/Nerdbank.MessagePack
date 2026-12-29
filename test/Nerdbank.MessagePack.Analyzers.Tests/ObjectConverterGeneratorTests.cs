@@ -517,6 +517,8 @@ public class ObjectConverterGeneratorTests
 		string generated = string.Join(Environment.NewLine, driver.GetRunResult().Results.SelectMany(result => result.GeneratedSources).Select(generatedSource => generatedSource.SourceText.ToString()));
 		Assert.Contains("new partial class __MessagePackFactory", generated);
 		Assert.Contains("private sealed new class __MessagePackFactory", generated);
+		Assert.DoesNotContain("private new static object __MessagePackCreateFactory()", generated);
+		Assert.DoesNotContain("private new static void __MessagePackCreatePreserve()", generated);
 	}
 
 	[Test]
@@ -677,6 +679,58 @@ public class ObjectConverterGeneratorTests
 		string generated = await GenerateAsync(source, "KindConsumer");
 		Assert.Contains("ObjectList", generated);
 		Assert.Contains("__MessagePackFactory", generated);
+	}
+
+	[Test]
+	public async Task WitnessBothEncodingAppliesToNestedObjectMembers()
+	{
+		const string source = """
+			using Nerdbank.MessagePack;
+			using PolyType;
+
+			public class Inner
+			{
+				public string? Name { get; set; }
+			}
+
+			public class Outer
+			{
+				public Inner? Child { get; set; }
+			}
+
+			[GenerateShapeFor<Outer>]
+			[MessagePackObjectEncoding(ObjectEncoding.Both)]
+			public partial class Witness;
+			""";
+
+		string generated = await GenerateAsync(source, "NestedWitnessConsumer");
+		Assert.Contains("if (dataType == typeof(global::Outer))", generated);
+		Assert.Contains("if (dataType == typeof(global::Inner))", generated);
+		int innerIndex = generated.IndexOf("if (dataType == typeof(global::Inner))", StringComparison.Ordinal);
+		Assert.Contains("encodings = ObjectEncoding.Both;", generated.Substring(innerIndex, 80));
+	}
+
+	[Test]
+	public async Task GetterOnlyKeyedArrayDoesNotForceArrayEncoding()
+	{
+		const string source = """
+			using Nerdbank.MessagePack;
+			using PolyType;
+
+			[GenerateShape]
+			public partial class MixedArrayKeys
+			{
+				[Key(0)]
+				public int[]? Values { get; }
+
+				public string? Name { get; set; }
+			}
+			""";
+
+		string generated = await GenerateAsync(source, "GetterOnlyArrayConsumer");
+		Assert.Contains("typeof(global::MixedArrayKeys)", generated);
+		Assert.Contains("encodings = ObjectEncoding.Map;", generated);
+		Assert.DoesNotContain("encodings = ObjectEncoding.Array;", generated);
 	}
 
 	[Test]

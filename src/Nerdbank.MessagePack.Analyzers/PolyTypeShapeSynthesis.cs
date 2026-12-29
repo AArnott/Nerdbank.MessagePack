@@ -162,6 +162,27 @@ internal class PolyTypeShapeSynthesis : TypeDataModelGenerator
 	}
 
 	/// <summary>
+	/// Returns whether <paramref name="assembly"/> can declare PolyType shape attributes.
+	/// </summary>
+	/// <param name="assembly">The referenced assembly to inspect.</param>
+	/// <returns><see langword="true"/> when the assembly references PolyType.</returns>
+	private static bool AssemblyCanDeclarePolyTypeShapes(IAssemblySymbol assembly)
+	{
+		foreach (IModuleSymbol module in assembly.Modules)
+		{
+			foreach (AssemblyIdentity identity in module.ReferencedAssemblies)
+			{
+				if (identity.Name is "PolyType")
+				{
+					return true;
+				}
+			}
+		}
+
+		return false;
+	}
+
+	/// <summary>
 	/// Collects explicit shape kinds declared on types in <paramref name="namespaceSymbol"/>.
 	/// </summary>
 	/// <param name="namespaceSymbol">The namespace to inspect.</param>
@@ -345,6 +366,11 @@ internal class PolyTypeShapeSynthesis : TypeDataModelGenerator
 		CollectRequestedKindsFromAssemblyExtensions(compilation.Assembly, kinds);
 		foreach (IAssemblySymbol referencedAssembly in compilation.SourceModule.ReferencedAssemblySymbols)
 		{
+			if (!AssemblyCanDeclarePolyTypeShapes(referencedAssembly))
+			{
+				continue;
+			}
+
 			CollectRequestedKindsFromNamespace(referencedAssembly.GlobalNamespace, kinds);
 			CollectRequestedKindsFromAssemblyExtensions(referencedAssembly, kinds);
 		}

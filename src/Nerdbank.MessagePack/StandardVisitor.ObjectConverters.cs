@@ -204,7 +204,7 @@ internal partial class StandardVisitor
 	{
 		if (GeneratedObjectConverterFacts.TryCreateNestedFactory(typeof(T)) is IGeneratedObjectConverterFactory nestedFactory)
 		{
-			GeneratedObjectConverterFacts.RememberFactory(typeof(T), nestedFactory);
+			GeneratedObjectConverterCache<T>.Register(nestedFactory);
 			ObjectEncoding requested = arrayEncoding ? ObjectEncoding.Array : ObjectEncoding.Map;
 			if ((nestedFactory.Encodings & requested) != 0)
 			{
@@ -248,7 +248,13 @@ internal partial class StandardVisitor
 			return true;
 		}
 
-		return property.HasGetter && property.PropertyType is IEnumerableTypeShape or IDictionaryTypeShape;
+		if (!property.HasGetter)
+		{
+			return false;
+		}
+
+		return property.PropertyType is IEnumerableTypeShape { ConstructionStrategy: CollectionConstructionStrategy.Mutable } or
+			IDictionaryTypeShape { ConstructionStrategy: CollectionConstructionStrategy.Mutable };
 	}
 
 	/// <summary>
@@ -489,9 +495,9 @@ internal partial class StandardVisitor
 		private static readonly object CacheLock = new();
 
 		/// <summary>
-		/// Caches compiled encodings discovered for a data type and shape provider.
+		/// Caches compiled encodings discovered for a data type across encountered shape providers.
 		/// </summary>
-		private static Dictionary<(Type DataType, Type? ProviderType), ObjectEncoding>? compiledEncodingsByType;
+		private static Dictionary<Type, ObjectEncoding>? compiledEncodingsByType;
 
 		/// <summary>
 		/// The current thread's object-converter visit depth.
@@ -556,25 +562,18 @@ internal partial class StandardVisitor
 		/// <returns>The compiled encodings, or <see cref="ObjectEncoding.Default"/> when the type has no v2 metadata.</returns>
 		private static ObjectEncoding GetOrAddCompiledEncodings<T>(Type? providerType, Assembly? providerAssembly)
 		{
-			(Type DataType, Type? ProviderType) cacheKey = (typeof(T), providerType);
-			if (cachingEnabled)
-			{
-				lock (CacheLock)
-				{
-					if (compiledEncodingsByType is not null && compiledEncodingsByType.TryGetValue(cacheKey, out ObjectEncoding cached))
-					{
-						return cached;
-					}
-				}
-			}
-
 			ObjectEncoding compiled = ReadCompiledEncodings<T>(providerAssembly);
 			if (cachingEnabled && !IsCollectible(typeof(T)) && (providerType is null || !IsCollectible(providerType)))
 			{
 				lock (CacheLock)
 				{
 					compiledEncodingsByType ??= new();
-					compiledEncodingsByType[cacheKey] = compiled;
+					if (compiledEncodingsByType.TryGetValue(typeof(T), out ObjectEncoding cached))
+					{
+						compiled |= cached;
+					}
+
+					compiledEncodingsByType[typeof(T)] = compiled;
 				}
 			}
 

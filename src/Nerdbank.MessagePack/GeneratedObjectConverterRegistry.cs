@@ -92,29 +92,22 @@ public static class GeneratedObjectConverterFacts
 	/// Generic factories are activated through a PolyType associated type shape.
 	/// This method remains for non-generic types and for JIT fallback.
 	/// </remarks>
-	public const string NestedFactoryMethodName = "__MessagePackCreateFactory";
+	internal const string NestedFactoryMethodName = "__MessagePackCreateFactory";
 
 	/// <summary>
 	/// The static method name that activates a generated nested factory preserver.
 	/// </summary>
-	public const string NestedPreserveMethodName = "__MessagePackCreatePreserve";
+	internal const string NestedPreserveMethodName = "__MessagePackCreatePreserve";
 
 	/// <summary>
-	/// Map and array factories discovered or registered for runtime <see cref="Type"/> lookup.
+	/// Types whose nested factory preserver has already been activated.
 	/// </summary>
-	private static readonly ConditionalWeakTable<Type, GeneratedFactorySlots> FactoriesByType = new();
+	private static readonly ConditionalWeakTable<Type, object> ActivatedPreserveTypes = new();
 
 	/// <summary>
-	/// Ensures the generated converter factory for <typeparamref name="T"/> is available to the serializer.
+	/// Sentinel stored in <see cref="ActivatedPreserveTypes"/>.
 	/// </summary>
-	/// <typeparam name="T">The data type whose nested factory should be preserved.</typeparam>
-	/// <remarks>
-	/// Converter construction calls this so JIT can discover a nested factory.
-	/// NativeAOT activates generic factories through the type's associated shape, and non-generic
-	/// factories through <see cref="GeneratedMessagePackFactoryAttribute"/>.
-	/// </remarks>
-	public static void PreserveFactory<T>()
-		=> GeneratedObjectConverterCache<T>.EnsureInitialized();
+	private static readonly object ActivatedPreserveSentinel = new();
 
 	/// <summary>
 	/// Registers a generated converter factory for a type that cannot host a nested factory.
@@ -133,69 +126,6 @@ public static class GeneratedObjectConverterFacts
 		Requires.NotNull(factory);
 		GeneratedObjectConverterCache<T>.Register(factory);
 	}
-
-	/// <summary>
-	/// Ensures generated converter factories required by <typeparamref name="TProvider"/> are available to the serializer.
-	/// </summary>
-	/// <typeparam name="TProvider">The witness type that supplies the serialized shape.</typeparam>
-	/// <remarks>
-	/// Collection roots such as arrays cannot host a nested factory. The witness type carries a nested
-	/// preserver that keeps the element factories NativeAOT would otherwise trim.
-	/// NativeAOT callers must use <see cref="PreserveObjectProviderFactories{TProvider}"/> so that nested preserver is kept.
-	/// </remarks>
-	public static void PreserveProviderFactories<TProvider>()
-		=> GeneratedProviderPreserveCache<TProvider>.EnsureInitialized();
-
-	/// <summary>
-	/// Gets a previously registered or nested converter factory for <paramref name="dataType"/> and the requested encoding.
-	/// </summary>
-	/// <param name="dataType">The data type.</param>
-	/// <param name="arrayEncoding"><see langword="true"/> to look up the array factory; otherwise the map factory.</param>
-	/// <param name="factory">Receives the factory when one is available for the requested encoding.</param>
-	/// <returns><see langword="true"/> when a factory is available for the requested encoding.</returns>
-	/// <remarks>
-	/// This lookup avoids statically referencing every generated factory, which keeps NativeAOT
-	/// from rooting unused map and array converters.
-	/// </remarks>
-	public static bool TryGetRegisteredFactory(Type dataType, bool arrayEncoding, [NotNullWhen(true)] out IGeneratedObjectConverterFactory? factory)
-	{
-		Requires.NotNull(dataType);
-		if (FactoriesByType.TryGetValue(dataType, out GeneratedFactorySlots? slots) && slots.TryGet(arrayEncoding, out factory))
-		{
-			return true;
-		}
-
-		IGeneratedObjectConverterFactory? nested = TryCreateNestedFactory(dataType);
-		if (nested is not null)
-		{
-			RememberFactory(dataType, nested);
-			if (FactoriesByType.TryGetValue(dataType, out slots) && slots.TryGet(arrayEncoding, out factory))
-			{
-				return true;
-			}
-		}
-
-		factory = null;
-		return false;
-	}
-
-	/// <summary>
-	/// Gets the preserved converter factory for <typeparamref name="T"/> and the requested encoding, if one exists.
-	/// </summary>
-	/// <typeparam name="T">The data type.</typeparam>
-	/// <param name="arrayEncoding"><see langword="true"/> to look up the array factory; otherwise the map factory.</param>
-	/// <param name="factory">Receives the factory when one is available for the requested encoding.</param>
-	/// <returns><see langword="true"/> when a factory is available for the requested encoding.</returns>
-	public static bool TryGetPreservedFactory<T>(bool arrayEncoding, [NotNullWhen(true)] out IGeneratedObjectConverterFactory? factory)
-		=> GeneratedObjectConverterCache<T>.TryGet(arrayEncoding, out factory);
-
-	/// <summary>
-	/// Returns whether any v2-generated map or array factory has been preserved or registered for <typeparamref name="T"/>.
-	/// </summary>
-	/// <typeparam name="T">The data type.</typeparam>
-	/// <returns><see langword="true"/> when at least one generated factory slot is filled.</returns>
-	public static bool HasGeneratedFactory<T>()
-		=> GeneratedObjectConverterCache<T>.HasAny;
 
 	/// <summary>
 	/// Ensures the generated converter factory for an object type is available to the serializer.
@@ -228,6 +158,48 @@ public static class GeneratedObjectConverterFacts
 
 		GeneratedProviderPreserveCache<TProvider>.EnsureInitialized();
 	}
+
+	/// <summary>
+	/// Ensures the generated converter factory for <typeparamref name="T"/> is available to the serializer.
+	/// </summary>
+	/// <typeparam name="T">The data type whose nested factory should be preserved.</typeparam>
+	/// <remarks>
+	/// NativeAOT converter construction calls this so nested factories stay rooted.
+	/// Generic factories are activated through the type's associated shape, and non-generic
+	/// factories through <see cref="GeneratedMessagePackFactoryAttribute"/>.
+	/// </remarks>
+	internal static void PreserveFactory<T>()
+		=> GeneratedObjectConverterCache<T>.EnsureInitialized();
+
+	/// <summary>
+	/// Ensures generated converter factories required by <typeparamref name="TProvider"/> are available to the serializer.
+	/// </summary>
+	/// <typeparam name="TProvider">The witness type that supplies the serialized shape.</typeparam>
+	/// <remarks>
+	/// Collection roots such as arrays cannot host a nested factory. The witness type carries a nested
+	/// preserver that keeps the element factories NativeAOT would otherwise trim.
+	/// NativeAOT callers must use <see cref="PreserveObjectProviderFactories{TProvider}"/> so that nested preserver is kept.
+	/// </remarks>
+	internal static void PreserveProviderFactories<TProvider>()
+		=> GeneratedProviderPreserveCache<TProvider>.EnsureInitialized();
+
+	/// <summary>
+	/// Gets the preserved converter factory for <typeparamref name="T"/> and the requested encoding, if one exists.
+	/// </summary>
+	/// <typeparam name="T">The data type.</typeparam>
+	/// <param name="arrayEncoding"><see langword="true"/> to look up the array factory; otherwise the map factory.</param>
+	/// <param name="factory">Receives the factory when one is available for the requested encoding.</param>
+	/// <returns><see langword="true"/> when a factory is available for the requested encoding.</returns>
+	internal static bool TryGetPreservedFactory<T>(bool arrayEncoding, [NotNullWhen(true)] out IGeneratedObjectConverterFactory? factory)
+		=> GeneratedObjectConverterCache<T>.TryGet(arrayEncoding, out factory);
+
+	/// <summary>
+	/// Returns whether any v2-generated map or array factory has been preserved or registered for <typeparamref name="T"/>.
+	/// </summary>
+	/// <typeparam name="T">The data type.</typeparam>
+	/// <returns><see langword="true"/> when at least one generated factory slot is filled.</returns>
+	internal static bool HasGeneratedFactory<T>()
+		=> GeneratedObjectConverterCache<T>.HasAny;
 
 	/// <summary>
 	/// Ensures generated converter factories required by <paramref name="provider"/> are available when the provider type was preserved.
@@ -269,14 +241,7 @@ public static class GeneratedObjectConverterFacts
 		PreserveProviderFactories(shape.Provider);
 		ActivatePreserveType(shape.Type);
 		ActivatePreserveFromAssociatedShape(shape);
-		if (TryCreateFactoryFromAssociatedShape(shape) is IGeneratedObjectConverterFactory associated)
-		{
-			RememberFactory(shape.Type, associated);
-		}
-		else if (TryCreateNestedFactory(shape.Type) is IGeneratedObjectConverterFactory nested)
-		{
-			RememberFactory(shape.Type, nested);
-		}
+		_ = TryCreateFactoryFromAssociatedShape(shape) ?? TryCreateNestedFactory(shape.Type);
 	}
 
 	/// <summary>
@@ -314,33 +279,13 @@ public static class GeneratedObjectConverterFacts
 	}
 
 	/// <summary>
-	/// Records a factory for later <see cref="Type"/> lookup.
-	/// </summary>
-	/// <param name="dataType">The data type.</param>
-	/// <param name="factory">The generated factory.</param>
-	internal static void RememberFactory(Type dataType, IGeneratedObjectConverterFactory factory)
-	{
-		GeneratedFactorySlots slots = FactoriesByType.GetValue(dataType, static _ => new GeneratedFactorySlots());
-		slots.Add(factory);
-	}
-
-	/// <summary>
 	/// Activates the nested factory preserver on <paramref name="type"/>, if one was generated.
 	/// </summary>
 	/// <param name="type">The witness or data type that may host a nested preserver.</param>
 	[UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "JIT lookup reflects over nested factory preservers that trimming does not remove. NativeAOT preserves those members through GeneratedMessagePackFactoryAttribute.")]
 	internal static void ActivatePreserveType(Type type)
 	{
-		if (TryActivateAttributedNestedType(type))
-		{
-			return;
-		}
-
-		MethodInfo? createPreserve = type.GetMethod(NestedPreserveMethodName, BindingFlags.NonPublic | BindingFlags.Static);
-		if (createPreserve is not null && !createPreserve.ContainsGenericParameters)
-		{
-			createPreserve.Invoke(null, null);
-		}
+		ActivatedPreserveTypes.GetValue(type, ActivatePreserveTypeCore);
 	}
 
 	/// <summary>
@@ -428,6 +373,26 @@ public static class GeneratedObjectConverterFacts
 
 		return activated;
 	}
+
+	/// <summary>
+	/// Activates the nested factory preserver on <paramref name="type"/> once.
+	/// </summary>
+	/// <param name="type">The witness or data type that may host a nested preserver.</param>
+	/// <returns>A sentinel stored in the activation cache.</returns>
+	[UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "JIT lookup reflects over nested factory preservers that trimming does not remove. NativeAOT preserves those members through GeneratedMessagePackFactoryAttribute.")]
+	private static object ActivatePreserveTypeCore(Type type)
+	{
+		if (!TryActivateAttributedNestedType(type))
+		{
+			MethodInfo? createPreserve = type.GetMethod(NestedPreserveMethodName, BindingFlags.NonPublic | BindingFlags.Static);
+			if (createPreserve is not null && !createPreserve.ContainsGenericParameters)
+			{
+				createPreserve.Invoke(null, null);
+			}
+		}
+
+		return ActivatedPreserveSentinel;
+	}
 }
 
 /// <summary>
@@ -500,8 +465,6 @@ internal static class GeneratedObjectConverterCache<T>
 		{
 			ArrayFactory ??= factory;
 		}
-
-		GeneratedObjectConverterFacts.RememberFactory(typeof(T), factory);
 	}
 
 	/// <summary>
@@ -540,50 +503,5 @@ internal static class GeneratedProviderPreserveCache<TProvider>
 
 		Initialized = true;
 		GeneratedObjectConverterFacts.ActivatePreserveType(typeof(TProvider));
-	}
-}
-
-/// <summary>
-/// Map and array factory slots for one runtime <see cref="Type"/>.
-/// </summary>
-internal sealed class GeneratedFactorySlots
-{
-	/// <summary>
-	/// Gets or sets the map factory.
-	/// </summary>
-	internal IGeneratedObjectConverterFactory? MapFactory { get; set; }
-
-	/// <summary>
-	/// Gets or sets the array factory.
-	/// </summary>
-	internal IGeneratedObjectConverterFactory? ArrayFactory { get; set; }
-
-	/// <summary>
-	/// Fills any empty slot that <paramref name="factory"/> can serve.
-	/// </summary>
-	/// <param name="factory">The generated factory.</param>
-	internal void Add(IGeneratedObjectConverterFactory factory)
-	{
-		if ((factory.Encodings & ObjectEncoding.Map) != 0)
-		{
-			this.MapFactory ??= factory;
-		}
-
-		if ((factory.Encodings & ObjectEncoding.Array) != 0)
-		{
-			this.ArrayFactory ??= factory;
-		}
-	}
-
-	/// <summary>
-	/// Gets the factory for the requested encoding.
-	/// </summary>
-	/// <param name="arrayEncoding"><see langword="true"/> to return the array factory.</param>
-	/// <param name="factory">Receives the factory when the requested slot is filled.</param>
-	/// <returns><see langword="true"/> when the requested slot is filled.</returns>
-	internal bool TryGet(bool arrayEncoding, [NotNullWhen(true)] out IGeneratedObjectConverterFactory? factory)
-	{
-		factory = arrayEncoding ? this.ArrayFactory : this.MapFactory;
-		return factory is not null;
 	}
 }

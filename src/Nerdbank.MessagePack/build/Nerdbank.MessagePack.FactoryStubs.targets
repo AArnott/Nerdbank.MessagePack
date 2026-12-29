@@ -10,10 +10,31 @@
     <MessagePackFactoryStubHost Condition="'$(MessagePackFactoryStubHost)' == ''">dotnet</MessagePackFactoryStubHost>
   </PropertyGroup>
 
+  <Target Name="CollectMessagePackFactoryStubInputs"
+          BeforeTargets="GenerateMessagePackFactoryStubs"
+          DependsOnTargets="ResolveReferences"
+          Condition="'$(Language)' == 'C#' and '$(DesignTimeBuild)' != 'true' and '$(MessagePackFactoryStubTool)' != '' and '@(Compile)' != ''">
+    <PropertyGroup>
+      <_MessagePackFactoryStubInputsFile>$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', 'Nerdbank.MessagePack.FactoryStubs.inputs'))</_MessagePackFactoryStubInputsFile>
+    </PropertyGroup>
+    <ItemGroup>
+      <_MessagePackFactoryStubInput Include="@(Compile);@(ReferencePath);$(MessagePackFactoryStubTool);$(MSBuildAllProjects)" />
+    </ItemGroup>
+    <WriteLinesToFile File="$(_MessagePackFactoryStubInputsFile).tmp" Lines="@(_MessagePackFactoryStubInput->'%(FullPath)')" Overwrite="true" Encoding="UTF-8" />
+    <PropertyGroup>
+      <_MessagePackFactoryStubInputsUnchanged Condition="Exists('$(_MessagePackFactoryStubInputsFile)')">$([System.IO.File]::ReadAllText('$(_MessagePackFactoryStubInputsFile)').Equals($([System.IO.File]::ReadAllText('$(_MessagePackFactoryStubInputsFile).tmp'))))</_MessagePackFactoryStubInputsUnchanged>
+    </PropertyGroup>
+    <Copy SourceFiles="$(_MessagePackFactoryStubInputsFile).tmp" DestinationFiles="$(_MessagePackFactoryStubInputsFile)" Condition="'$(_MessagePackFactoryStubInputsUnchanged)' != 'True'" />
+    <Delete Files="$(_MessagePackFactoryStubInputsFile).tmp" />
+    <ItemGroup>
+      <FileWrites Include="$(_MessagePackFactoryStubInputsFile)" />
+    </ItemGroup>
+  </Target>
+
   <Target Name="GenerateMessagePackFactoryStubs"
           BeforeTargets="CoreCompile"
-          DependsOnTargets="ResolveReferences"
-          Inputs="@(Compile);@(ReferencePath);$(MessagePackFactoryStubTool);$(MSBuildAllProjects)"
+          DependsOnTargets="CollectMessagePackFactoryStubInputs"
+          Inputs="@(Compile);@(ReferencePath);$(MessagePackFactoryStubTool);$(MSBuildAllProjects);$(IntermediateOutputPath)Nerdbank.MessagePack.FactoryStubs.inputs"
           Outputs="$(IntermediateOutputPath)Nerdbank.MessagePack.FactoryStubs.g.cs"
           Condition="'$(Language)' == 'C#' and '$(DesignTimeBuild)' != 'true' and '$(MessagePackFactoryStubTool)' != '' and '@(Compile)' != ''">
     <PropertyGroup>

@@ -266,6 +266,8 @@ Both libraries would serialize this as a array, which would look like this if re
 ```
 
 Nerdbank.MessagePack can automatically assign indexes for all properties when <xref:Nerdbank.MessagePack.MessagePackSerializer.PerfOverSchemaStability> is set to `true`, causing the more compact and performant array encoding to be used instead, without the overhead of maintaining <xref:Nerdbank.MessagePack.KeyAttribute> on all serialized members.
+Source-generated types must also opt in with <xref:Nerdbank.MessagePack.MessagePackObjectEncodingAttribute> so the requested array factory is emitted for both JIT and NativeAOT.
+Without that opt-in, serialization throws <xref:System.NotSupportedException> when the generated type only has its natural encoding.
 
 Nerdbank.MessagePack has the unique ability to optimize the array representation for space when the arrays would have many 'holes' in them by using maps where the array indexes are used as keys in the map, which might look something like this:
 
