@@ -126,7 +126,7 @@ public class KeyAttributeUseAnalyzer : DiagnosticAnalyzer
 	{
 		ITypeSymbol typeSymbol = (ITypeSymbol)context.Symbol;
 		IMethodSymbol? deserializingConstructor = this.GetDeserializingConstructor(typeSymbol as INamedTypeSymbol, referenceSymbols);
-		ImmutableHashSet<string> ctorParameterNames = deserializingConstructor?.Parameters.Select(p => p.Name).ToImmutableHashSet(StringComparer.OrdinalIgnoreCase) ?? ImmutableHashSet<string>.Empty;
+		ImmutableHashSet<string> ctorParameterNames = this.GetConstructorParameterNames(deserializingConstructor);
 
 		bool? keyAttributeApplied = null;
 		Dictionary<int, ISymbol>? keysAssigned = null;
@@ -229,7 +229,17 @@ public class KeyAttributeUseAnalyzer : DiagnosticAnalyzer
 				_ => null,
 			};
 
-			if (memberType is not null)
+			INamedTypeSymbol? converterType = this.TryGetCustomConverterType(member, referenceSymbols);
+			if (converterType is null && memberType is not null)
+			{
+				converterType = this.TryGetCustomConverterType(memberType, referenceSymbols);
+			}
+
+			if (converterType is not null)
+			{
+				isReadOnly = !this.ConverterImplementsDeserializeInto(converterType, referenceSymbols);
+			}
+			else if (memberType is not null)
 			{
 				isReadOnly = !IsLikelyMutableCollectionType(memberType);
 			}
@@ -267,5 +277,97 @@ public class KeyAttributeUseAnalyzer : DiagnosticAnalyzer
 
 		// There is not exactly one chosen constructor, so bail out.
 		return null;
+	}
+
+	/// <summary>
+	/// Collects constructor parameter names used for property matching, honoring <c>ParameterShape.Name</c>.
+	/// </summary>
+	/// <param name="constructor">The deserializing constructor, if any.</param>
+	/// <returns>The effective parameter names.</returns>
+	private ImmutableHashSet<string> GetConstructorParameterNames(IMethodSymbol? constructor)
+	{
+		if (constructor is null)
+		{
+			return ImmutableHashSet<string>.Empty;
+		}
+
+		ImmutableHashSet<string>.Builder names = ImmutableHashSet.CreateBuilder<string>(StringComparer.OrdinalIgnoreCase);
+		foreach (IParameterSymbol parameter in constructor.Parameters)
+		{
+			names.Add(this.GetEffectiveParameterName(parameter));
+		}
+
+		return names.ToImmutable();
+	}
+
+	/// <summary>
+	/// Gets the constructor parameter name used for property matching.
+	/// </summary>
+	/// <param name="parameter">The constructor parameter.</param>
+	/// <returns>The <c>ParameterShape</c> name when one is declared; otherwise the CLR parameter name.</returns>
+	private string GetEffectiveParameterName(IParameterSymbol parameter)
+	{
+		foreach (AttributeData attribute in parameter.GetAttributes())
+		{
+			if (attribute.AttributeClass?.Name is not "ParameterShapeAttribute")
+			{
+				continue;
+			}
+
+			foreach (KeyValuePair<string, TypedConstant> namedArgument in attribute.NamedArguments)
+			{
+				if (namedArgument.Key == "Name" && namedArgument.Value.Value is string name && name.Length > 0)
+				{
+					return name;
+				}
+			}
+		}
+
+		return parameter.Name;
+	}
+
+	/// <summary>
+	/// Gets the custom converter type declared on <paramref name="symbol"/>, if any.
+	/// </summary>
+	/// <param name="symbol">The type or member to inspect.</param>
+	/// <param name="referenceSymbols">Known serialization attributes.</param>
+	/// <returns>The converter type, or <see langword="null"/>.</returns>
+	private INamedTypeSymbol? TryGetCustomConverterType(ISymbol symbol, ReferenceSymbols referenceSymbols)
+	{
+		foreach (AttributeData attribute in symbol.GetAttributes())
+		{
+			if (SymbolEqualityComparer.Default.Equals(attribute.AttributeClass, referenceSymbols.MessagePackConverterAttribute) &&
+				attribute.ConstructorArguments is [{ Kind: TypedConstantKind.Type, Value: INamedTypeSymbol converterType }])
+			{
+				return converterType;
+			}
+		}
+
+		return null;
+	}
+
+	/// <summary>
+	/// Returns whether <paramref name="converterType"/> implements <c>IDeserializeInto&lt;T&gt;</c>.
+	/// </summary>
+	/// <param name="converterType">The custom converter type.</param>
+	/// <param name="referenceSymbols">Known serialization symbols.</param>
+	/// <returns><see langword="true"/> when the converter can deserialize into an existing instance.</returns>
+	private bool ConverterImplementsDeserializeInto(INamedTypeSymbol converterType, ReferenceSymbols referenceSymbols)
+	{
+		INamedTypeSymbol? deserializeInto = referenceSymbols.MessagePackSerializer.ContainingAssembly.GetTypeByMetadataName("Nerdbank.MessagePack.IDeserializeInto`1");
+		foreach (INamedTypeSymbol iface in converterType.AllInterfaces)
+		{
+			if (deserializeInto is not null && SymbolEqualityComparer.Default.Equals(iface.OriginalDefinition, deserializeInto))
+			{
+				return true;
+			}
+
+			if (iface.Name == "IDeserializeInto" && iface.TypeArguments.Length == 1)
+			{
+				return true;
+			}
+		}
+
+		return false;
 	}
 }

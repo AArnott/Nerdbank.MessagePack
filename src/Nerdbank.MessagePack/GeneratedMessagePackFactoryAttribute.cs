@@ -11,13 +11,14 @@ namespace Nerdbank.MessagePack;
 /// </summary>
 /// <remarks>
 /// <para>
-/// The source generator applies this attribute to non-generic data types, witnesses, and the
+/// The source generator applies this attribute to data types, witnesses, and the
 /// assembly shape provider. The constructor preserves the nested type so NativeAOT can activate
 /// it without annotating the application's generic type arguments.
 /// </para>
 /// <para>
-/// Generic data types use a PolyType associated type shape instead of this attribute, because an
-/// open generic factory cannot be activated without constructing a closed generic type.
+/// Generic data types prefer a PolyType associated type shape when the MSBuild stub target is
+/// present. When that stub is absent, this attribute still roots the nested factory, and generated
+/// preserve methods register each closed generic factory directly.
 /// </para>
 /// <para>
 /// This attribute is not intended for application use.

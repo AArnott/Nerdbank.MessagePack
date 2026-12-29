@@ -76,19 +76,11 @@ internal partial class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc, IGene
 		bool arrayEncoding = this.UseArrayEncoding(objectShape);
 		if (DynamicCodeSupported)
 		{
-			JitGeneratedEncodingLookup.EnterObjectVisit();
-			try
-			{
-				JitGeneratedEncodingLookup.ThrowIfRequestedEncodingUnsupported(objectShape, arrayEncoding);
+			JitGeneratedEncodingLookup.ThrowIfRequestedEncodingUnsupported(objectShape, arrayEncoding);
 
-				converter = (ConverterResult)(arrayEncoding
-					? this.BuildArrayObjectConverter(objectShape)
-					: this.BuildMapObjectConverter(objectShape))!;
-			}
-			finally
-			{
-				JitGeneratedEncodingLookup.ExitObjectVisit();
-			}
+			converter = (ConverterResult)(arrayEncoding
+				? this.BuildArrayObjectConverter(objectShape)
+				: this.BuildMapObjectConverter(objectShape))!;
 		}
 		else if (TryGetGeneratedFactory(objectShape, arrayEncoding, out IGeneratedObjectConverterFactory? factory))
 		{

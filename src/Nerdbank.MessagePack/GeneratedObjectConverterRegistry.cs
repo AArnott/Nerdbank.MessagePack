@@ -241,7 +241,6 @@ public static class GeneratedObjectConverterFacts
 		PreserveProviderFactories(shape.Provider);
 		ActivatePreserveType(shape.Type);
 		ActivatePreserveFromAssociatedShape(shape);
-		_ = TryCreateFactoryFromAssociatedShape(shape) ?? TryCreateNestedFactory(shape.Type);
 	}
 
 	/// <summary>

@@ -19,8 +19,9 @@
     </PropertyGroup>
     <ItemGroup>
       <_MessagePackFactoryStubInput Include="@(Compile);@(ReferencePath);$(MessagePackFactoryStubTool);$(MSBuildAllProjects)" />
+      <_MessagePackFactoryStubDefine Include="$(DefineConstants.Split(';'))" />
     </ItemGroup>
-    <WriteLinesToFile File="$(_MessagePackFactoryStubInputsFile).tmp" Lines="@(_MessagePackFactoryStubInput->'%(FullPath)')" Overwrite="true" Encoding="UTF-8" />
+    <WriteLinesToFile File="$(_MessagePackFactoryStubInputsFile).tmp" Lines="@(_MessagePackFactoryStubInput->'%(FullPath)');@(_MessagePackFactoryStubDefine->'define:%(Identity)')" Overwrite="true" Encoding="UTF-8" />
     <PropertyGroup>
       <_MessagePackFactoryStubInputsUnchanged Condition="Exists('$(_MessagePackFactoryStubInputsFile)')">$([System.IO.File]::ReadAllText('$(_MessagePackFactoryStubInputsFile)').Equals($([System.IO.File]::ReadAllText('$(_MessagePackFactoryStubInputsFile).tmp'))))</_MessagePackFactoryStubInputsUnchanged>
     </PropertyGroup>
@@ -34,7 +35,7 @@
   <Target Name="GenerateMessagePackFactoryStubs"
           BeforeTargets="CoreCompile"
           DependsOnTargets="CollectMessagePackFactoryStubInputs"
-          Inputs="@(Compile);@(ReferencePath);$(MessagePackFactoryStubTool);$(MSBuildAllProjects);$(IntermediateOutputPath)Nerdbank.MessagePack.FactoryStubs.inputs"
+          Inputs="@(Compile);@(ReferencePath);$(MessagePackFactoryStubTool);$(MSBuildAllProjects);$(DefineConstants);$(IntermediateOutputPath)Nerdbank.MessagePack.FactoryStubs.inputs"
           Outputs="$(IntermediateOutputPath)Nerdbank.MessagePack.FactoryStubs.g.cs"
           Condition="'$(Language)' == 'C#' and '$(DesignTimeBuild)' != 'true' and '$(MessagePackFactoryStubTool)' != '' and '@(Compile)' != ''">
     <PropertyGroup>

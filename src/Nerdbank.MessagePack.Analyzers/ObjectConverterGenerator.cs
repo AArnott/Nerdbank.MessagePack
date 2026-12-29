@@ -219,6 +219,20 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 	}
 
 	/// <summary>
+	/// Gets the C# accessibility keyword for a generated member.
+	/// </summary>
+	/// <param name="accessibility">The member accessibility.</param>
+	/// <returns>The accessibility keyword.</returns>
+	private static string GetAccessibilityKeyword(Accessibility accessibility)
+		=> accessibility switch
+		{
+			Accessibility.Public => "public",
+			Accessibility.Internal => "internal",
+			Accessibility.Private => "private",
+			_ => throw new ArgumentOutOfRangeException(nameof(accessibility), accessibility, "Unsupported generated member accessibility."),
+		};
+
+	/// <summary>
 	/// Returns whether a pending stub host will introduce a generated nested type on <paramref name="baseType"/>.
 	/// </summary>
 	/// <param name="baseType">The base type to inspect.</param>
@@ -541,7 +555,11 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 		for (int i = 0; i < types.Count; i++)
 		{
 			bool canHost = types[i].Type is INamedTypeSymbol namedType && CanHostNestedFactory(namedType.OriginalDefinition, compilation);
-			FactoryBinding binding = new(i, canHost, generatedSuffix);
+			bool registerClosedFactory = canHost
+				&& types[i].Type is INamedTypeSymbol genericType
+				&& genericType.IsGenericType
+				&& !HasAssociatedFactoryStub(genericType.OriginalDefinition);
+			FactoryBinding binding = new(i, canHost, generatedSuffix, registerClosedFactory);
 			bindings[types[i].TypeName] = binding;
 			if (types[i].TypeName == "object")
 			{
@@ -564,7 +582,11 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 	{
 		foreach (string typeName in typeNames)
 		{
-			if (factoryBindings.TryGetValue(typeName, out FactoryBinding binding) && !binding.CanHostNestedFactory)
+			if (factoryBindings.TryGetValue(typeName, out FactoryBinding binding) && binding.RegisterClosedFactory)
+			{
+				source.AppendLine($"{indent}global::Nerdbank.MessagePack.GeneratedObjectConverterFacts.RegisterFactory<{typeName}>((global::Nerdbank.MessagePack.IGeneratedObjectConverterFactory){typeName}.__MessagePackCreateFactory());");
+			}
+			else if (factoryBindings.TryGetValue(typeName, out binding) && !binding.CanHostNestedFactory)
 			{
 				string registeredTypeName = typeName is "System.Object" or "global::System.Object" ? "object" : typeName;
 				source.AppendLine($"{indent}global::Nerdbank.MessagePack.GeneratedObjectConverterFacts.RegisterFactory<{registeredTypeName}>(global::Nerdbank.MessagePack.Generated.{GetFactoryTypeName(binding.GeneratedSuffix, binding.Index)}.Instance);");
@@ -599,6 +621,14 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 
 		return true;
 	}
+
+	/// <summary>
+	/// Returns whether <paramref name="type"/> already hosts a compile-visible factory stub.
+	/// </summary>
+	/// <param name="type">The generic host type.</param>
+	/// <returns><see langword="true"/> when the MSBuild stub target emitted <c>__MessagePackFactory</c>.</returns>
+	private static bool HasAssociatedFactoryStub(INamedTypeSymbol type)
+		=> type.GetTypeMembers("__MessagePackFactory").Length > 0;
 
 	/// <summary>
 	/// Returns whether <paramref name="type"/> declares covariant or contravariant type parameters.
@@ -682,7 +712,7 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 			if (SymbolEqualityComparer.Default.Equals(containingType, type))
 			{
 				source.AppendLine($"{new string('\t', indent)}[global::Nerdbank.MessagePack.GeneratedMessagePackObjectEncodingAttribute(global::Nerdbank.MessagePack.ObjectEncoding.{encodings})]");
-				if (!associatedStub && !type.IsGenericType)
+				if (!associatedStub)
 				{
 					source.AppendLine($"{new string('\t', indent)}[global::Nerdbank.MessagePack.GeneratedMessagePackFactoryAttribute(typeof(__MessagePackFactory))]");
 				}
@@ -693,7 +723,8 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 			indent++;
 		}
 
-		source.AppendLine($"{new string('\t', indent)}private {GetNewModifier(type, compilation, pendingStubHosts, Accessibility.Private)}static object __MessagePackCreateFactory() => new __MessagePackFactory();");
+		Accessibility createAccessibility = type.IsGenericType && !associatedStub ? Accessibility.Internal : Accessibility.Private;
+		source.AppendLine($"{new string('\t', indent)}{GetAccessibilityKeyword(createAccessibility)} {GetNewModifier(type, compilation, pendingStubHosts, createAccessibility)}static object __MessagePackCreateFactory() => new __MessagePackFactory();");
 		source.AppendLine();
 		if (associatedStub)
 		{
@@ -953,7 +984,7 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 	/// </remarks>
 	private static string GenerateProviderPreserve(Compilation compilation, IReadOnlyList<string> factoryTypeNames, IReadOnlyDictionary<string, FactoryBinding> factoryBindings)
 	{
-		string providerName = "TypeShapeProvider_" + SanitizeIdentifier(compilation.AssemblyName ?? "AnonAssembly");
+		string providerName = GetPolyTypeShapeProviderName(compilation.AssemblyName);
 		bool emitTrimAttributes = compilation.GetTypeByMetadataName("System.Diagnostics.CodeAnalysis.DynamicDependencyAttribute") is { DeclaredAccessibility: Accessibility.Public };
 		StringBuilder source = new();
 		source.AppendLine("// <auto-generated />");
@@ -1345,11 +1376,61 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 		return name;
 	}
 
-	private static bool HasCustomConverter(ITypeSymbol type, ReferenceSymbols referenceSymbols)
+	private static bool HasCustomConverter(ISymbol symbol, ReferenceSymbols referenceSymbols)
+		=> TryGetCustomConverterType(symbol, referenceSymbols) is not null;
+
+	/// <summary>
+	/// Gets the custom converter type declared on <paramref name="symbol"/>, if any.
+	/// </summary>
+	/// <param name="symbol">The type or member to inspect.</param>
+	/// <param name="referenceSymbols">Known serialization attributes.</param>
+	/// <returns>The converter type, or <see langword="null"/>.</returns>
+	private static INamedTypeSymbol? TryGetCustomConverterType(ISymbol symbol, ReferenceSymbols referenceSymbols)
 	{
-		foreach (AttributeData attribute in type.GetAttributes())
+		foreach (AttributeData attribute in symbol.GetAttributes())
 		{
-			if (SymbolEqualityComparer.Default.Equals(attribute.AttributeClass, referenceSymbols.MessagePackConverterAttribute))
+			if (SymbolEqualityComparer.Default.Equals(attribute.AttributeClass, referenceSymbols.MessagePackConverterAttribute) &&
+				attribute.ConstructorArguments is [{ Kind: TypedConstantKind.Type, Value: INamedTypeSymbol converterType }])
+			{
+				return converterType;
+			}
+		}
+
+		return null;
+	}
+
+	/// <summary>
+	/// Returns whether a custom converter on <paramref name="property"/> can deserialize into an existing collection.
+	/// </summary>
+	/// <param name="property">The getter-only collection property.</param>
+	/// <param name="referenceSymbols">Known serialization attributes.</param>
+	/// <returns><see langword="true"/> when the converter implements <c>IDeserializeInto&lt;T&gt;</c>.</returns>
+	private static bool CustomConverterSupportsInPlaceDeserialization(PropertyDataModel property, ReferenceSymbols referenceSymbols)
+	{
+		INamedTypeSymbol? converterType = TryGetCustomConverterType(property.PropertySymbol, referenceSymbols) ?? TryGetCustomConverterType(property.PropertyType, referenceSymbols);
+		if (converterType is null)
+		{
+			return false;
+		}
+
+		INamedTypeSymbol? deserializeInto = property.PropertySymbol.ContainingAssembly?.GetTypeByMetadataName("Nerdbank.MessagePack.IDeserializeInto`1")
+			?? converterType.ContainingAssembly?.GetTypeByMetadataName("Nerdbank.MessagePack.IDeserializeInto`1");
+		if (deserializeInto is null)
+		{
+			foreach (INamedTypeSymbol iface in converterType.AllInterfaces)
+			{
+				if (iface.Name == "IDeserializeInto" && iface.TypeArguments.Length == 1)
+				{
+					return true;
+				}
+			}
+
+			return false;
+		}
+
+		foreach (INamedTypeSymbol iface in converterType.AllInterfaces)
+		{
+			if (SymbolEqualityComparer.Default.Equals(iface.OriginalDefinition, deserializeInto))
 			{
 				return true;
 			}
@@ -1469,6 +1550,19 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 		if (TryGetMarshalerSurrogateTypeFromAttributes(type, type.GetAttributes(), marshalerInterface) is ITypeSymbol typeSurrogate)
 		{
 			return typeSurrogate;
+		}
+
+		foreach (AttributeData attribute in EnumerateWitnessShapeAttributes(compilation))
+		{
+			if (!WitnessAttributeShapesType(attribute, type))
+			{
+				continue;
+			}
+
+			if (TryGetMarshalerSurrogateTypeFromAttributes(type, [attribute], marshalerInterface) is ITypeSymbol witnessSurrogate)
+			{
+				return witnessSurrogate;
+			}
 		}
 
 		foreach (AttributeData attribute in EnumerateTypeShapeExtensionAttributes(compilation))
@@ -1850,18 +1944,24 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 			return true;
 		}
 
-		return property.IncludeGetter && SupportsInPlaceCollectionDeserialization(property.PropertyType, modelsByType);
+		return property.IncludeGetter && SupportsInPlaceCollectionDeserialization(property, modelsByType, referenceSymbols);
 	}
 
 	/// <summary>
 	/// Returns whether a getter-only collection can be deserialized into an existing instance.
 	/// </summary>
-	/// <param name="propertyType">The collection property type.</param>
+	/// <param name="property">The collection property.</param>
 	/// <param name="modelsByType">Generated models keyed by type symbol.</param>
+	/// <param name="referenceSymbols">Known serialization attributes.</param>
 	/// <returns><see langword="true"/> when the collection supports in-place deserialization.</returns>
-	private static bool SupportsInPlaceCollectionDeserialization(ITypeSymbol propertyType, IReadOnlyDictionary<ITypeSymbol, TypeDataModel> modelsByType)
+	private static bool SupportsInPlaceCollectionDeserialization(PropertyDataModel property, IReadOnlyDictionary<ITypeSymbol, TypeDataModel> modelsByType, ReferenceSymbols referenceSymbols)
 	{
-		if (!modelsByType.TryGetValue(propertyType, out TypeDataModel? propertyModel))
+		if (HasCustomConverter(property.PropertySymbol, referenceSymbols) || HasCustomConverter(property.PropertyType, referenceSymbols))
+		{
+			return CustomConverterSupportsInPlaceDeserialization(property, referenceSymbols);
+		}
+
+		if (!modelsByType.TryGetValue(property.PropertyType, out TypeDataModel? propertyModel))
 		{
 			return false;
 		}
@@ -1886,8 +1986,9 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 		{
 			foreach (ParameterDataModel parameter in constructor.Parameters)
 			{
-				if (string.Equals(parameter.Parameter.Name, property.Name, StringComparison.OrdinalIgnoreCase) ||
-					(property.LogicalName is not null && string.Equals(parameter.Parameter.Name, property.LogicalName, StringComparison.OrdinalIgnoreCase)))
+				string parameterName = GetEffectiveParameterName(parameter);
+				if (string.Equals(parameterName, property.Name, StringComparison.OrdinalIgnoreCase) ||
+					(property.LogicalName is not null && string.Equals(parameterName, property.LogicalName, StringComparison.OrdinalIgnoreCase)))
 				{
 					return true;
 				}
@@ -2210,10 +2311,125 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 	}
 
 	/// <summary>
+	/// Gets the PolyType assembly shape provider name for <paramref name="assemblyName"/>.
+	/// </summary>
+	/// <param name="assemblyName">The compilation assembly name.</param>
+	/// <returns>The provider type name PolyType emits for that assembly.</returns>
+	/// <remarks>
+	/// PolyType collapses each run of non-word characters to a single underscore and falls back to
+	/// <c>AnonAssembly</c> when the assembly name is missing or whitespace.
+	/// </remarks>
+	private static string GetPolyTypeShapeProviderName(string? assemblyName)
+	{
+		if (string.IsNullOrWhiteSpace(assemblyName))
+		{
+			return "TypeShapeProvider_AnonAssembly";
+		}
+
+		StringBuilder builder = new(assemblyName!.Length);
+		bool pendingSeparator = false;
+		foreach (char c in assemblyName)
+		{
+			if (char.IsLetterOrDigit(c) || c == '_')
+			{
+				if (pendingSeparator)
+				{
+					builder.Append('_');
+				}
+
+				builder.Append(c);
+				pendingSeparator = false;
+			}
+			else
+			{
+				pendingSeparator = true;
+			}
+		}
+
+		if (pendingSeparator)
+		{
+			builder.Append('_');
+		}
+
+		return "TypeShapeProvider_" + builder;
+	}
+
+	/// <summary>
+	/// Gets the constructor parameter name used for property matching.
+	/// </summary>
+	/// <param name="parameter">The constructor parameter.</param>
+	/// <returns>The <c>ParameterShape</c> name when one is declared; otherwise the CLR parameter name.</returns>
+	private static string GetEffectiveParameterName(ParameterDataModel parameter)
+	{
+		foreach (AttributeData attribute in parameter.Parameter.GetAttributes())
+		{
+			if (attribute.AttributeClass?.Name is not "ParameterShapeAttribute")
+			{
+				continue;
+			}
+
+			foreach (KeyValuePair<string, TypedConstant> namedArgument in attribute.NamedArguments)
+			{
+				if (namedArgument.Key == "Name" && namedArgument.Value.Value is string name && name.Length > 0)
+				{
+					return name;
+				}
+			}
+		}
+
+		return parameter.Parameter.Name;
+	}
+
+	/// <summary>
+	/// Enumerates witness shape attributes declared in <paramref name="compilation"/>.
+	/// </summary>
+	/// <param name="compilation">The current compilation.</param>
+	/// <returns>The generate-shape attributes that may carry marshalers.</returns>
+	private static IEnumerable<AttributeData> EnumerateWitnessShapeAttributes(Compilation compilation)
+	{
+		foreach (INamedTypeSymbol declaredType in GetDeclaredTypes(compilation.Assembly.GlobalNamespace))
+		{
+			foreach (AttributeData attribute in declaredType.GetAttributes())
+			{
+				if (attribute.AttributeClass?.Name is "GenerateShapeForAttribute")
+				{
+					yield return attribute;
+				}
+			}
+		}
+	}
+
+	/// <summary>
+	/// Returns whether <paramref name="attribute"/> shapes <paramref name="type"/>.
+	/// </summary>
+	/// <param name="attribute">The witness or type shape attribute.</param>
+	/// <param name="type">The candidate data type.</param>
+	/// <returns><see langword="true"/> when the attribute applies to the type.</returns>
+	private static bool WitnessAttributeShapesType(AttributeData attribute, ITypeSymbol type)
+	{
+		if (attribute.AttributeClass?.TypeArguments is [{ } typeArgument])
+		{
+			return SymbolEqualityComparer.Default.Equals(typeArgument, type) ||
+				(type is INamedTypeSymbol namedType && SymbolEqualityComparer.Default.Equals(namedType.OriginalDefinition, typeArgument));
+		}
+
+		if (attribute.ConstructorArguments is [{ Kind: TypedConstantKind.Type, Value: ITypeSymbol targetType }])
+		{
+			return SymbolEqualityComparer.Default.Equals(targetType, type) ||
+				(targetType is INamedTypeSymbol { IsGenericType: true, IsDefinition: true } openTarget &&
+					type is INamedTypeSymbol namedType &&
+					SymbolEqualityComparer.Default.Equals(namedType.OriginalDefinition, openTarget));
+		}
+
+		return false;
+	}
+
+	/// <summary>
 	/// Records how a generated factory should be preserved for one object type.
 	/// </summary>
 	/// <param name="Index">The factory index generated for the type.</param>
 	/// <param name="CanHostNestedFactory">Whether the type can host a nested factory in this compilation.</param>
 	/// <param name="GeneratedSuffix">The sanitized assembly name used in generated factory type names.</param>
-	private readonly record struct FactoryBinding(int Index, bool CanHostNestedFactory, string GeneratedSuffix);
+	/// <param name="RegisterClosedFactory">Whether a closed generic factory should be registered directly because no associated stub exists.</param>
+	private readonly record struct FactoryBinding(int Index, bool CanHostNestedFactory, string GeneratedSuffix, bool RegisterClosedFactory);
 }

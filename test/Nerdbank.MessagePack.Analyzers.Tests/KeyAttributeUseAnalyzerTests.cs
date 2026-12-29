@@ -591,4 +591,73 @@ public class KeyAttributeUseAnalyzerTests
 
 		await VerifyCS.VerifyAnalyzerAsync(source);
 	}
+
+	[Test]
+	public async Task ParameterShapeNameInitializesGetterOnlyKeyedMember()
+	{
+		string source = /* lang=c#-test */ """
+			using PolyType;
+			using Nerdbank.MessagePack;
+
+			[GenerateShape]
+			public partial class MyType
+			{
+				public MyType([ParameterShape(Name = "Id")] int value) => this.Id = value;
+
+				[Key(0)]
+				public int Id { get; }
+			}
+			""";
+
+		await VerifyCS.VerifyAnalyzerAsync(source);
+	}
+
+	[Test]
+	public async Task GetterOnlyKeyedCollectionWithCustomConverterWithoutDeserializeInto()
+	{
+		string source = /* lang=c#-test */ """
+			#nullable enable
+			using System.Collections.Generic;
+			using PolyType;
+			using Nerdbank.MessagePack;
+
+			[GenerateShape]
+			public partial class MyType
+			{
+				public MyType() => this.Values = new List<int>();
+
+				[{|NBMsgPack002:Key(0)|}]
+				[MessagePackConverter(typeof(ListConverter))]
+				public List<int> Values { get; }
+
+				public string? Name { get; set; }
+			}
+
+			public sealed class ListConverter : MessagePackConverter<List<int>>
+			{
+				public override List<int>? Read(ref MessagePackReader reader, SerializationContext context)
+				{
+					reader.Skip(context);
+					return new List<int>();
+				}
+
+				public override void Write(ref MessagePackWriter writer, in List<int>? value, SerializationContext context)
+				{
+					if (value is null)
+					{
+						writer.WriteNil();
+						return;
+					}
+
+					writer.WriteArrayHeader(value.Count);
+					foreach (int item in value)
+					{
+						writer.Write(item);
+					}
+				}
+			}
+			""";
+
+		await VerifyCS.VerifyAnalyzerAsync(source);
+	}
 }

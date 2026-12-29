@@ -144,6 +144,30 @@ public partial class ObjectEncodingTests
 	}
 
 	[Test]
+	public void ParameterShapeNameInitializesGetterOnlyKeyedMember()
+	{
+		MessagePackSerializer serializer = new();
+		ParameterShapePerson value = new(7);
+		byte[] bytes = serializer.Serialize(value);
+		MessagePackReader reader = new(bytes);
+		Assert.Equal(1, reader.ReadArrayHeader());
+		ParameterShapePerson? roundtrip = serializer.Deserialize<ParameterShapePerson>(bytes);
+		Assert.Equal(7, roundtrip?.Id);
+	}
+
+	[Test]
+	public void GetterOnlyKeyedCollectionWithCustomConverterDoesNotForceArrayEncoding()
+	{
+		MessagePackSerializer serializer = new();
+		CustomCollectionPerson value = new() { Name = "Finley" };
+		byte[] bytes = serializer.Serialize(value);
+		MessagePackReader reader = new(bytes);
+		Assert.Equal(1, reader.ReadMapHeader());
+		CustomCollectionPerson? roundtrip = serializer.Deserialize<CustomCollectionPerson>(bytes);
+		Assert.Equal("Finley", roundtrip?.Name);
+	}
+
+	[Test]
 	public void GetterOnlyKeyedArrayDoesNotForceArrayEncoding()
 	{
 		MessagePackSerializer serializer = new();
@@ -229,6 +253,53 @@ public partial class ObjectEncodingTests
 	public partial class ObjectHolder
 	{
 		public object? Value { get; set; }
+	}
+
+	[GenerateShape]
+	public partial class ParameterShapePerson
+	{
+		public ParameterShapePerson([PolyType.ParameterShape(Name = "Id")] int value) => this.Id = value;
+
+		[Nerdbank.MessagePack.Key(0)]
+		public int Id { get; }
+	}
+
+	[GenerateShape]
+	public partial class CustomCollectionPerson
+	{
+		public CustomCollectionPerson() => this.Values = new List<int>();
+
+#pragma warning disable NBMsgPack002 // Getter-only collections without IDeserializeInto are not serialized.
+		[Nerdbank.MessagePack.Key(0)]
+		[MessagePackConverter(typeof(ListConverter))]
+		public List<int> Values { get; }
+#pragma warning restore NBMsgPack002
+
+		public string? Name { get; set; }
+	}
+
+	public sealed class ListConverter : MessagePackConverter<List<int>>
+	{
+		public override List<int>? Read(ref MessagePackReader reader, SerializationContext context)
+		{
+			reader.Skip(context);
+			return [];
+		}
+
+		public override void Write(ref MessagePackWriter writer, in List<int>? value, SerializationContext context)
+		{
+			if (value is null)
+			{
+				writer.WriteNil();
+				return;
+			}
+
+			writer.WriteArrayHeader(value.Count);
+			foreach (int item in value)
+			{
+				writer.Write(item);
+			}
+		}
 	}
 
 	[GenerateShapeFor<object>]

@@ -241,7 +241,8 @@ internal partial class StandardVisitor
 	/// <param name="property">The property to inspect.</param>
 	/// <param name="parameterMapping">The constructor mapping for the declaring type, if any.</param>
 	/// <returns><see langword="true"/> when <c>VisitProperty</c> would keep the member.</returns>
-	private static bool IsSerializableObjectProperty(IPropertyShape property, ConstructorParameterMapping? parameterMapping)
+	[UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "The converter instance is already constructed, so its implemented interfaces are available without preserving extra members.")]
+	private bool IsSerializableObjectProperty(IPropertyShape property, ConstructorParameterMapping? parameterMapping)
 	{
 		if (property.HasSetter || parameterMapping?.GetParameter(property) is not null)
 		{
@@ -253,8 +254,27 @@ internal partial class StandardVisitor
 			return false;
 		}
 
-		return property.PropertyType is IEnumerableTypeShape { ConstructionStrategy: CollectionConstructionStrategy.Mutable } or
-			IDictionaryTypeShape { ConstructionStrategy: CollectionConstructionStrategy.Mutable };
+		if (property.PropertyType is not (IEnumerableTypeShape { ConstructionStrategy: CollectionConstructionStrategy.Mutable } or
+			IDictionaryTypeShape { ConstructionStrategy: CollectionConstructionStrategy.Mutable }))
+		{
+			return false;
+		}
+
+		ConverterResult converter = this.GetConverterForMemberOrParameter(property.PropertyType, property.AttributeProvider);
+		if (converter.Value is not { } converterInstance)
+		{
+			return false;
+		}
+
+		foreach (Type iface in converterInstance.GetType().GetInterfaces())
+		{
+			if (iface.IsGenericType && iface.GetGenericTypeDefinition() == typeof(IDeserializeInto<>))
+			{
+				return true;
+			}
+		}
+
+		return false;
 	}
 
 	/// <summary>
@@ -318,7 +338,7 @@ internal partial class StandardVisitor
 			: null;
 		foreach (IPropertyShape property in objectShape.Properties)
 		{
-			if (property.PropertyType.Type == typeof(UnusedDataPacket) || !IsSerializableObjectProperty(property, parameterMapping))
+			if (property.PropertyType.Type == typeof(UnusedDataPacket) || !this.IsSerializableObjectProperty(property, parameterMapping))
 			{
 				continue;
 			}
@@ -500,37 +520,6 @@ internal partial class StandardVisitor
 		private static Dictionary<Type, ObjectEncoding>? compiledEncodingsByType;
 
 		/// <summary>
-		/// The current thread's object-converter visit depth.
-		/// </summary>
-		[ThreadStatic]
-		private static int objectVisitDepth;
-
-		/// <summary>
-		/// Gets a value indicating whether encoding metadata caches are enabled.
-		/// </summary>
-		/// <remarks>
-		/// Caching stays off during the first object-converter graph so process cold start
-		/// does not JIT dictionary caches. Later converter reconstructions reuse the caches.
-		/// </remarks>
-		private static bool cachingEnabled;
-
-		/// <summary>
-		/// Records the start of an object converter visit.
-		/// </summary>
-		internal static void EnterObjectVisit() => objectVisitDepth++;
-
-		/// <summary>
-		/// Records the end of an object converter visit and enables metadata caches after the root visit.
-		/// </summary>
-		internal static void ExitObjectVisit()
-		{
-			if (--objectVisitDepth == 0)
-			{
-				cachingEnabled = true;
-			}
-		}
-
-		/// <summary>
 		/// Throws when a v2-generated type does not support the encoding requested by the serializer.
 		/// </summary>
 		/// <typeparam name="T">The object type.</typeparam>
@@ -563,7 +552,7 @@ internal partial class StandardVisitor
 		private static ObjectEncoding GetOrAddCompiledEncodings<T>(Type? providerType, Assembly? providerAssembly)
 		{
 			ObjectEncoding compiled = ReadCompiledEncodings<T>(providerAssembly);
-			if (cachingEnabled && !IsCollectible(typeof(T)) && (providerType is null || !IsCollectible(providerType)))
+			if (!IsCollectible(typeof(T)) && (providerType is null || !IsCollectible(providerType)))
 			{
 				lock (CacheLock)
 				{
