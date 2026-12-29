@@ -15,11 +15,6 @@ namespace Nerdbank.MessagePack;
 internal partial class StandardVisitor
 {
 	/// <summary>
-	/// Caches generated catalogs discovered from loaded assemblies.
-	/// </summary>
-	private static readonly ConcurrentDictionary<Assembly, IGeneratedObjectConverterCatalog?> CatalogsByAssembly = new();
-
-	/// <summary>
 	/// Gets a value indicating whether reflection-based generic instantiation is available.
 	/// </summary>
 	private static bool DynamicCodeSupported => DynamicCodeSupport.IsSupported;
@@ -144,38 +139,9 @@ internal partial class StandardVisitor
 			}
 		}
 
-		// Nested factories can be discovered reflectively when the JIT has preserved them.
-		if (TryGetNestedFactoryJit<T>(arrayEncoding, out factory))
+		if (TryGetNestedFactory<T>(arrayEncoding, out factory))
 		{
 			return true;
-		}
-
-		// Catalog lookup is limited to dynamic-code runtimes. The generic catalog method
-		// statically references every generated factory, so NativeAOT must not call it.
-		if (DynamicCodeSupported)
-		{
-			if (TryGetFactoryFromCatalog<T>(objectShape.Provider as IGeneratedObjectConverterCatalog, arrayEncoding, out factory))
-			{
-				return true;
-			}
-
-			if (TryGetFactoryFromCatalog<T>(GetCatalog(typeof(T).Assembly), arrayEncoding, out factory))
-			{
-				return true;
-			}
-
-			if (TryGetFactoryFromCatalog(GetCatalog(typeof(T).Assembly), typeof(T), arrayEncoding, out factory))
-			{
-				return true;
-			}
-
-			foreach (Assembly assembly in AppDomain.CurrentDomain.GetAssemblies())
-			{
-				if (TryGetFactoryFromCatalog(GetCatalog(assembly), typeof(T), arrayEncoding, out factory))
-				{
-					return true;
-				}
-			}
 		}
 
 		factory = null;
@@ -234,7 +200,7 @@ internal partial class StandardVisitor
 	[UnconditionalSuppressMessage("Trimming", "IL2072", Justification = "Nested factory lookup only succeeds when the declaring type's nested members were preserved.")]
 	[UnconditionalSuppressMessage("Trimming", "IL2067", Justification = "Nested factory lookup only succeeds when the declaring type's nested members were preserved.")]
 	[UnconditionalSuppressMessage("Trimming", "IL2087", Justification = "Nested factory lookup only succeeds when the declaring type's nested members were preserved.")]
-	private static bool TryGetNestedFactoryJit<T>(bool arrayEncoding, [NotNullWhen(true)] out IGeneratedObjectConverterFactory? factory)
+	private static bool TryGetNestedFactory<T>(bool arrayEncoding, [NotNullWhen(true)] out IGeneratedObjectConverterFactory? factory)
 	{
 		if (GeneratedObjectConverterFacts.TryCreateNestedFactory(typeof(T)) is IGeneratedObjectConverterFactory nestedFactory)
 		{
@@ -245,46 +211,6 @@ internal partial class StandardVisitor
 				factory = nestedFactory;
 				return true;
 			}
-		}
-
-		factory = null;
-		return false;
-	}
-
-	/// <summary>
-	/// Looks up a factory in a catalog using the trim-friendly generic entry point.
-	/// </summary>
-	/// <typeparam name="T">The data type.</typeparam>
-	/// <param name="catalog">The catalog to query.</param>
-	/// <param name="arrayEncoding"><see langword="true"/> to look up the array factory; otherwise the map factory.</param>
-	/// <param name="factory">Receives the factory when found.</param>
-	/// <returns><see langword="true"/> when a factory is found.</returns>
-	private static bool TryGetFactoryFromCatalog<T>(IGeneratedObjectConverterCatalog? catalog, bool arrayEncoding, [NotNullWhen(true)] out IGeneratedObjectConverterFactory? factory)
-	{
-		if (catalog is not null && catalog.TryGetFactory<T>(arrayEncoding, out factory))
-		{
-			GeneratedObjectConverterFacts.RememberFactory(typeof(T), factory);
-			return true;
-		}
-
-		factory = null;
-		return false;
-	}
-
-	/// <summary>
-	/// Looks up a factory in a catalog when one is available.
-	/// </summary>
-	/// <param name="catalog">The catalog to query.</param>
-	/// <param name="dataType">The data type.</param>
-	/// <param name="arrayEncoding"><see langword="true"/> to look up the array factory; otherwise the map factory.</param>
-	/// <param name="factory">Receives the factory when found.</param>
-	/// <returns><see langword="true"/> when a factory is found.</returns>
-	private static bool TryGetFactoryFromCatalog(IGeneratedObjectConverterCatalog? catalog, Type dataType, bool arrayEncoding, [NotNullWhen(true)] out IGeneratedObjectConverterFactory? factory)
-	{
-		if (catalog is not null && catalog.TryGetFactory(dataType, arrayEncoding, out factory))
-		{
-			GeneratedObjectConverterFacts.RememberFactory(dataType, factory);
-			return true;
 		}
 
 		factory = null;
@@ -310,31 +236,19 @@ internal partial class StandardVisitor
 	}
 
 	/// <summary>
-	/// Gets the generated converter catalog for <paramref name="assembly"/>, if that assembly has one.
+	/// Returns whether <paramref name="property"/> participates in object serialization.
 	/// </summary>
-	/// <param name="assembly">The assembly to inspect.</param>
-	/// <returns>The catalog, or <see langword="null"/> when the assembly has no generated catalog.</returns>
-	[UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "The generated catalog is already rooted when serialization uses generated shapes from that assembly.")]
-	[UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "The generated catalog type and its Instance field are emitted by this library's source generator.")]
-	[UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "The generated catalog type and its Instance field are emitted by this library's source generator.")]
-	private static IGeneratedObjectConverterCatalog? GetCatalog(Assembly assembly)
+	/// <param name="property">The property to inspect.</param>
+	/// <param name="parameterMapping">The constructor mapping for the declaring type, if any.</param>
+	/// <returns><see langword="true"/> when <c>VisitProperty</c> would keep the member.</returns>
+	private static bool IsSerializableObjectProperty(IPropertyShape property, ConstructorParameterMapping? parameterMapping)
 	{
-		if (assembly.IsDynamic)
+		if (property.HasSetter || parameterMapping?.GetParameter(property) is not null)
 		{
-			return null;
+			return true;
 		}
 
-		return CatalogsByAssembly.GetOrAdd(assembly, static asm =>
-		{
-			Type? catalogType = asm.GetType(GetGeneratedTypeName(asm, "ObjectConverterCatalog"), throwOnError: false);
-			if (catalogType is null)
-			{
-				return null;
-			}
-
-			object? catalog = catalogType.GetField("Instance", BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null);
-			return catalog as IGeneratedObjectConverterCatalog;
-		});
+		return property.HasGetter && property.PropertyType is IEnumerableTypeShape or IDictionaryTypeShape;
 	}
 
 	/// <summary>
@@ -386,7 +300,40 @@ internal partial class StandardVisitor
 
 	private bool DetermineRuntimeArrayEncoding<T>(IObjectTypeShape<T> objectShape)
 	{
-		if (objectShape.IsTupleType || this.owner.PerfOverSchemaStability)
+		if (objectShape.IsTupleType)
+		{
+			return true;
+		}
+
+		bool hasSerializableMembers = false;
+		bool hasKey = false;
+		ConstructorParameterMapping? parameterMapping = objectShape.Constructor is not null
+			? new(objectShape.Constructor, property => this.owner.GetSerializedPropertyName(property.Name, property.AttributeProvider))
+			: null;
+		foreach (IPropertyShape property in objectShape.Properties)
+		{
+			if (property.PropertyType.Type == typeof(UnusedDataPacket) || !IsSerializableObjectProperty(property, parameterMapping))
+			{
+				continue;
+			}
+
+			hasSerializableMembers = true;
+			if (!this.owner.IgnoreKeyAttributes)
+			{
+				foreach (KeyAttribute _ in property.AttributeProvider.GetCustomAttributes<KeyAttribute>(inherit: false))
+				{
+					hasKey = true;
+					break;
+				}
+			}
+		}
+
+		if (!hasSerializableMembers)
+		{
+			return false;
+		}
+
+		if (this.owner.PerfOverSchemaStability)
 		{
 			return true;
 		}
@@ -396,15 +343,7 @@ internal partial class StandardVisitor
 			return false;
 		}
 
-		foreach (IPropertyShape property in objectShape.Properties)
-		{
-			foreach (KeyAttribute _ in property.AttributeProvider.GetCustomAttributes<KeyAttribute>(inherit: false))
-			{
-				return true;
-			}
-		}
-
-		return false;
+		return hasKey;
 	}
 
 	private bool TryGatherObjectMembers<T>(
@@ -604,11 +543,7 @@ internal partial class StandardVisitor
 			ObjectEncoding compiled = GetOrAddCompiledEncodings<T>(providerType, providerAssembly);
 			if (compiled != ObjectEncoding.Default && (compiled & requested) == 0)
 			{
-				compiled |= GetEncodingsFromOtherAssemblies(typeof(T), providerAssembly);
-				if ((compiled & requested) == 0)
-				{
-					throw CreateMissingEncodingException<T>(arrayEncoding);
-				}
+				throw CreateMissingEncodingException<T>(arrayEncoding);
 			}
 		}
 
@@ -710,31 +645,6 @@ internal partial class StandardVisitor
 		}
 
 		/// <summary>
-		/// Unions compiled encodings for <paramref name="dataType"/> from other loaded assemblies.
-		/// </summary>
-		/// <param name="dataType">The data type.</param>
-		/// <param name="providerAssembly">The shape provider assembly, if any.</param>
-		/// <returns>The encodings discovered in other assemblies.</returns>
-		private static ObjectEncoding GetEncodingsFromOtherAssemblies(Type dataType, Assembly? providerAssembly)
-		{
-			ObjectEncoding combined = 0;
-			foreach (Assembly assembly in AppDomain.CurrentDomain.GetAssemblies())
-			{
-				if (assembly == dataType.Assembly || assembly == providerAssembly || IsFrameworkAssembly(assembly))
-				{
-					continue;
-				}
-
-				if (TryGetGeneratedEncodings(assembly, dataType, out ObjectEncoding found))
-				{
-					combined |= found;
-				}
-			}
-
-			return combined;
-		}
-
-		/// <summary>
 		/// Looks up compiled encodings for <paramref name="dataType"/> in one assembly.
 		/// </summary>
 		/// <param name="assembly">The assembly to inspect.</param>
@@ -791,11 +701,6 @@ internal partial class StandardVisitor
 
 			return EncodingTablesByAssembly.GetOrAdd(assembly, static asm =>
 			{
-				if (IsFrameworkAssembly(asm))
-				{
-					return null;
-				}
-
 				Type? tableType = asm.GetType(GetGeneratedTypeName(asm, "ObjectConverterEncodings"), throwOnError: false);
 				return tableType?.GetMethod("TryGet", BindingFlags.NonPublic | BindingFlags.Static);
 			});
@@ -811,7 +716,7 @@ internal partial class StandardVisitor
 #if NET
 			return type.IsCollectible;
 #else
-			return type.Assembly.IsDynamic;
+			return IsCollectibleDownlevel(type) || type.Assembly.IsDynamic;
 #endif
 		}
 
@@ -825,23 +730,27 @@ internal partial class StandardVisitor
 #if NET
 			return assembly.IsCollectible;
 #else
-			return assembly.IsDynamic;
+			return IsCollectibleDownlevel(assembly) || assembly.IsDynamic;
 #endif
 		}
 
+#if !NET
 		/// <summary>
-		/// Returns whether <paramref name="assembly"/> is a framework assembly that cannot contain generated encoding tables.
+		/// Reads <c>IsCollectible</c> on runtimes that expose it through the netstandard2.0 asset.
+		/// </summary>
+		/// <param name="member">The type or assembly to inspect.</param>
+		/// <returns><see langword="true"/> when the runtime reports the member as collectible.</returns>
+		private static bool IsCollectibleDownlevel(MemberInfo member)
+			=> member.GetType().GetProperty("IsCollectible")?.GetValue(member) is true;
+
+		/// <summary>
+		/// Reads <c>Assembly.IsCollectible</c> on runtimes that expose it through the netstandard2.0 asset.
 		/// </summary>
 		/// <param name="assembly">The assembly to inspect.</param>
-		/// <returns><see langword="true"/> when the assembly is a framework assembly.</returns>
-		private static bool IsFrameworkAssembly(Assembly assembly)
-		{
-			string? name = assembly.GetName().Name;
-			return name is not null &&
-				(name.StartsWith("System.", StringComparison.Ordinal) ||
-				name.StartsWith("Microsoft.", StringComparison.Ordinal) ||
-				name is "System" or "mscorlib" or "netstandard" or "WindowsBase");
-		}
+		/// <returns><see langword="true"/> when the runtime reports the assembly as collectible.</returns>
+		private static bool IsCollectibleDownlevel(Assembly assembly)
+			=> assembly.GetType().GetProperty("IsCollectible")?.GetValue(assembly) is true;
+#endif
 	}
 
 	/// <summary>

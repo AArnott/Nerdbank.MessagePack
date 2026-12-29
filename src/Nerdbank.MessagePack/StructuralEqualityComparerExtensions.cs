@@ -4,7 +4,6 @@
 #if !DOCFX
 
 using System.ComponentModel;
-using System.Diagnostics.CodeAnalysis;
 
 namespace Nerdbank.MessagePack;
 
@@ -87,7 +86,6 @@ public static class StructuralEqualityComparerExtensions
 		[EditorBrowsable(EditorBrowsableState.Never)]
 		[Obsolete("Use the StructuralEqualityComparer.GetDefault<T, TProvider>() method instead. Check that TProvider actually has a [GenerateShapeFor<T>] attribute or otherwise implements IShapeable<T> to avoid a runtime failure.", error: true)]
 #endif
-		[UnconditionalSuppressMessage("Trimming", "IL2091", Justification = "Witness overloads preserve factories through TProvider. Annotating T would analyze BCL types such as JsonNode, Guid, and BigInteger.")]
 		public static IEqualityComparer<T> GetDefault<T, TProvider>()
 		{
 			GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();
@@ -114,7 +112,6 @@ public static class StructuralEqualityComparerExtensions
 		[EditorBrowsable(EditorBrowsableState.Never)]
 		[Obsolete("Use the StructuralEqualityComparer.GetHashCollisionResistant<T, TProvider>() method instead. Check that TProvider actually has a [GenerateShapeFor<T>] attribute or otherwise implements IShapeable<T> to avoid a runtime failure.", error: true)]
 #endif
-		[UnconditionalSuppressMessage("Trimming", "IL2091", Justification = "Witness overloads preserve factories through TProvider. Annotating T would analyze BCL types such as JsonNode, Guid, and BigInteger.")]
 		public static IEqualityComparer<T> GetHashCollisionResistant<T, TProvider>()
 		{
 			GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();

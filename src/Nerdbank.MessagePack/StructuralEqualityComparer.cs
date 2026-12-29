@@ -1,7 +1,6 @@
 ﻿// Copyright (c) Andrew Arnott. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
-using System.Diagnostics.CodeAnalysis;
 using Nerdbank.MessagePack.SecureHash;
 using PolyType.Utilities;
 
@@ -125,7 +124,6 @@ public static class StructuralEqualityComparer
 	/// <remarks>
 	/// See the remarks on the class for important notes about correctness of this implementation.
 	/// </remarks>
-	[UnconditionalSuppressMessage("Trimming", "IL2091", Justification = "Witness overloads preserve factories through TProvider. Annotating T would analyze BCL types such as JsonNode, Guid, and BigInteger.")]
 	public static IEqualityComparer<T> GetDefault<T, TProvider>()
 		where TProvider : IShapeable<T>
 	{
@@ -142,7 +140,6 @@ public static class StructuralEqualityComparer
 	/// <remarks>
 	/// See the remarks on the class for important notes about correctness of this implementation.
 	/// </remarks>
-	[UnconditionalSuppressMessage("Trimming", "IL2091", Justification = "Witness overloads preserve factories through TProvider. Annotating T would analyze BCL types such as JsonNode, Guid, and BigInteger.")]
 	public static IEqualityComparer<T> GetHashCollisionResistant<T, TProvider>()
 		where TProvider : IShapeable<T>
 	{

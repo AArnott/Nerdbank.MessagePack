@@ -4,7 +4,6 @@
 #pragma warning disable RS0026 // optional parameter on a method with overloads
 
 using System.Collections.Immutable;
-using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.IO.Pipelines;
 using System.Linq.Expressions;

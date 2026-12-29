@@ -92,7 +92,7 @@
   <!-- Build the consumer without a ProjectReference so NativeAOT publish of this self-contained test host is not blocked by NETSDK1150. -->
   <Target Name="BuildLazyLoadingConsumer" BeforeTargets="CoreCompile" Condition="'$(TargetFrameworkIdentifier)'=='.NETCoreApp' and '$(NativeAOT)' != 'true'">
     <Exec Command="dotnet restore &quot;$(MSBuildThisFileDirectory)..\LazyLoading.Consumer\LazyLoading.Consumer.csproj&quot;" Condition="!Exists('$(RepoRootPath)obj/test/LazyLoading.Consumer/project.assets.json')" />
-    <MSBuild Projects="..\LazyLoading.Consumer\LazyLoading.Consumer.csproj" Targets="Build" Properties="Configuration=$(Configuration);TargetFramework=$(TargetFramework)" />
+    <MSBuild Projects="..\LazyLoading.Consumer\LazyLoading.Consumer.csproj" Targets="Build" Properties="Configuration=$(Configuration);TargetFramework=$(TargetFramework)" RemoveProperties="RuntimeIdentifier;RuntimeIdentifiers;SelfContained;PublishAot;NativeAOT;PublishTrimmed" />
   </Target>
 
   <!--

@@ -339,8 +339,35 @@ public class ObjectConverterGeneratorTests
 			""",
 			"KeyedUnionBase");
 
-		Assert.Contains("BuildArrayObjectConverter<global::KeyedBase>", source);
-		Assert.DoesNotContain("BuildMapObjectConverter<global::KeyedBase>", source);
+		Assert.Contains("BuildMapObjectConverter<global::KeyedBase>", source);
+		Assert.DoesNotContain("BuildArrayObjectConverter<global::KeyedBase>", source);
+		Assert.Contains("BuildArrayObjectConverter<global::DerivedKeyed>", source);
+		Assert.Contains("ObjectEncoding.Array", source);
+	}
+
+	[Test]
+	public async Task ConstructorInitializedKeyedGetterOnlyPropertyEmitsArrayFactory()
+	{
+		string source = await GenerateAsync(
+			"""
+			using Nerdbank.MessagePack;
+			using PolyType;
+
+			[GenerateShape]
+			public partial class KeyedCtorPerson
+			{
+				public KeyedCtorPerson(int id) => this.Id = id;
+
+				[Key(0)]
+				public int Id { get; }
+
+				public string? Name { get; set; }
+			}
+			""",
+			"KeyedCtorConsumer");
+
+		Assert.Contains("BuildArrayObjectConverter<global::KeyedCtorPerson>", source);
+		Assert.DoesNotContain("BuildMapObjectConverter<global::KeyedCtorPerson>", source);
 		Assert.Contains("ObjectEncoding.Array", source);
 	}
 
@@ -427,17 +454,11 @@ public class ObjectConverterGeneratorTests
 		}
 
 		Assert.DoesNotContain("[ModuleInitializer]", source);
-		Assert.DoesNotContain("static ObjectConverterCatalog_Consumer()", source);
-		Assert.Contains("internal sealed class ObjectConverterCatalog_Consumer", source);
+		Assert.DoesNotContain("ObjectConverterCatalog_Consumer", source);
+		Assert.DoesNotContain("IGeneratedObjectConverterCatalog", source);
 		Assert.Contains("internal static class ObjectConverterEncodings_Consumer", source);
 		Assert.Contains("encodings = ObjectEncoding.Map;", source);
 		Assert.Contains("encodings = ObjectEncoding.Array;", source);
-
-		int catalogStart = source.IndexOf("public bool TryGetFactory(Type dataType", StringComparison.Ordinal);
-		int catalogEnd = source.IndexOf("public bool TryGetFactory<T>", catalogStart, StringComparison.Ordinal);
-		string typeLookup = source[catalogStart..catalogEnd];
-		Assert.Contains("TryGetRegisteredFactory", typeLookup);
-		Assert.DoesNotContain("Factory_Consumer_0", typeLookup);
 
 		int encodingsStart = source.IndexOf("internal static bool TryGet(Type dataType, out ObjectEncoding encodings)", StringComparison.Ordinal);
 		int encodingsEnd = source.IndexOf("internal sealed class Factory_Consumer_0", encodingsStart, StringComparison.Ordinal);
@@ -458,6 +479,247 @@ public class ObjectConverterGeneratorTests
 		Assert.Contains("partial class Box<T>", stubs);
 		Assert.Contains("partial class __MessagePackFactory", stubs);
 		Assert.DoesNotContain("Sample.MapPerson", stubs);
+	}
+
+	[Test]
+	public async Task HidesInheritedGenericFactoriesWithNewModifier()
+	{
+		const string source = """
+			using PolyType;
+
+			public partial class Base<T>
+			{
+				public T? Value { get; set; }
+			}
+
+			public partial class Derived<T> : Base<T>
+			{
+			}
+
+			[GenerateShape]
+			public partial class ClosedDerived : Base<int>
+			{
+			}
+
+			[GenerateShapeFor<Base<int>>]
+			public partial class BaseWitness;
+
+			[GenerateShapeFor<Derived<int>>]
+			public partial class DerivedWitness;
+			""";
+
+		CSharpCompilation compilation = await CreateCompilationAsync(source, "InheritConsumer");
+		string stubs = FactoryStubEmitter.Emit(compilation);
+		Assert.Contains("sealed new partial class __MessagePackFactory", stubs);
+
+		compilation = compilation.AddSyntaxTrees(CSharpSyntaxTree.ParseText(stubs, CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.Preview)));
+		GeneratorDriver driver = CSharpGeneratorDriver.Create(new ObjectConverterGenerator()).RunGenerators(compilation);
+		string generated = string.Join(Environment.NewLine, driver.GetRunResult().Results.SelectMany(result => result.GeneratedSources).Select(generatedSource => generatedSource.SourceText.ToString()));
+		Assert.Contains("new partial class __MessagePackFactory", generated);
+		Assert.Contains("private sealed new class __MessagePackFactory", generated);
+	}
+
+	[Test]
+	public async Task TupleFactoriesStayArrayEncodedWhenAssemblyRequestsMap()
+	{
+		const string source = """
+			using Nerdbank.MessagePack;
+			using PolyType;
+
+			[assembly: MessagePackObjectEncoding(ObjectEncoding.Map)]
+
+			[GenerateShapeFor<(int Left, string? Right)>]
+			public partial class Witness;
+			""";
+
+		string generated = await GenerateAsync(source, "TupleConsumer");
+		Assert.Contains("typeof((int Left, string Right))", generated);
+		Assert.Contains("encodings = ObjectEncoding.Array;", generated);
+		Assert.DoesNotContain("encodings = ObjectEncoding.Map;", generated);
+	}
+
+	[Test]
+	public async Task UnannotatedWitnessKeepsNaturalMapEncoding()
+	{
+		const string source = """
+			using Nerdbank.MessagePack;
+			using PolyType;
+
+			public class Person
+			{
+				public string? Name { get; set; }
+			}
+
+			[GenerateShapeFor<Person>]
+			public partial class MapWitness;
+
+			[GenerateShapeFor<Person>]
+			[MessagePackObjectEncoding(ObjectEncoding.Array)]
+			public partial class ArrayWitness;
+			""";
+
+		string generated = await GenerateAsync(source, "WitnessConsumer");
+		Assert.Contains("encodings = ObjectEncoding.Both;", generated);
+	}
+
+	[Test]
+	public async Task ArrayWitnessEncodingAppliesToElementType()
+	{
+		const string source = """
+			using Nerdbank.MessagePack;
+			using PolyType;
+
+			public class Person
+			{
+				public string? Name { get; set; }
+			}
+
+			[GenerateShapeFor<Person[]>]
+			[MessagePackObjectEncoding(ObjectEncoding.Both)]
+			public partial class Witness;
+			""";
+
+		string generated = await GenerateAsync(source, "ArrayWitnessConsumer");
+		Assert.Contains("encodings = ObjectEncoding.Both;", generated);
+	}
+
+	[Test]
+	public async Task DefaultAndArrayWitnessesUnionToBoth()
+	{
+		const string source = """
+			using Nerdbank.MessagePack;
+			using PolyType;
+
+			public class Person
+			{
+				public string? Name { get; set; }
+			}
+
+			[GenerateShapeFor<Person>]
+			[MessagePackObjectEncoding(ObjectEncoding.Default)]
+			public partial class DefaultWitness;
+
+			[GenerateShapeFor<Person>]
+			[MessagePackObjectEncoding(ObjectEncoding.Array)]
+			public partial class ArrayWitness;
+			""";
+
+		string generated = await GenerateAsync(source, "DefaultArrayConsumer");
+		Assert.Contains("encodings = ObjectEncoding.Both;", generated);
+	}
+
+	[Test]
+	public async Task ClosesOpenGenericUnionCases()
+	{
+		const string source = """
+			using PolyType;
+
+			[DerivedTypeShape(typeof(Derived<>), Tag = 1)]
+			public record Base<T>;
+
+			public record Derived<T>(T Value) : Base<T>;
+
+			[GenerateShapeFor<Base<int>>]
+			public partial class Witness;
+			""";
+
+		string generated = await GenerateAsync(source, "UnionConsumer");
+		Assert.Contains("Derived<int>", generated);
+		Assert.DoesNotContain("typeof(Derived<>)", generated);
+	}
+
+	[Test]
+	public async Task IncludesTypeShapeExtensionMarshalerSurrogates()
+	{
+		const string source = """
+			using PolyType;
+
+			[assembly: TypeShapeExtension(typeof(External), Marshaler = typeof(ExternalMarshaler))]
+
+			public class External
+			{
+			}
+
+			public class Surrogate
+			{
+				public int Value { get; set; }
+			}
+
+			public class ExternalMarshaler : IMarshaler<External, Surrogate?>
+			{
+				public Surrogate? Marshal(External? value) => value is null ? null : new Surrogate();
+				public External? Unmarshal(Surrogate? value) => value is null ? null : new External();
+			}
+
+			[GenerateShapeFor<External>]
+			public partial class Witness;
+			""";
+
+		string generated = await GenerateAsync(source, "ExtensionConsumer");
+		Assert.Contains("Surrogate", generated);
+	}
+
+	[Test]
+	public async Task HonorsObjectShapeKindOnCollectionSubclass()
+	{
+		const string source = """
+			using System.Collections.Generic;
+			using PolyType;
+
+			[GenerateShape]
+			[TypeShape(Kind = TypeShapeKind.Object)]
+			public partial class ObjectList : List<int>
+			{
+				public string? Name { get; set; }
+			}
+			""";
+
+		string generated = await GenerateAsync(source, "KindConsumer");
+		Assert.Contains("ObjectList", generated);
+		Assert.Contains("__MessagePackFactory", generated);
+	}
+
+	[Test]
+	public async Task GetterOnlyKeyedPropertyDoesNotForceArrayEncoding()
+	{
+		const string source = """
+			using Nerdbank.MessagePack;
+			using PolyType;
+
+			[GenerateShape]
+			public partial class MixedKeys
+			{
+				[Key(0)]
+				public int Ignored { get; }
+
+				public string? Name { get; set; }
+			}
+			""";
+
+		string generated = await GenerateAsync(source, "GetterOnlyConsumer");
+		Assert.Contains("typeof(global::MixedKeys)", generated);
+		Assert.Contains("encodings = ObjectEncoding.Map;", generated);
+		Assert.DoesNotContain("encodings = ObjectEncoding.Array;", generated);
+	}
+
+	[Test]
+	public async Task ObjectFactoryStaysMapEncodedWhenMemberTypeRequestsBoth()
+	{
+		const string source = """
+			using Nerdbank.MessagePack;
+			using PolyType;
+
+			[GenerateShape]
+			[MessagePackObjectEncoding(ObjectEncoding.Both)]
+			public partial class Holder
+			{
+				public object? Value { get; set; }
+			}
+			""";
+
+		string generated = await GenerateAsync(source, "ObjectMemberConsumer");
+		Assert.Contains("typeof(object)", generated);
+		Assert.Contains("encodings = ObjectEncoding.Map;", generated);
 	}
 
 	private static async Task<string> GenerateAsync(string source, string assemblyName, bool includeLibrary = true, CSharpCompilation? referencedCompilation = null)

@@ -70,50 +70,6 @@ public interface IGeneratedObjectConverterContext
 }
 
 /// <summary>
-/// A source-generated catalog of object converter factories for one assembly.
-/// </summary>
-/// <remarks>
-/// <para>
-/// A dedicated generated catalog type implements this interface so the serializer can
-/// discover per-type factories at serialization time.
-/// </para>
-/// <para>
-/// The catalog is queried only after serialization begins, which keeps
-/// <c>Nerdbank.MessagePack</c> unloaded while application code merely touches shaped types
-/// or retrieves their PolyType shapes.
-/// </para>
-/// </remarks>
-[EditorBrowsable(EditorBrowsableState.Never)]
-public interface IGeneratedObjectConverterCatalog
-{
-	/// <summary>
-	/// Looks up a generated converter factory for <paramref name="dataType"/> and the requested encoding.
-	/// </summary>
-	/// <param name="dataType">The user-defined type.</param>
-	/// <param name="arrayEncoding"><see langword="true"/> to look up the array factory; otherwise the map factory.</param>
-	/// <param name="factory">Receives the factory when one is generated for the requested encoding.</param>
-	/// <returns><see langword="true"/> when a factory is available for the requested encoding.</returns>
-	/// <remarks>
-	/// This runtime <see cref="Type"/> lookup is intended for reflection fallbacks.
-	/// NativeAOT callers must use <see cref="TryGetFactory{T}"/> so unused shaped types stay trimmable.
-	/// </remarks>
-	bool TryGetFactory(Type dataType, bool arrayEncoding, [NotNullWhen(true)] out IGeneratedObjectConverterFactory? factory);
-
-	/// <summary>
-	/// Looks up a generated converter factory for <typeparamref name="T"/> and the requested encoding.
-	/// </summary>
-	/// <typeparam name="T">The user-defined type.</typeparam>
-	/// <param name="arrayEncoding"><see langword="true"/> to look up the array factory; otherwise the map factory.</param>
-	/// <param name="factory">Receives the factory when one is generated for the requested encoding.</param>
-	/// <returns><see langword="true"/> when a factory is available for the requested encoding.</returns>
-	/// <remarks>
-	/// The generic type argument lets the NativeAOT compiler discard factory branches for types
-	/// that the application never serializes.
-	/// </remarks>
-	bool TryGetFactory<T>(bool arrayEncoding, [NotNullWhen(true)] out IGeneratedObjectConverterFactory? factory);
-}
-
-/// <summary>
 /// Constants shared by the serializer and generated converter factories.
 /// </summary>
 [EditorBrowsable(EditorBrowsableState.Never)]
@@ -230,7 +186,6 @@ public static class GeneratedObjectConverterFacts
 	/// <param name="arrayEncoding"><see langword="true"/> to look up the array factory; otherwise the map factory.</param>
 	/// <param name="factory">Receives the factory when one is available for the requested encoding.</param>
 	/// <returns><see langword="true"/> when a factory is available for the requested encoding.</returns>
-	[UnconditionalSuppressMessage("Trimming", "IL2091", Justification = "NativeAOT preserves nested factories through DAM-annotated serializer entry points. Converter construction populates this cache before VisitObject looks it up.")]
 	public static bool TryGetPreservedFactory<T>(bool arrayEncoding, [NotNullWhen(true)] out IGeneratedObjectConverterFactory? factory)
 		=> GeneratedObjectConverterCache<T>.TryGet(arrayEncoding, out factory);
 
@@ -239,7 +194,6 @@ public static class GeneratedObjectConverterFacts
 	/// </summary>
 	/// <typeparam name="T">The data type.</typeparam>
 	/// <returns><see langword="true"/> when at least one generated factory slot is filled.</returns>
-	[UnconditionalSuppressMessage("Trimming", "IL2091", Justification = "NativeAOT preserves nested factories through DAM-annotated serializer entry points. Converter construction populates this cache before VisitObject looks it up.")]
 	public static bool HasGeneratedFactory<T>()
 		=> GeneratedObjectConverterCache<T>.HasAny;
 

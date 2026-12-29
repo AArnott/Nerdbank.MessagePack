@@ -34,9 +34,10 @@ public static class FactoryStubEmitter
 		source.AppendLine("#nullable enable");
 		source.AppendLine();
 
+		List<INamedTypeSymbol> stubHosts = hosts.ConvertAll(static host => host.Host);
 		foreach ((INamedTypeSymbol host, bool factory, bool preserve) in hosts)
 		{
-			AppendHostStub(source, host, factory, preserve, compilation);
+			AppendHostStub(source, host, factory, preserve, compilation, stubHosts);
 		}
 
 		return source.ToString();
@@ -50,7 +51,8 @@ public static class FactoryStubEmitter
 	/// <param name="factory">Whether the host needs a nested factory stub.</param>
 	/// <param name="preserve">Whether the host needs a nested preserve stub.</param>
 	/// <param name="compilation">The compilation that owns <paramref name="host"/>.</param>
-	private static void AppendHostStub(StringBuilder source, INamedTypeSymbol host, bool factory, bool preserve, Compilation compilation)
+	/// <param name="stubHosts">All generic hosts that will receive stubs in this pass.</param>
+	private static void AppendHostStub(StringBuilder source, INamedTypeSymbol host, bool factory, bool preserve, Compilation compilation, IReadOnlyCollection<INamedTypeSymbol> stubHosts)
 	{
 		string? namespaceName = host.ContainingNamespace is { IsGlobalNamespace: false } containingNamespace
 			? containingNamespace.ToDisplayString()
@@ -82,11 +84,12 @@ public static class FactoryStubEmitter
 		}
 
 		string accessibility = IsPubliclyVisible(host) ? "public" : "internal";
+		string newModifier = ObjectConverterGenerator.GetNewModifier(host, compilation, stubHosts);
 		if (factory)
 		{
 			source.AppendLine($"{new string('\t', indent)}/// <summary>Generated MessagePack converter factory.</summary>");
 			source.AppendLine($"{new string('\t', indent)}[global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]");
-			source.AppendLine($"{new string('\t', indent)}{accessibility} sealed partial class __MessagePackFactory");
+			source.AppendLine($"{new string('\t', indent)}{accessibility} sealed {newModifier}partial class __MessagePackFactory");
 			source.AppendLine($"{new string('\t', indent)}{{");
 			source.AppendLine($"{new string('\t', indent)}}}");
 			source.AppendLine();
@@ -96,7 +99,7 @@ public static class FactoryStubEmitter
 		{
 			source.AppendLine($"{new string('\t', indent)}/// <summary>Generated MessagePack factory preserver.</summary>");
 			source.AppendLine($"{new string('\t', indent)}[global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]");
-			source.AppendLine($"{new string('\t', indent)}{accessibility} sealed partial class __MessagePackPreserve");
+			source.AppendLine($"{new string('\t', indent)}{accessibility} sealed {newModifier}partial class __MessagePackPreserve");
 			source.AppendLine($"{new string('\t', indent)}{{");
 			source.AppendLine($"{new string('\t', indent)}}}");
 		}
@@ -113,7 +116,6 @@ public static class FactoryStubEmitter
 		}
 
 		source.AppendLine();
-		_ = compilation;
 	}
 
 	/// <summary>

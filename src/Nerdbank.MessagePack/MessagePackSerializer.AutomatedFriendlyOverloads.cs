@@ -214,7 +214,6 @@ public partial record MessagePackSerializer
 
 	/// <inheritdoc cref="Serialize{T}(ref MessagePackWriter, in T, ITypeShape{T}, CancellationToken)" />
 	[ExcludeFromCodeCoverage]
-	[UnconditionalSuppressMessage("Trimming", "IL2091", Justification = "Witness overloads preserve factories through TProvider. Annotating T or TElement would analyze BCL types such as JsonNode, Guid, and BigInteger.")]
 	public void Serialize<T, TProvider>(ref MessagePackWriter writer, in T? value, CancellationToken cancellationToken = default)
 		where TProvider : IShapeable<T>
 	{
@@ -224,7 +223,6 @@ public partial record MessagePackSerializer
 
 	/// <inheritdoc cref="Serialize{T}(in T, ITypeShape{T}, CancellationToken)" />
 	[ExcludeFromCodeCoverage]
-	[UnconditionalSuppressMessage("Trimming", "IL2091", Justification = "Witness overloads preserve factories through TProvider. Annotating T or TElement would analyze BCL types such as JsonNode, Guid, and BigInteger.")]
 	public byte[] Serialize<T, TProvider>(in T? value, CancellationToken cancellationToken = default)
 		where TProvider : IShapeable<T>
 	{
@@ -234,7 +232,6 @@ public partial record MessagePackSerializer
 
 	/// <inheritdoc cref="Serialize{T}(IBufferWriter{byte}, in T, ITypeShape{T}, CancellationToken)" />
 	[ExcludeFromCodeCoverage]
-	[UnconditionalSuppressMessage("Trimming", "IL2091", Justification = "Witness overloads preserve factories through TProvider. Annotating T or TElement would analyze BCL types such as JsonNode, Guid, and BigInteger.")]
 	public void Serialize<T, TProvider>(IBufferWriter<byte> writer, in T? value, CancellationToken cancellationToken = default)
 		where TProvider : IShapeable<T>
 	{
@@ -244,7 +241,6 @@ public partial record MessagePackSerializer
 
 	/// <inheritdoc cref="Serialize{T}(Stream, in T, ITypeShape{T}, CancellationToken)" />
 	[ExcludeFromCodeCoverage]
-	[UnconditionalSuppressMessage("Trimming", "IL2091", Justification = "Witness overloads preserve factories through TProvider. Annotating T or TElement would analyze BCL types such as JsonNode, Guid, and BigInteger.")]
 	public void Serialize<T, TProvider>(Stream stream, in T? value, CancellationToken cancellationToken = default)
 		where TProvider : IShapeable<T>
 	{
@@ -254,7 +250,6 @@ public partial record MessagePackSerializer
 
 	/// <inheritdoc cref="Deserialize{T}(ref MessagePackReader, ITypeShape{T}, CancellationToken)" />
 	[ExcludeFromCodeCoverage]
-	[UnconditionalSuppressMessage("Trimming", "IL2091", Justification = "Witness overloads preserve factories through TProvider. Annotating T or TElement would analyze BCL types such as JsonNode, Guid, and BigInteger.")]
 	public T? Deserialize<T, TProvider>(ref MessagePackReader reader, CancellationToken cancellationToken = default)
 		where TProvider : IShapeable<T>
 	{
@@ -264,7 +259,6 @@ public partial record MessagePackSerializer
 
 	/// <inheritdoc cref="Deserialize{T}(ReadOnlyMemory{byte}, ITypeShape{T}, CancellationToken)" />
 	[ExcludeFromCodeCoverage]
-	[UnconditionalSuppressMessage("Trimming", "IL2091", Justification = "Witness overloads preserve factories through TProvider. Annotating T or TElement would analyze BCL types such as JsonNode, Guid, and BigInteger.")]
 	public T? Deserialize<T, TProvider>(ReadOnlyMemory<byte> bytes, CancellationToken cancellationToken = default)
 		where TProvider : IShapeable<T>
 	{
@@ -274,7 +268,6 @@ public partial record MessagePackSerializer
 
 	/// <inheritdoc cref="Deserialize{T}(in ReadOnlySequence{byte}, ITypeShape{T}, CancellationToken)" />
 	[ExcludeFromCodeCoverage]
-	[UnconditionalSuppressMessage("Trimming", "IL2091", Justification = "Witness overloads preserve factories through TProvider. Annotating T or TElement would analyze BCL types such as JsonNode, Guid, and BigInteger.")]
 	public T? Deserialize<T, TProvider>(scoped in ReadOnlySequence<byte> bytes, CancellationToken cancellationToken = default)
 		where TProvider : IShapeable<T>
 	{
@@ -284,7 +277,6 @@ public partial record MessagePackSerializer
 
 	/// <inheritdoc cref="Deserialize{T}(Stream, ITypeShape{T}, CancellationToken)" />
 	[ExcludeFromCodeCoverage]
-	[UnconditionalSuppressMessage("Trimming", "IL2091", Justification = "Witness overloads preserve factories through TProvider. Annotating T or TElement would analyze BCL types such as JsonNode, Guid, and BigInteger.")]
 	public T? Deserialize<T, TProvider>(Stream stream, CancellationToken cancellationToken = default)
 		where TProvider : IShapeable<T>
 	{
@@ -295,7 +287,6 @@ public partial record MessagePackSerializer
 	/// <inheritdoc cref="DeserializeAsync{T}(PipeReader, ITypeShape{T}, CancellationToken)" />
 #pragma warning disable RS0027 // optional parameter on a method with overloads
 	[ExcludeFromCodeCoverage]
-	[UnconditionalSuppressMessage("Trimming", "IL2091", Justification = "Witness overloads preserve factories through TProvider. Annotating T or TElement would analyze BCL types such as JsonNode, Guid, and BigInteger.")]
 	public ValueTask<T?> DeserializeAsync<T, TProvider>(PipeReader reader, CancellationToken cancellationToken = default)
 #pragma warning restore RS0027 // optional parameter on a method with overloads
 		where TProvider : IShapeable<T>
@@ -307,7 +298,6 @@ public partial record MessagePackSerializer
 	/// <inheritdoc cref="DeserializeEnumerableAsync{T}(PipeReader, ITypeShape{T}, CancellationToken)" />
 #pragma warning disable RS0027 // optional parameter on a method with overloads
 	[ExcludeFromCodeCoverage]
-	[UnconditionalSuppressMessage("Trimming", "IL2091", Justification = "Witness overloads preserve factories through TProvider. Annotating T or TElement would analyze BCL types such as JsonNode, Guid, and BigInteger.")]
 	public IAsyncEnumerable<T?> DeserializeEnumerableAsync<T, TProvider>(PipeReader reader, CancellationToken cancellationToken = default)
 #pragma warning restore RS0027 // optional parameter on a method with overloads
 		where TProvider : IShapeable<T>
@@ -319,7 +309,6 @@ public partial record MessagePackSerializer
 	/// <inheritdoc cref="DeserializePathEnumerableAsync{T, TElement}(PipeReader, ITypeShape{T}, StreamingEnumerationOptions{T, TElement}, CancellationToken)" />
 #pragma warning disable RS0027 // optional parameter on a method with overloads
 	[ExcludeFromCodeCoverage]
-	[UnconditionalSuppressMessage("Trimming", "IL2091", Justification = "Witness overloads preserve factories through TProvider. Annotating T or TElement would analyze BCL types such as JsonNode, Guid, and BigInteger.")]
 	public IAsyncEnumerable<TElement?> DeserializePathEnumerableAsync<T, TElement, TProvider>(PipeReader reader, StreamingEnumerationOptions<T, TElement> options, CancellationToken cancellationToken = default)
 #pragma warning restore RS0027 // optional parameter on a method with overloads
 		where TProvider : IShapeable<T>
@@ -331,7 +320,6 @@ public partial record MessagePackSerializer
 	/// <inheritdoc cref="DeserializeAsync{T}(Stream, ITypeShape{T}, CancellationToken)" />
 #pragma warning disable RS0027 // optional parameter on a method with overloads
 	[ExcludeFromCodeCoverage]
-	[UnconditionalSuppressMessage("Trimming", "IL2091", Justification = "Witness overloads preserve factories through TProvider. Annotating T or TElement would analyze BCL types such as JsonNode, Guid, and BigInteger.")]
 	public ValueTask<T?> DeserializeAsync<T, TProvider>(Stream stream, CancellationToken cancellationToken = default)
 #pragma warning restore RS0027 // optional parameter on a method with overloads
 		where TProvider : IShapeable<T>
@@ -343,7 +331,6 @@ public partial record MessagePackSerializer
 	/// <inheritdoc cref="DeserializeEnumerableAsync{T}(Stream, ITypeShape{T}, CancellationToken)" />
 #pragma warning disable RS0027 // optional parameter on a method with overloads
 	[ExcludeFromCodeCoverage]
-	[UnconditionalSuppressMessage("Trimming", "IL2091", Justification = "Witness overloads preserve factories through TProvider. Annotating T or TElement would analyze BCL types such as JsonNode, Guid, and BigInteger.")]
 	public IAsyncEnumerable<T?> DeserializeEnumerableAsync<T, TProvider>(Stream stream, CancellationToken cancellationToken = default)
 #pragma warning restore RS0027 // optional parameter on a method with overloads
 		where TProvider : IShapeable<T>
@@ -355,7 +342,6 @@ public partial record MessagePackSerializer
 	/// <inheritdoc cref="DeserializePathEnumerableAsync{T, TElement}(Stream, ITypeShape{T}, StreamingEnumerationOptions{T, TElement}, CancellationToken)" />
 #pragma warning disable RS0027 // optional parameter on a method with overloads
 	[ExcludeFromCodeCoverage]
-	[UnconditionalSuppressMessage("Trimming", "IL2091", Justification = "Witness overloads preserve factories through TProvider. Annotating T or TElement would analyze BCL types such as JsonNode, Guid, and BigInteger.")]
 	public IAsyncEnumerable<TElement?> DeserializePathEnumerableAsync<T, TElement, TProvider>(Stream stream, StreamingEnumerationOptions<T, TElement> options, CancellationToken cancellationToken = default)
 #pragma warning restore RS0027 // optional parameter on a method with overloads
 		where TProvider : IShapeable<T>
@@ -366,7 +352,6 @@ public partial record MessagePackSerializer
 
 	/// <inheritdoc cref="DeserializePath{T, TElement}(ref MessagePackReader, ITypeShape{T}, in DeserializePathOptions{T, TElement}, CancellationToken)" />
 	[ExcludeFromCodeCoverage]
-	[UnconditionalSuppressMessage("Trimming", "IL2091", Justification = "Witness overloads preserve factories through TProvider. Annotating T or TElement would analyze BCL types such as JsonNode, Guid, and BigInteger.")]
 	public TElement? DeserializePath<T, TElement, TProvider>(ref MessagePackReader reader, in DeserializePathOptions<T, TElement> options, CancellationToken cancellationToken = default)
 		where TProvider : IShapeable<T>
 	{
@@ -376,7 +361,6 @@ public partial record MessagePackSerializer
 
 	/// <inheritdoc cref="DeserializePath{T, TElement}(ReadOnlyMemory{byte}, ITypeShape{T}, in DeserializePathOptions{T, TElement}, CancellationToken)" />
 	[ExcludeFromCodeCoverage]
-	[UnconditionalSuppressMessage("Trimming", "IL2091", Justification = "Witness overloads preserve factories through TProvider. Annotating T or TElement would analyze BCL types such as JsonNode, Guid, and BigInteger.")]
 	public TElement? DeserializePath<T, TElement, TProvider>(ReadOnlyMemory<byte> bytes, in DeserializePathOptions<T, TElement> options, CancellationToken cancellationToken = default)
 		where TProvider : IShapeable<T>
 	{
@@ -386,7 +370,6 @@ public partial record MessagePackSerializer
 
 	/// <inheritdoc cref="DeserializePath{T, TElement}(in ReadOnlySequence{byte}, ITypeShape{T}, in DeserializePathOptions{T, TElement}, CancellationToken)" />
 	[ExcludeFromCodeCoverage]
-	[UnconditionalSuppressMessage("Trimming", "IL2091", Justification = "Witness overloads preserve factories through TProvider. Annotating T or TElement would analyze BCL types such as JsonNode, Guid, and BigInteger.")]
 	public TElement? DeserializePath<T, TElement, TProvider>(scoped in ReadOnlySequence<byte> bytes, in DeserializePathOptions<T, TElement> options, CancellationToken cancellationToken = default)
 		where TProvider : IShapeable<T>
 	{
@@ -396,7 +379,6 @@ public partial record MessagePackSerializer
 
 	/// <inheritdoc cref="DeserializePath{T, TElement}(Stream, ITypeShape{T}, in DeserializePathOptions{T, TElement}, CancellationToken)" />
 	[ExcludeFromCodeCoverage]
-	[UnconditionalSuppressMessage("Trimming", "IL2091", Justification = "Witness overloads preserve factories through TProvider. Annotating T or TElement would analyze BCL types such as JsonNode, Guid, and BigInteger.")]
 	public TElement? DeserializePath<T, TElement, TProvider>(Stream stream, in DeserializePathOptions<T, TElement> options, CancellationToken cancellationToken = default)
 		where TProvider : IShapeable<T>
 	{
@@ -407,7 +389,6 @@ public partial record MessagePackSerializer
 	/// <inheritdoc cref="SerializeAsync{T}(PipeWriter, T, ITypeShape{T}, CancellationToken)" />
 #pragma warning disable RS0027 // optional parameter on a method with overloads
 	[ExcludeFromCodeCoverage]
-	[UnconditionalSuppressMessage("Trimming", "IL2091", Justification = "Witness overloads preserve factories through TProvider. Annotating T or TElement would analyze BCL types such as JsonNode, Guid, and BigInteger.")]
 	public ValueTask SerializeAsync<T, TProvider>(PipeWriter writer, in T? value, CancellationToken cancellationToken = default)
 #pragma warning restore RS0027 // optional parameter on a method with overloads
 		where TProvider : IShapeable<T>
@@ -419,7 +400,6 @@ public partial record MessagePackSerializer
 	/// <inheritdoc cref="SerializeAsync{T}(Stream, T, ITypeShape{T}, CancellationToken)" />
 #pragma warning disable RS0027 // optional parameter on a method with overloads
 	[ExcludeFromCodeCoverage]
-	[UnconditionalSuppressMessage("Trimming", "IL2091", Justification = "Witness overloads preserve factories through TProvider. Annotating T or TElement would analyze BCL types such as JsonNode, Guid, and BigInteger.")]
 	public ValueTask SerializeAsync<T, TProvider>(Stream stream, in T? value, CancellationToken cancellationToken = default)
 #pragma warning restore RS0027 // optional parameter on a method with overloads
 		where TProvider : IShapeable<T>
@@ -431,7 +411,6 @@ public partial record MessagePackSerializer
 	/// <inheritdoc cref="SerializeEnumerableAsync{T}(PipeWriter, IAsyncEnumerable{T}, ITypeShape{T}, CancellationToken)" />
 #pragma warning disable RS0027 // optional parameter on a method with overloads
 	[ExcludeFromCodeCoverage]
-	[UnconditionalSuppressMessage("Trimming", "IL2091", Justification = "Witness overloads preserve factories through TProvider. Annotating T or TElement would analyze BCL types such as JsonNode, Guid, and BigInteger.")]
 	public ValueTask SerializeEnumerableAsync<T, TProvider>(PipeWriter writer, IAsyncEnumerable<T?> values, CancellationToken cancellationToken = default)
 #pragma warning restore RS0027 // optional parameter on a method with overloads
 		where TProvider : IShapeable<T>
@@ -443,7 +422,6 @@ public partial record MessagePackSerializer
 	/// <inheritdoc cref="SerializeEnumerableAsync{T}(Stream, IAsyncEnumerable{T}, ITypeShape{T}, CancellationToken)" />
 #pragma warning disable RS0027 // optional parameter on a method with overloads
 	[ExcludeFromCodeCoverage]
-	[UnconditionalSuppressMessage("Trimming", "IL2091", Justification = "Witness overloads preserve factories through TProvider. Annotating T or TElement would analyze BCL types such as JsonNode, Guid, and BigInteger.")]
 	public ValueTask SerializeEnumerableAsync<T, TProvider>(Stream stream, IAsyncEnumerable<T?> values, CancellationToken cancellationToken = default)
 #pragma warning restore RS0027 // optional parameter on a method with overloads
 		where TProvider : IShapeable<T>
@@ -862,7 +840,6 @@ public static partial class MessagePackSerializerExtensions
 	[PreferDotNetAlternativeApi(MessagePackSerializer.PreferTypeConstrainedInstanceOverloads)]
 	[EditorBrowsable(EditorBrowsableState.Never)]
 #endif
-	[UnconditionalSuppressMessage("Trimming", "IL2091", Justification = "Witness overloads preserve factories through TProvider. Annotating T or TElement would analyze BCL types such as JsonNode, Guid, and BigInteger.")]
 	public static void Serialize<T, TProvider>(this MessagePackSerializer self, ref MessagePackWriter writer, in T? value, CancellationToken cancellationToken = default)
 	{
 		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();
@@ -880,7 +857,6 @@ public static partial class MessagePackSerializerExtensions
 	[PreferDotNetAlternativeApi(MessagePackSerializer.PreferTypeConstrainedInstanceOverloads)]
 	[EditorBrowsable(EditorBrowsableState.Never)]
 #endif
-	[UnconditionalSuppressMessage("Trimming", "IL2091", Justification = "Witness overloads preserve factories through TProvider. Annotating T or TElement would analyze BCL types such as JsonNode, Guid, and BigInteger.")]
 	public static byte[] Serialize<T, TProvider>(this MessagePackSerializer self, in T? value, CancellationToken cancellationToken = default)
 	{
 		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();
@@ -898,7 +874,6 @@ public static partial class MessagePackSerializerExtensions
 	[PreferDotNetAlternativeApi(MessagePackSerializer.PreferTypeConstrainedInstanceOverloads)]
 	[EditorBrowsable(EditorBrowsableState.Never)]
 #endif
-	[UnconditionalSuppressMessage("Trimming", "IL2091", Justification = "Witness overloads preserve factories through TProvider. Annotating T or TElement would analyze BCL types such as JsonNode, Guid, and BigInteger.")]
 	public static void Serialize<T, TProvider>(this MessagePackSerializer self, IBufferWriter<byte> writer, in T? value, CancellationToken cancellationToken = default)
 	{
 		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();
@@ -916,7 +891,6 @@ public static partial class MessagePackSerializerExtensions
 	[PreferDotNetAlternativeApi(MessagePackSerializer.PreferTypeConstrainedInstanceOverloads)]
 	[EditorBrowsable(EditorBrowsableState.Never)]
 #endif
-	[UnconditionalSuppressMessage("Trimming", "IL2091", Justification = "Witness overloads preserve factories through TProvider. Annotating T or TElement would analyze BCL types such as JsonNode, Guid, and BigInteger.")]
 	public static void Serialize<T, TProvider>(this MessagePackSerializer self, Stream stream, in T? value, CancellationToken cancellationToken = default)
 	{
 		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();
@@ -934,7 +908,6 @@ public static partial class MessagePackSerializerExtensions
 	[PreferDotNetAlternativeApi(MessagePackSerializer.PreferTypeConstrainedInstanceOverloads)]
 	[EditorBrowsable(EditorBrowsableState.Never)]
 #endif
-	[UnconditionalSuppressMessage("Trimming", "IL2091", Justification = "Witness overloads preserve factories through TProvider. Annotating T or TElement would analyze BCL types such as JsonNode, Guid, and BigInteger.")]
 	public static T? Deserialize<T, TProvider>(this MessagePackSerializer self, ref MessagePackReader reader, CancellationToken cancellationToken = default)
 	{
 		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();
@@ -952,7 +925,6 @@ public static partial class MessagePackSerializerExtensions
 	[PreferDotNetAlternativeApi(MessagePackSerializer.PreferTypeConstrainedInstanceOverloads)]
 	[EditorBrowsable(EditorBrowsableState.Never)]
 #endif
-	[UnconditionalSuppressMessage("Trimming", "IL2091", Justification = "Witness overloads preserve factories through TProvider. Annotating T or TElement would analyze BCL types such as JsonNode, Guid, and BigInteger.")]
 	public static T? Deserialize<T, TProvider>(this MessagePackSerializer self, ReadOnlyMemory<byte> bytes, CancellationToken cancellationToken = default)
 	{
 		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();
@@ -970,7 +942,6 @@ public static partial class MessagePackSerializerExtensions
 	[PreferDotNetAlternativeApi(MessagePackSerializer.PreferTypeConstrainedInstanceOverloads)]
 	[EditorBrowsable(EditorBrowsableState.Never)]
 #endif
-	[UnconditionalSuppressMessage("Trimming", "IL2091", Justification = "Witness overloads preserve factories through TProvider. Annotating T or TElement would analyze BCL types such as JsonNode, Guid, and BigInteger.")]
 	public static T? Deserialize<T, TProvider>(this MessagePackSerializer self, scoped in ReadOnlySequence<byte> bytes, CancellationToken cancellationToken = default)
 	{
 		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();
@@ -988,7 +959,6 @@ public static partial class MessagePackSerializerExtensions
 	[PreferDotNetAlternativeApi(MessagePackSerializer.PreferTypeConstrainedInstanceOverloads)]
 	[EditorBrowsable(EditorBrowsableState.Never)]
 #endif
-	[UnconditionalSuppressMessage("Trimming", "IL2091", Justification = "Witness overloads preserve factories through TProvider. Annotating T or TElement would analyze BCL types such as JsonNode, Guid, and BigInteger.")]
 	public static T? Deserialize<T, TProvider>(this MessagePackSerializer self, Stream stream, CancellationToken cancellationToken = default)
 	{
 		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();
@@ -1007,7 +977,6 @@ public static partial class MessagePackSerializerExtensions
 	[PreferDotNetAlternativeApi(MessagePackSerializer.PreferTypeConstrainedInstanceOverloads)]
 	[EditorBrowsable(EditorBrowsableState.Never)]
 #endif
-	[UnconditionalSuppressMessage("Trimming", "IL2091", Justification = "Witness overloads preserve factories through TProvider. Annotating T or TElement would analyze BCL types such as JsonNode, Guid, and BigInteger.")]
 	public static ValueTask<T?> DeserializeAsync<T, TProvider>(this MessagePackSerializer self, PipeReader reader, CancellationToken cancellationToken = default)
 #pragma warning restore RS0027 // optional parameter on a method with overloads
 	{
@@ -1027,7 +996,6 @@ public static partial class MessagePackSerializerExtensions
 	[PreferDotNetAlternativeApi(MessagePackSerializer.PreferTypeConstrainedInstanceOverloads)]
 	[EditorBrowsable(EditorBrowsableState.Never)]
 #endif
-	[UnconditionalSuppressMessage("Trimming", "IL2091", Justification = "Witness overloads preserve factories through TProvider. Annotating T or TElement would analyze BCL types such as JsonNode, Guid, and BigInteger.")]
 	public static IAsyncEnumerable<T?> DeserializeEnumerableAsync<T, TProvider>(this MessagePackSerializer self, PipeReader reader, CancellationToken cancellationToken = default)
 #pragma warning restore RS0027 // optional parameter on a method with overloads
 	{
@@ -1047,7 +1015,6 @@ public static partial class MessagePackSerializerExtensions
 	[PreferDotNetAlternativeApi(MessagePackSerializer.PreferTypeConstrainedInstanceOverloads)]
 	[EditorBrowsable(EditorBrowsableState.Never)]
 #endif
-	[UnconditionalSuppressMessage("Trimming", "IL2091", Justification = "Witness overloads preserve factories through TProvider. Annotating T or TElement would analyze BCL types such as JsonNode, Guid, and BigInteger.")]
 	public static IAsyncEnumerable<TElement?> DeserializePathEnumerableAsync<T, TElement, TProvider>(this MessagePackSerializer self, PipeReader reader, MessagePackSerializer.StreamingEnumerationOptions<T, TElement> options, CancellationToken cancellationToken = default)
 #pragma warning restore RS0027 // optional parameter on a method with overloads
 	{
@@ -1067,7 +1034,6 @@ public static partial class MessagePackSerializerExtensions
 	[PreferDotNetAlternativeApi(MessagePackSerializer.PreferTypeConstrainedInstanceOverloads)]
 	[EditorBrowsable(EditorBrowsableState.Never)]
 #endif
-	[UnconditionalSuppressMessage("Trimming", "IL2091", Justification = "Witness overloads preserve factories through TProvider. Annotating T or TElement would analyze BCL types such as JsonNode, Guid, and BigInteger.")]
 	public static ValueTask<T?> DeserializeAsync<T, TProvider>(this MessagePackSerializer self, Stream stream, CancellationToken cancellationToken = default)
 #pragma warning restore RS0027 // optional parameter on a method with overloads
 	{
@@ -1087,7 +1053,6 @@ public static partial class MessagePackSerializerExtensions
 	[PreferDotNetAlternativeApi(MessagePackSerializer.PreferTypeConstrainedInstanceOverloads)]
 	[EditorBrowsable(EditorBrowsableState.Never)]
 #endif
-	[UnconditionalSuppressMessage("Trimming", "IL2091", Justification = "Witness overloads preserve factories through TProvider. Annotating T or TElement would analyze BCL types such as JsonNode, Guid, and BigInteger.")]
 	public static IAsyncEnumerable<T?> DeserializeEnumerableAsync<T, TProvider>(this MessagePackSerializer self, Stream stream, CancellationToken cancellationToken = default)
 #pragma warning restore RS0027 // optional parameter on a method with overloads
 	{
@@ -1107,7 +1072,6 @@ public static partial class MessagePackSerializerExtensions
 	[PreferDotNetAlternativeApi(MessagePackSerializer.PreferTypeConstrainedInstanceOverloads)]
 	[EditorBrowsable(EditorBrowsableState.Never)]
 #endif
-	[UnconditionalSuppressMessage("Trimming", "IL2091", Justification = "Witness overloads preserve factories through TProvider. Annotating T or TElement would analyze BCL types such as JsonNode, Guid, and BigInteger.")]
 	public static IAsyncEnumerable<TElement?> DeserializePathEnumerableAsync<T, TElement, TProvider>(this MessagePackSerializer self, Stream stream, MessagePackSerializer.StreamingEnumerationOptions<T, TElement> options, CancellationToken cancellationToken = default)
 #pragma warning restore RS0027 // optional parameter on a method with overloads
 	{
@@ -1126,7 +1090,6 @@ public static partial class MessagePackSerializerExtensions
 	[PreferDotNetAlternativeApi(MessagePackSerializer.PreferTypeConstrainedInstanceOverloads)]
 	[EditorBrowsable(EditorBrowsableState.Never)]
 #endif
-	[UnconditionalSuppressMessage("Trimming", "IL2091", Justification = "Witness overloads preserve factories through TProvider. Annotating T or TElement would analyze BCL types such as JsonNode, Guid, and BigInteger.")]
 	public static TElement? DeserializePath<T, TElement, TProvider>(this MessagePackSerializer self, ref MessagePackReader reader, in MessagePackSerializer.DeserializePathOptions<T, TElement> options, CancellationToken cancellationToken = default)
 	{
 		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();
@@ -1144,7 +1107,6 @@ public static partial class MessagePackSerializerExtensions
 	[PreferDotNetAlternativeApi(MessagePackSerializer.PreferTypeConstrainedInstanceOverloads)]
 	[EditorBrowsable(EditorBrowsableState.Never)]
 #endif
-	[UnconditionalSuppressMessage("Trimming", "IL2091", Justification = "Witness overloads preserve factories through TProvider. Annotating T or TElement would analyze BCL types such as JsonNode, Guid, and BigInteger.")]
 	public static TElement? DeserializePath<T, TElement, TProvider>(this MessagePackSerializer self, ReadOnlyMemory<byte> bytes, in MessagePackSerializer.DeserializePathOptions<T, TElement> options, CancellationToken cancellationToken = default)
 	{
 		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();
@@ -1162,7 +1124,6 @@ public static partial class MessagePackSerializerExtensions
 	[PreferDotNetAlternativeApi(MessagePackSerializer.PreferTypeConstrainedInstanceOverloads)]
 	[EditorBrowsable(EditorBrowsableState.Never)]
 #endif
-	[UnconditionalSuppressMessage("Trimming", "IL2091", Justification = "Witness overloads preserve factories through TProvider. Annotating T or TElement would analyze BCL types such as JsonNode, Guid, and BigInteger.")]
 	public static TElement? DeserializePath<T, TElement, TProvider>(this MessagePackSerializer self, scoped in ReadOnlySequence<byte> bytes, in MessagePackSerializer.DeserializePathOptions<T, TElement> options, CancellationToken cancellationToken = default)
 	{
 		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();
@@ -1180,7 +1141,6 @@ public static partial class MessagePackSerializerExtensions
 	[PreferDotNetAlternativeApi(MessagePackSerializer.PreferTypeConstrainedInstanceOverloads)]
 	[EditorBrowsable(EditorBrowsableState.Never)]
 #endif
-	[UnconditionalSuppressMessage("Trimming", "IL2091", Justification = "Witness overloads preserve factories through TProvider. Annotating T or TElement would analyze BCL types such as JsonNode, Guid, and BigInteger.")]
 	public static TElement? DeserializePath<T, TElement, TProvider>(this MessagePackSerializer self, Stream stream, in MessagePackSerializer.DeserializePathOptions<T, TElement> options, CancellationToken cancellationToken = default)
 	{
 		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();
@@ -1199,7 +1159,6 @@ public static partial class MessagePackSerializerExtensions
 	[PreferDotNetAlternativeApi(MessagePackSerializer.PreferTypeConstrainedInstanceOverloads)]
 	[EditorBrowsable(EditorBrowsableState.Never)]
 #endif
-	[UnconditionalSuppressMessage("Trimming", "IL2091", Justification = "Witness overloads preserve factories through TProvider. Annotating T or TElement would analyze BCL types such as JsonNode, Guid, and BigInteger.")]
 	public static ValueTask SerializeAsync<T, TProvider>(this MessagePackSerializer self, PipeWriter writer, in T? value, CancellationToken cancellationToken = default)
 #pragma warning restore RS0027 // optional parameter on a method with overloads
 	{
@@ -1219,7 +1178,6 @@ public static partial class MessagePackSerializerExtensions
 	[PreferDotNetAlternativeApi(MessagePackSerializer.PreferTypeConstrainedInstanceOverloads)]
 	[EditorBrowsable(EditorBrowsableState.Never)]
 #endif
-	[UnconditionalSuppressMessage("Trimming", "IL2091", Justification = "Witness overloads preserve factories through TProvider. Annotating T or TElement would analyze BCL types such as JsonNode, Guid, and BigInteger.")]
 	public static ValueTask SerializeAsync<T, TProvider>(this MessagePackSerializer self, Stream stream, in T? value, CancellationToken cancellationToken = default)
 #pragma warning restore RS0027 // optional parameter on a method with overloads
 	{
@@ -1239,7 +1197,6 @@ public static partial class MessagePackSerializerExtensions
 	[PreferDotNetAlternativeApi(MessagePackSerializer.PreferTypeConstrainedInstanceOverloads)]
 	[EditorBrowsable(EditorBrowsableState.Never)]
 #endif
-	[UnconditionalSuppressMessage("Trimming", "IL2091", Justification = "Witness overloads preserve factories through TProvider. Annotating T or TElement would analyze BCL types such as JsonNode, Guid, and BigInteger.")]
 	public static ValueTask SerializeEnumerableAsync<T, TProvider>(this MessagePackSerializer self, PipeWriter writer, IAsyncEnumerable<T?> values, CancellationToken cancellationToken = default)
 #pragma warning restore RS0027 // optional parameter on a method with overloads
 	{
@@ -1259,7 +1216,6 @@ public static partial class MessagePackSerializerExtensions
 	[PreferDotNetAlternativeApi(MessagePackSerializer.PreferTypeConstrainedInstanceOverloads)]
 	[EditorBrowsable(EditorBrowsableState.Never)]
 #endif
-	[UnconditionalSuppressMessage("Trimming", "IL2091", Justification = "Witness overloads preserve factories through TProvider. Annotating T or TElement would analyze BCL types such as JsonNode, Guid, and BigInteger.")]
 	public static ValueTask SerializeEnumerableAsync<T, TProvider>(this MessagePackSerializer self, Stream stream, IAsyncEnumerable<T?> values, CancellationToken cancellationToken = default)
 #pragma warning restore RS0027 // optional parameter on a method with overloads
 	{

@@ -123,6 +123,39 @@ public partial class ObjectEncodingTests
 		Assert.Equal(1, reader.ReadArrayHeader());
 	}
 
+	[Test]
+	public void GetterOnlyKeyedPropertyDoesNotForceArrayEncoding()
+	{
+		MessagePackSerializer serializer = new();
+		GetterOnlyKeyedPerson value = new() { Name = "Finley" };
+		byte[] bytes = serializer.Serialize(value);
+		MessagePackReader reader = new(bytes);
+		Assert.Equal(1, reader.ReadMapHeader());
+		GetterOnlyKeyedPerson? roundtrip = serializer.Deserialize<GetterOnlyKeyedPerson>(bytes);
+		Assert.Equal("Finley", roundtrip?.Name);
+	}
+
+	[Test]
+	public void ObjectMemberStaysMapEncodedUnderPerfOverSchemaStability()
+	{
+		MessagePackSerializer serializer = new() { PerfOverSchemaStability = true };
+		ObjectHolder value = new() { Value = new object() };
+		byte[] bytes = serializer.Serialize(value);
+		ObjectHolder? roundtrip = serializer.Deserialize<ObjectHolder>(bytes);
+		Assert.NotNull(roundtrip?.Value);
+	}
+
+	[Test]
+	public void EmptyObjectKeepsMapEncodingUnderPerfOverSchemaStability()
+	{
+		MessagePackSerializer serializer = new() { PerfOverSchemaStability = true };
+		ITypeShape<object> shape = EmptyObjectWitness.GeneratedTypeShapeProvider.GetTypeShapeOrThrow<object>();
+		byte[] bytes = serializer.Serialize(new object(), shape);
+		MessagePackReader reader = new(bytes);
+		Assert.Equal(0, reader.ReadMapHeader());
+		Assert.NotNull(serializer.Deserialize(bytes, shape));
+	}
+
 	[GenerateShape]
 	[MessagePackObjectEncoding(Nerdbank.MessagePack.ObjectEncoding.Both)]
 	public partial class LocalMapType
@@ -136,4 +169,25 @@ public partial class ObjectEncodingTests
 	{
 		public string? Name { get; set; }
 	}
+
+	[GenerateShape]
+	public partial class GetterOnlyKeyedPerson
+	{
+#pragma warning disable NBMsgPack002 // Getter-only scalars are not serialized; leftover keys must not force array encoding.
+		[Nerdbank.MessagePack.Key(0)]
+		public int Ignored { get; }
+#pragma warning restore NBMsgPack002
+
+		public string? Name { get; set; }
+	}
+
+	[GenerateShape]
+	[MessagePackObjectEncoding(Nerdbank.MessagePack.ObjectEncoding.Both)]
+	public partial class ObjectHolder
+	{
+		public object? Value { get; set; }
+	}
+
+	[GenerateShapeFor<object>]
+	internal partial class EmptyObjectWitness;
 }

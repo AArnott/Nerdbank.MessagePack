@@ -62,7 +62,6 @@ public struct ConverterContext
 	/// <typeparam name="T">The type for which a converter is required.</typeparam>
 	/// <typeparam name="TProvider">The provider of the type's shape.</typeparam>
 	/// <returns>The converter.</returns>
-	[UnconditionalSuppressMessage("Trimming", "IL2091", Justification = "Witness overloads preserve factories through TProvider. Annotating T would analyze BCL types such as JsonNode, Guid, and BigInteger.")]
 	public MessagePackConverter<T> GetConverter<T, TProvider>()
 		where TProvider : IShapeable<T>
 	{

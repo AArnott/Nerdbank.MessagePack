@@ -22,7 +22,6 @@ public partial record MessagePackSerializer
 	}
 
 	/// <inheritdoc cref="MessagePackSerializerExtensions.GetJsonSchema{T, TProvider}(MessagePackSerializer)"/>
-	[UnconditionalSuppressMessage("Trimming", "IL2091", Justification = "Witness overloads preserve factories through TProvider. Annotating T would analyze BCL types such as JsonNode, Guid, and BigInteger.")]
 	public JsonObject GetJsonSchema<T, TProvider>()
 		where TProvider : IShapeable<T>
 	{
@@ -50,7 +49,6 @@ public partial record MessagePackSerializer
 	/// <typeparam name="TProvider">The witness type that provides the shape for <typeparamref name="T"/>.</typeparam>
 	/// <param name="options">The schema generation options.</param>
 	/// <returns>The JSON Schema document.</returns>
-	[UnconditionalSuppressMessage("Trimming", "IL2091", Justification = "Witness overloads preserve factories through TProvider. Annotating T would analyze BCL types such as JsonNode, Guid, and BigInteger.")]
 	public JsonObject GetJsonSchema<T, TProvider>(JsonSchemaOptions options)
 		where TProvider : IShapeable<T>
 	{

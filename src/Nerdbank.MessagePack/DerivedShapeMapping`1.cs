@@ -77,7 +77,6 @@ public class DerivedShapeMapping<TBase> : DerivedTypeUnion, IDerivedTypeMapping,
 	/// <param name="alias"><inheritdoc cref="Add{TDerived}(DerivedTypeIdentifier, ITypeShape{TDerived})" path="/param[@name='alias']" /></param>
 	/// <typeparam name="TDerived"><inheritdoc cref="Add{TDerived}(DerivedTypeIdentifier, ITypeShape{TDerived})" path="/typeparam[@name='TDerived']"/></typeparam>
 	/// <typeparam name="TProvider">The witness class that provides a type shape for <typeparamref name="TDerived"/>.</typeparam>
-	[UnconditionalSuppressMessage("Trimming", "IL2091", Justification = "Witness overloads preserve factories through TProvider. Annotating TDerived would analyze BCL types such as JsonNode, Guid, and BigInteger.")]
 	public void Add<TDerived, TProvider>(DerivedTypeIdentifier alias)
 		where TDerived : TBase
 		where TProvider : IShapeable<TDerived>
@@ -119,7 +118,6 @@ public class DerivedShapeMapping<TBase> : DerivedTypeUnion, IDerivedTypeMapping,
 	[PreferDotNetAlternativeApi(UseDotNetAlternativeMessage)]
 	[EditorBrowsable(EditorBrowsableState.Never)]
 #endif
-	[UnconditionalSuppressMessage("Trimming", "IL2091", Justification = "Witness overloads preserve factories through TProvider. Annotating TDerived would analyze BCL types such as JsonNode, Guid, and BigInteger.")]
 	public void AddSourceGenerated<TDerived, TProvider>(DerivedTypeIdentifier alias)
 		where TDerived : TBase
 	{

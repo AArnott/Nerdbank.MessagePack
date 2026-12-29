@@ -1,8 +1,6 @@
 ﻿// Copyright (c) Andrew Arnott. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
-using System.Diagnostics.CodeAnalysis;
-
 namespace Nerdbank.MessagePack;
 
 /// <summary>
@@ -46,6 +44,5 @@ public class SecureComparerProvider : IComparerProvider
 	/// deferring to the base implementation for the rest.
 	/// </para>
 	/// </remarks>
-	[UnconditionalSuppressMessage("Trimming", "IL2091", Justification = "Comparer construction runs while building a converter for a type whose generated factory was already preserved by the serialization entry point.")]
 	public virtual IEqualityComparer<T>? GetEqualityComparer<T>(ITypeShape<T> shape) => StructuralEqualityComparer.GetHashCollisionResistant(shape);
 }

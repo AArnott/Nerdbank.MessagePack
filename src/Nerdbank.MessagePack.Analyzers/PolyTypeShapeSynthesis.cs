@@ -1,6 +1,8 @@
 ﻿// Copyright (c) Andrew Arnott. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+using System.Collections.Immutable;
+using System.Reflection;
 using PolyType.Roslyn;
 
 namespace Nerdbank.MessagePack.Analyzers;
@@ -9,12 +11,37 @@ internal class PolyTypeShapeSynthesis : TypeDataModelGenerator
 {
 	private readonly ReferenceSymbols referenceSymbols;
 	private readonly bool includeDerivedTypes;
+	private Dictionary<ITypeSymbol, TypeDataKind>? requestedKinds;
 
 	public PolyTypeShapeSynthesis(ISymbol generationScope, KnownSymbols knownSymbols, ReferenceSymbols referenceSymbols, CancellationToken cancellationToken, bool includeDerivedTypes = false)
 		: base(generationScope, knownSymbols, cancellationToken)
 	{
 		this.referenceSymbols = referenceSymbols;
 		this.includeDerivedTypes = includeDerivedTypes;
+	}
+
+	/// <summary>
+	/// Maps a type, honoring an explicit <c>TypeShape.Kind</c> from the type, a witness, or a type-shape extension.
+	/// </summary>
+	/// <param name="type">The type for which to generate a data model.</param>
+	/// <param name="requestedKind">The target kind as specified in configuration.</param>
+	/// <param name="methodBindingFlags">The binding flags used to resolve method shapes.</param>
+	/// <param name="associatedTypes">Associated types for this shape.</param>
+	/// <param name="ctx">The context token holding state for the current type graph traversal.</param>
+	/// <param name="requirements">The detail to include in the shape.</param>
+	/// <param name="model">The model that the current symbol is being mapped to.</param>
+	/// <returns>The model generation status for the given type.</returns>
+	protected override TypeDataModelGenerationStatus MapType(
+		ITypeSymbol type,
+		TypeDataKind? requestedKind,
+		BindingFlags? methodBindingFlags,
+		ImmutableArray<AssociatedTypeModel> associatedTypes,
+		ref TypeDataModelGenerationContext ctx,
+		TypeShapeRequirements requirements,
+		out TypeDataModel? model)
+	{
+		requestedKind ??= this.GetRequestedDataKind(type);
+		return base.MapType(type, requestedKind, methodBindingFlags, associatedTypes, ref ctx, requirements, out model);
 	}
 
 	/// <summary>
@@ -42,6 +69,7 @@ internal class PolyTypeShapeSynthesis : TypeDataModelGenerator
 				continue;
 			}
 
+			derivedType = CloseDerivedType(type, derivedType);
 			string name = derivedType.Name;
 			int tag = index;
 			bool isTagSpecified = false;
@@ -103,4 +131,224 @@ internal class PolyTypeShapeSynthesis : TypeDataModelGenerator
 
 	private static bool IsIgnored(AttributeData attribute) =>
 		attribute.NamedArguments.FirstOrDefault(a => a.Key == Constants.PropertyShapeAttribute.IgnoreProperty).Value.Value as bool? is true;
+
+	/// <summary>
+	/// Closes an open generic derived type against a closed generic base, matching PolyType's parser.
+	/// </summary>
+	/// <param name="baseType">The union base type.</param>
+	/// <param name="derivedType">The derived type declared on <paramref name="baseType"/>.</param>
+	/// <returns>The closed derived type when it can be constructed; otherwise <paramref name="derivedType"/>.</returns>
+	private static ITypeSymbol CloseDerivedType(ITypeSymbol baseType, ITypeSymbol derivedType)
+	{
+		if (derivedType is INamedTypeSymbol { IsUnboundGenericType: true } unboundDerived)
+		{
+			derivedType = unboundDerived.OriginalDefinition;
+		}
+
+		if (baseType is INamedTypeSymbol { IsGenericType: true, IsDefinition: false } closedBase &&
+			derivedType is INamedTypeSymbol { IsGenericType: true, IsDefinition: true } openDerived &&
+			openDerived.TypeParameters.Length == closedBase.TypeArguments.Length)
+		{
+			try
+			{
+				return openDerived.Construct(closedBase.TypeArguments.ToArray());
+			}
+			catch (ArgumentException)
+			{
+			}
+		}
+
+		return derivedType;
+	}
+
+	/// <summary>
+	/// Collects explicit shape kinds declared on types in <paramref name="namespaceSymbol"/>.
+	/// </summary>
+	/// <param name="namespaceSymbol">The namespace to inspect.</param>
+	/// <param name="kinds">The collection that receives requested kinds.</param>
+	private static void CollectRequestedKindsFromNamespace(INamespaceSymbol namespaceSymbol, Dictionary<ITypeSymbol, TypeDataKind> kinds)
+	{
+		foreach (INamedTypeSymbol type in namespaceSymbol.GetTypeMembers())
+		{
+			CollectRequestedKindsFromTypeAndNestedTypes(type, kinds);
+		}
+
+		foreach (INamespaceSymbol nestedNamespace in namespaceSymbol.GetNamespaceMembers())
+		{
+			CollectRequestedKindsFromNamespace(nestedNamespace, kinds);
+		}
+	}
+
+	/// <summary>
+	/// Collects explicit shape kinds declared on <paramref name="type"/> and its nested types.
+	/// </summary>
+	/// <param name="type">The type to inspect.</param>
+	/// <param name="kinds">The collection that receives requested kinds.</param>
+	private static void CollectRequestedKindsFromTypeAndNestedTypes(INamedTypeSymbol type, Dictionary<ITypeSymbol, TypeDataKind> kinds)
+	{
+		CollectRequestedKindsFromType(type, kinds);
+		foreach (INamedTypeSymbol nestedType in type.GetTypeMembers())
+		{
+			CollectRequestedKindsFromTypeAndNestedTypes(nestedType, kinds);
+		}
+	}
+
+	/// <summary>
+	/// Collects explicit shape kinds declared on <paramref name="type"/> or its generate-shape witnesses.
+	/// </summary>
+	/// <param name="type">The type to inspect.</param>
+	/// <param name="kinds">The collection that receives requested kinds.</param>
+	private static void CollectRequestedKindsFromType(INamedTypeSymbol type, Dictionary<ITypeSymbol, TypeDataKind> kinds)
+	{
+		foreach (AttributeData attribute in type.GetAttributes())
+		{
+			if (TryReadRequestedDataKind(attribute, out TypeDataKind kind) &&
+				IsShapeConfigurationAttribute(attribute))
+			{
+				RecordRequestedKind(kinds, type, kind);
+			}
+
+			if (attribute.AttributeClass?.Name is "GenerateShapeForAttribute" or "GenerateShapeForAttribute`1" &&
+				attribute.AttributeClass.ContainingNamespace?.ToDisplayString() == "PolyType" &&
+				TryReadRequestedDataKind(attribute, out kind))
+			{
+				ITypeSymbol? shapedType = null;
+				if (attribute.AttributeClass.IsGenericType && attribute.AttributeClass.TypeArguments is [ITypeSymbol genericArgument])
+				{
+					shapedType = genericArgument;
+				}
+				else if (attribute.ConstructorArguments is [{ Kind: TypedConstantKind.Type, Value: ITypeSymbol constructorType }])
+				{
+					shapedType = constructorType;
+				}
+
+				if (shapedType is not null)
+				{
+					RecordRequestedKind(kinds, shapedType, kind);
+				}
+			}
+		}
+	}
+
+	/// <summary>
+	/// Collects explicit shape kinds from assembly-level type-shape extensions.
+	/// </summary>
+	/// <param name="assembly">The assembly to inspect.</param>
+	/// <param name="kinds">The collection that receives requested kinds.</param>
+	private static void CollectRequestedKindsFromAssemblyExtensions(IAssemblySymbol assembly, Dictionary<ITypeSymbol, TypeDataKind> kinds)
+	{
+		foreach (AttributeData attribute in assembly.GetAttributes())
+		{
+			if (attribute.AttributeClass?.Name != "TypeShapeExtensionAttribute" ||
+				attribute.AttributeClass.ContainingNamespace?.ToDisplayString() != "PolyType" ||
+				attribute.ConstructorArguments is not [{ Kind: TypedConstantKind.Type, Value: ITypeSymbol targetType }] ||
+				!TryReadRequestedDataKind(attribute, out TypeDataKind kind))
+			{
+				continue;
+			}
+
+			RecordRequestedKind(kinds, targetType, kind);
+		}
+	}
+
+	/// <summary>
+	/// Records a requested kind, preferring the first explicit configuration.
+	/// </summary>
+	/// <param name="kinds">The collection that receives requested kinds.</param>
+	/// <param name="type">The configured type.</param>
+	/// <param name="kind">The requested kind.</param>
+	private static void RecordRequestedKind(Dictionary<ITypeSymbol, TypeDataKind> kinds, ITypeSymbol type, TypeDataKind kind)
+	{
+		if (!kinds.ContainsKey(type))
+		{
+			kinds[type] = kind;
+		}
+	}
+
+	/// <summary>
+	/// Returns whether <paramref name="attribute"/> configures the annotated type's own shape.
+	/// </summary>
+	/// <param name="attribute">The attribute to inspect.</param>
+	/// <returns><see langword="true"/> for <c>TypeShape</c> and <c>GenerateShape</c> attributes.</returns>
+	private static bool IsShapeConfigurationAttribute(AttributeData attribute) =>
+		attribute.AttributeClass?.ContainingNamespace?.ToDisplayString() == "PolyType" &&
+		attribute.AttributeClass.Name is "TypeShapeAttribute" or "GenerateShapeAttribute";
+
+	/// <summary>
+	/// Reads an explicit <c>Kind</c> named argument and maps it to a PolyType data kind.
+	/// </summary>
+	/// <param name="attribute">The attribute to inspect.</param>
+	/// <param name="kind">Receives the mapped data kind.</param>
+	/// <returns><see langword="true"/> when the attribute specifies a kind.</returns>
+	private static bool TryReadRequestedDataKind(AttributeData attribute, out TypeDataKind kind)
+	{
+		kind = default;
+		foreach (KeyValuePair<string, TypedConstant> namedArgument in attribute.NamedArguments)
+		{
+			if (namedArgument.Key != "Kind" || namedArgument.Value.Value is not int rawKind)
+			{
+				continue;
+			}
+
+			kind = rawKind switch
+			{
+				1 => TypeDataKind.Object,
+				2 => TypeDataKind.Enum,
+				3 => TypeDataKind.Optional,
+				4 => TypeDataKind.Enumerable,
+				5 => TypeDataKind.Dictionary,
+				7 => TypeDataKind.CSharpUnion,
+				8 => TypeDataKind.Delegate,
+				_ => TypeDataKind.None,
+			};
+
+			// Kind=None means "no explicit shape". UnusedDataPacket uses that so PolyType
+			// does not invent a public contract, but MessagePack still serializes the packet
+			// as an object and NativeAOT needs the generated factory.
+			return rawKind is 1 or 2 or 3 or 4 or 5 or 7 or 8;
+		}
+
+		return false;
+	}
+
+	/// <summary>
+	/// Gets the explicitly requested shape kind for <paramref name="type"/>, if any.
+	/// </summary>
+	/// <param name="type">The type being mapped.</param>
+	/// <returns>The requested data kind, or <see langword="null"/> when configuration leaves the kind unspecified.</returns>
+	private TypeDataKind? GetRequestedDataKind(ITypeSymbol type)
+	{
+		this.requestedKinds ??= this.CollectRequestedKinds();
+		if (this.requestedKinds.TryGetValue(type, out TypeDataKind kind))
+		{
+			return kind;
+		}
+
+		if (type is INamedTypeSymbol { IsGenericType: true, IsDefinition: false } namedType &&
+			this.requestedKinds.TryGetValue(namedType.OriginalDefinition, out kind))
+		{
+			return kind;
+		}
+
+		return null;
+	}
+
+	/// <summary>
+	/// Collects explicit shape kinds from type attributes, witnesses, and assembly extensions.
+	/// </summary>
+	/// <returns>The requested kinds keyed by target type.</returns>
+	private Dictionary<ITypeSymbol, TypeDataKind> CollectRequestedKinds()
+	{
+		Dictionary<ITypeSymbol, TypeDataKind> kinds = new(SymbolEqualityComparer.Default);
+		Compilation compilation = this.KnownSymbols.Compilation;
+		CollectRequestedKindsFromNamespace(compilation.Assembly.GlobalNamespace, kinds);
+		CollectRequestedKindsFromAssemblyExtensions(compilation.Assembly, kinds);
+		foreach (IAssemblySymbol referencedAssembly in compilation.SourceModule.ReferencedAssemblySymbols)
+		{
+			CollectRequestedKindsFromNamespace(referencedAssembly.GlobalNamespace, kinds);
+			CollectRequestedKindsFromAssemblyExtensions(referencedAssembly, kinds);
+		}
+
+		return kinds;
+	}
 }

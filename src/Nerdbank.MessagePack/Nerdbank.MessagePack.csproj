@@ -127,15 +127,15 @@ Also features an automatic structural equality API.</PackageDescription>
   </Target>
   <Target Name="BuildFactoryStubTool" Condition="'$(TargetFramework)'=='net10.0'">
     <Exec Command="dotnet restore &quot;$(MSBuildThisFileDirectory)..\Nerdbank.MessagePack.FactoryStubs\Nerdbank.MessagePack.FactoryStubs.csproj&quot;" Condition="!Exists('$(RepoRootPath)obj/src/Nerdbank.MessagePack.FactoryStubs/project.assets.json')" />
-    <MSBuild Projects="..\Nerdbank.MessagePack.FactoryStubs\Nerdbank.MessagePack.FactoryStubs.csproj" Targets="Build" Properties="Configuration=$(Configuration);TargetFramework=net10.0" />
+    <MSBuild Projects="..\Nerdbank.MessagePack.FactoryStubs\Nerdbank.MessagePack.FactoryStubs.csproj" Targets="Build" Properties="Configuration=$(Configuration);TargetFramework=net8.0" RemoveProperties="RuntimeIdentifier;RuntimeIdentifiers;SelfContained;PublishAot;NativeAOT;PublishTrimmed" />
   </Target>
   <Target Name="PackAnalyzers" DependsOnTargets="ResolveProjectReferences;DebugSymbolsProjectOutputGroup;BuildFactoryStubTool" Condition="'$(TargetFramework)'=='net10.0'">
     <ItemGroup>
       <TfmSpecificPackageFile Include="%(AnalyzerAssembly.Identity)" PackagePath="analyzers\cs\" />
       <TfmSpecificPackageFile Include="build\Nerdbank.MessagePack.FactoryStubs.targets" PackagePath="build\Nerdbank.MessagePack.targets" />
       <TfmSpecificPackageFile Include="build\Nerdbank.MessagePack.FactoryStubs.targets" PackagePath="buildTransitive\Nerdbank.MessagePack.targets" />
-      <_FactoryStubToolFile Include="$(RepoRootPath)bin\Nerdbank.MessagePack.FactoryStubs\$(Configuration)\net10.0\*" Exclude="$(RepoRootPath)bin\Nerdbank.MessagePack.FactoryStubs\$(Configuration)\net10.0\*.pdb" />
-      <TfmSpecificPackageFile Include="@(_FactoryStubToolFile)" PackagePath="tools\net10.0\%(Filename)%(Extension)" />
+      <_FactoryStubToolFile Include="$(RepoRootPath)bin\Nerdbank.MessagePack.FactoryStubs\$(Configuration)\net8.0\*" Exclude="$(RepoRootPath)bin\Nerdbank.MessagePack.FactoryStubs\$(Configuration)\net8.0\*.pdb" />
+      <TfmSpecificPackageFile Include="@(_FactoryStubToolFile)" PackagePath="tools\net8.0\%(Filename)%(Extension)" />
     </ItemGroup>
   </Target>
 </Project>

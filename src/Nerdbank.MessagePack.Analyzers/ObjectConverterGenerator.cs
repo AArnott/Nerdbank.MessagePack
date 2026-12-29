@@ -78,8 +78,10 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 		List<ITypeSymbol> shapeRoots = [];
 		List<string> shapePatterns = [];
 		CollectShapeRootsFromNamespace(compilation.Assembly.GlobalNamespace, shapeRoots, shapePatterns, referenceSymbols, shapeableInterface);
+		CollectTypeShapeExtensionRoots(compilation.Assembly, shapeRoots);
 		foreach (IAssemblySymbol referencedAssembly in compilation.SourceModule.ReferencedAssemblySymbols)
 		{
+			CollectTypeShapeExtensionRoots(referencedAssembly, shapeRoots);
 			if (ShouldScanReferencedAssembly(referencedAssembly))
 			{
 				CollectShapeRootsFromNamespace(referencedAssembly.GlobalNamespace, shapeRoots, shapePatterns, referenceSymbols, shapeableInterface);
@@ -114,12 +116,12 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 			}
 		}
 
-		IncludeMarshalerSurrogates(generator, marshalerInterface);
+		IncludeMarshalerSurrogates(generator, marshalerInterface, compilation);
 
 		Dictionary<INamedTypeSymbol, (bool Factory, bool Preserve)> needed = new(SymbolEqualityComparer.Default);
 		foreach (TypeDataModel model in generator.GeneratedModels.Values)
 		{
-			if (model.Type.TypeKind is TypeKind.Error || model.Type.ContainsGenericParameters())
+			if (model.Type.TypeKind is TypeKind.Error)
 			{
 				continue;
 			}
@@ -180,6 +182,82 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 	/// <returns>The identifier text that can appear in generated source.</returns>
 	internal static string EscapeIdentifier(string name) => EscapeIdentifierCore(name);
 
+	/// <summary>
+	/// Returns a <c>new</c> modifier when a nested generated type hides an inherited generated type or a containing type's nested type.
+	/// </summary>
+	/// <param name="type">The type that will host the nested generated type.</param>
+	/// <param name="compilation">The current compilation.</param>
+	/// <param name="pendingStubHosts">Generic hosts that will receive stubs in the current stub emission pass.</param>
+	/// <returns><c>new </c> when hiding is visible to the compiler; otherwise an empty string.</returns>
+	internal static string GetNewModifier(INamedTypeSymbol type, Compilation compilation, IReadOnlyCollection<INamedTypeSymbol>? pendingStubHosts = null)
+	{
+		for (INamedTypeSymbol? baseType = type.BaseType; baseType is not null && baseType.SpecialType != SpecialType.System_Object; baseType = baseType.BaseType)
+		{
+			if (HasAccessibleGeneratedNestedType(baseType) || HostWillReceiveGeneratedNestedType(baseType, pendingStubHosts))
+			{
+				return "new ";
+			}
+
+			for (INamedTypeSymbol? containingType = type.ContainingType; containingType is not null; containingType = containingType.ContainingType)
+			{
+				if (SymbolEqualityComparer.Default.Equals(containingType, baseType) && CanHostNestedFactory(baseType, compilation))
+				{
+					return "new ";
+				}
+			}
+		}
+
+		return string.Empty;
+	}
+
+	/// <summary>
+	/// Returns whether a pending stub host will introduce a generated nested type on <paramref name="baseType"/>.
+	/// </summary>
+	/// <param name="baseType">The base type to inspect.</param>
+	/// <param name="pendingStubHosts">Generic hosts that will receive stubs, if known.</param>
+	/// <returns><see langword="true"/> when a stub will add an accessible nested generated type.</returns>
+	private static bool HostWillReceiveGeneratedNestedType(INamedTypeSymbol baseType, IReadOnlyCollection<INamedTypeSymbol>? pendingStubHosts)
+	{
+		if (pendingStubHosts is null)
+		{
+			return false;
+		}
+
+		foreach (INamedTypeSymbol host in pendingStubHosts)
+		{
+			if (SymbolEqualityComparer.Default.Equals(host, baseType) ||
+				SymbolEqualityComparer.Default.Equals(host, baseType.OriginalDefinition))
+			{
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/// <summary>
+	/// Returns whether <paramref name="type"/> already declares an accessible generated nested factory or preserver.
+	/// </summary>
+	/// <param name="type">The base type to inspect.</param>
+	/// <returns><see langword="true"/> when an accessible generated nested type is present.</returns>
+	private static bool HasAccessibleGeneratedNestedType(INamedTypeSymbol type)
+	{
+		foreach (INamedTypeSymbol nested in type.GetTypeMembers())
+		{
+			if (nested.Name is not ("__MessagePackFactory" or "__MessagePackPreserve"))
+			{
+				continue;
+			}
+
+			if (nested.DeclaredAccessibility is Accessibility.Public or Accessibility.Internal or Accessibility.Protected or Accessibility.ProtectedOrInternal)
+			{
+				return true;
+			}
+		}
+
+		return false;
+	}
+
 	private static void Execute(SourceProductionContext context, Compilation compilation)
 	{
 		if (compilation.AssemblyName == "Nerdbank.MessagePack")
@@ -198,9 +276,11 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 		List<ITypeSymbol> shapeRoots = [];
 		List<string> shapePatterns = [];
 		CollectShapeRootsFromNamespace(compilation.Assembly.GlobalNamespace, shapeRoots, shapePatterns, referenceSymbols, shapeableInterface);
+		CollectTypeShapeExtensionRoots(compilation.Assembly, shapeRoots);
 
 		foreach (IAssemblySymbol referencedAssembly in compilation.SourceModule.ReferencedAssemblySymbols)
 		{
+			CollectTypeShapeExtensionRoots(referencedAssembly, shapeRoots);
 			if (ShouldScanReferencedAssembly(referencedAssembly))
 			{
 				CollectShapeRootsFromNamespace(referencedAssembly.GlobalNamespace, shapeRoots, shapePatterns, referenceSymbols, shapeableInterface);
@@ -235,16 +315,21 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 			}
 		}
 
-		IncludeMarshalerSurrogates(generator, marshalerInterface);
+		IncludeMarshalerSurrogates(generator, marshalerInterface, compilation);
 
 		List<(string TypeName, string SwitchKey, FactoryEncodings Encodings, INamedTypeSymbol? Type)> types = [];
 		Dictionary<ITypeSymbol, TypeDataModel> modelsByType = new(SymbolEqualityComparer.Default);
-		Dictionary<INamedTypeSymbol, FactoryEncodings> witnessEncodings = CollectWitnessEncodings(compilation, referenceSymbols);
 		FactoryEncodings assemblyEncodings = ReadRequestedEncodings(compilation.Assembly);
 		bool needsObjectFactory = false;
 		foreach (TypeDataModel model in generator.GeneratedModels.Values)
 		{
 			modelsByType[model.Type] = model;
+		}
+
+		HashSet<INamedTypeSymbol> explicitWitnessTypes = new(SymbolEqualityComparer.Default);
+		Dictionary<INamedTypeSymbol, FactoryEncodings> witnessEncodings = CollectWitnessEncodings(compilation, referenceSymbols, modelsByType, marshalerInterface, explicitWitnessTypes);
+		foreach (TypeDataModel model in generator.GeneratedModels.Values)
+		{
 			if (model.Type.TypeKind is TypeKind.Error || model.Type.ContainsGenericParameters())
 			{
 				continue;
@@ -271,14 +356,13 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 			}
 
 			string typeName = namedType.GetFullyQualifiedName();
-			FactoryEncodings encodings = ResolveFactoryEncodings(namedType, model, referenceSymbols, assemblyEncodings, witnessEncodings);
+			FactoryEncodings encodings = ResolveFactoryEncodings(namedType, model, referenceSymbols, assemblyEncodings, witnessEncodings, explicitWitnessTypes, modelsByType);
 			types.Add((typeName, GetRuntimeTypeName(namedType), encodings, namedType));
 		}
 
 		if (needsObjectFactory || shapeRoots.Any(static root => root.SpecialType == SpecialType.System_Object))
 		{
-			FactoryEncodings objectEncodings = assemblyEncodings == FactoryEncodings.Default ? FactoryEncodings.Map : assemblyEncodings;
-			types.Add(("object", "System.Object", objectEncodings, null));
+			types.Add(("object", "System.Object", FactoryEncodings.Map, null));
 		}
 
 		if (types.Count == 0)
@@ -288,59 +372,17 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 
 		types.Sort(static (a, b) => string.CompareOrdinal(a.TypeName, b.TypeName));
 		string generatedSuffix = SanitizeIdentifier(compilation.AssemblyName ?? "AnonAssembly");
-		string catalogTypeName = "ObjectConverterCatalog_" + generatedSuffix;
 		string encodingsTypeName = "ObjectConverterEncodings_" + generatedSuffix;
 		Dictionary<string, FactoryBinding> factoryBindings = BuildFactoryBindings(types, compilation, generatedSuffix);
 		StringBuilder source = new();
 		source.AppendLine("// <auto-generated />");
 		source.AppendLine("#nullable enable");
 		source.AppendLine("using System;");
-		source.AppendLine("using System.Diagnostics.CodeAnalysis;");
 		source.AppendLine("using Nerdbank.MessagePack;");
 		source.AppendLine("using PolyType.Abstractions;");
 		source.AppendLine();
 		source.AppendLine("namespace Nerdbank.MessagePack.Generated");
 		source.AppendLine("{");
-		source.AppendLine($"	internal sealed class {catalogTypeName} : IGeneratedObjectConverterCatalog");
-		source.AppendLine("	{");
-		source.AppendLine($"		internal static readonly {catalogTypeName} Instance = new();");
-		source.AppendLine();
-		source.AppendLine("		/// <inheritdoc/>");
-		source.AppendLine("		public bool TryGetFactory(Type dataType, bool arrayEncoding, [NotNullWhen(true)] out IGeneratedObjectConverterFactory? factory)");
-		source.AppendLine("		{");
-		source.AppendLine("			// Do not statically reference generated factories here. NativeAOT keeps every");
-		source.AppendLine("			// catalog method, and a Type switch would root unused map and array converters.");
-		source.AppendLine("			if (dataType is null)");
-		source.AppendLine("			{");
-		source.AppendLine("				factory = null;");
-		source.AppendLine("				return false;");
-		source.AppendLine("			}");
-		source.AppendLine();
-		source.AppendLine("			return GeneratedObjectConverterFacts.TryGetRegisteredFactory(dataType, arrayEncoding, out factory);");
-		source.AppendLine("		}");
-		source.AppendLine();
-		source.AppendLine("		/// <inheritdoc/>");
-		source.AppendLine("		public bool TryGetFactory<T>(bool arrayEncoding, [NotNullWhen(true)] out IGeneratedObjectConverterFactory? factory)");
-		source.AppendLine("		{");
-		for (int i = 0; i < types.Count; i++)
-		{
-			source.AppendLine($"			if (typeof(T) == typeof({types[i].TypeName}))");
-			source.AppendLine("			{");
-			source.AppendLine($"				factory = global::Nerdbank.MessagePack.Generated.{GetFactoryTypeName(generatedSuffix, i)}.Instance;");
-			source.AppendLine(types[i].Encodings == FactoryEncodings.Both
-				? "				return true;"
-				: types[i].Encodings == FactoryEncodings.Array
-					? "				return arrayEncoding;"
-					: "				return !arrayEncoding;");
-			source.AppendLine("			}");
-			source.AppendLine();
-		}
-
-		source.AppendLine("			factory = null;");
-		source.AppendLine("			return false;");
-		source.AppendLine("		}");
-		source.AppendLine("	}");
-		source.AppendLine();
 		source.AppendLine("	/// <summary>");
 		source.AppendLine("	/// Lightweight encoding metadata used by JIT runtimes to emulate NativeAOT encoding limits.");
 		source.AppendLine("	/// </summary>");
@@ -384,7 +426,7 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 		for (int i = 0; i < types.Count; i++)
 		{
 			List<string> factoryDependencies = types[i].Type is INamedTypeSymbol factoryDependencyType
-				? CollectClosedTypeDependencyNames(factoryDependencyType, modelsByType, generator.GeneratedModels, marshalerInterface)
+				? CollectClosedTypeDependencyNames(factoryDependencyType, modelsByType, generator.GeneratedModels, marshalerInterface, compilation)
 				: [];
 			source.AppendLine("namespace Nerdbank.MessagePack.Generated");
 			source.AppendLine("{");
@@ -424,6 +466,7 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 			closedTypes.Add(type.Type);
 		}
 
+		List<INamedTypeSymbol> pendingStubHosts = CollectAssociatedTypeStubHosts(compilation).ConvertAll(static host => host.Host);
 		HashSet<INamedTypeSymbol> emittedFactoryDefinitions = new(SymbolEqualityComparer.Default);
 		foreach ((string TypeName, string SwitchKey, FactoryEncodings Encodings, INamedTypeSymbol? Type) type in types)
 		{
@@ -442,12 +485,12 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 			FactoryEncodings hostEncodings = UnionClosedTypeEncodings(closedTypesByHost[factoryHost], types);
 			if (hostEncodings == FactoryEncodings.Default && modelsByType.TryGetValue(factoryHost, out TypeDataModel? hostModel))
 			{
-				hostEncodings = ResolveFactoryEncodings(factoryHost, hostModel, referenceSymbols, assemblyEncodings, witnessEncodings);
+				hostEncodings = ResolveFactoryEncodings(factoryHost, hostModel, referenceSymbols, assemblyEncodings, witnessEncodings, explicitWitnessTypes, modelsByType);
 			}
 
 			context.AddSource(
 				GetGeneratedHintName("Nerdbank.MessagePack.NestedFactory.", factoryHost),
-				SourceText.From(GenerateNestedFactory(factoryHost, factoryTypeName, hostEncodings, CollectDependencyTypeNames(factoryHost, closedTypesByHost[factoryHost], modelsByType, generator.GeneratedModels, marshalerInterface), factoryBindings, compilation), Encoding.UTF8));
+				SourceText.From(GenerateNestedFactory(factoryHost, factoryTypeName, hostEncodings, CollectDependencyTypeNames(factoryHost, closedTypesByHost[factoryHost], modelsByType, generator.GeneratedModels, marshalerInterface, compilation), factoryBindings, compilation, pendingStubHosts), Encoding.UTF8));
 		}
 
 		foreach (INamedTypeSymbol witness in CollectWitnessTypes(compilation, referenceSymbols))
@@ -465,7 +508,7 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 
 			context.AddSource(
 				GetGeneratedHintName("Nerdbank.MessagePack.NestedPreserve.", witness),
-				SourceText.From(GenerateNestedPreserve(witness, preservedTypes, factoryBindings, compilation), Encoding.UTF8));
+				SourceText.From(GenerateNestedPreserve(witness, preservedTypes, factoryBindings, compilation, pendingStubHosts), Encoding.UTF8));
 		}
 
 		List<string> providerPreservedTypes = CollectAssemblyFactoryTypeNames(compilation, referenceSymbols, generator.GeneratedModels, marshalerInterface, factoryBindings);
@@ -600,8 +643,9 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 	/// <param name="dependencyTypeNames">Dependent types whose nested factories must be preserved.</param>
 	/// <param name="factoryBindings">Factory preservation bindings for this compilation.</param>
 	/// <param name="compilation">The current compilation.</param>
+	/// <param name="pendingStubHosts">Generic hosts that will receive stubs in this compilation.</param>
 	/// <returns>The generated source.</returns>
-	private static string GenerateNestedFactory(INamedTypeSymbol type, string typeName, FactoryEncodings encodings, IReadOnlyList<string> dependencyTypeNames, IReadOnlyDictionary<string, FactoryBinding> factoryBindings, Compilation compilation)
+	private static string GenerateNestedFactory(INamedTypeSymbol type, string typeName, FactoryEncodings encodings, IReadOnlyList<string> dependencyTypeNames, IReadOnlyDictionary<string, FactoryBinding> factoryBindings, Compilation compilation, IReadOnlyCollection<INamedTypeSymbol> pendingStubHosts)
 	{
 		StringBuilder source = new();
 		source.AppendLine("// <auto-generated />");
@@ -641,15 +685,15 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 			indent++;
 		}
 
-		source.AppendLine($"{new string('\t', indent)}private {GetNewModifier(type, compilation)}static object __MessagePackCreateFactory() => new __MessagePackFactory();");
+		source.AppendLine($"{new string('\t', indent)}private {GetNewModifier(type, compilation, pendingStubHosts)}static object __MessagePackCreateFactory() => new __MessagePackFactory();");
 		source.AppendLine();
 		if (associatedStub)
 		{
-			source.AppendLine($"{new string('\t', indent)}partial class __MessagePackFactory : global::Nerdbank.MessagePack.IGeneratedObjectConverterFactory");
+			source.AppendLine($"{new string('\t', indent)}{GetNewModifier(type, compilation, pendingStubHosts)}partial class __MessagePackFactory : global::Nerdbank.MessagePack.IGeneratedObjectConverterFactory");
 		}
 		else
 		{
-			source.AppendLine($"{new string('\t', indent)}private sealed {GetNewModifier(type, compilation)}class __MessagePackFactory : global::Nerdbank.MessagePack.IGeneratedObjectConverterFactory");
+			source.AppendLine($"{new string('\t', indent)}private sealed {GetNewModifier(type, compilation, pendingStubHosts)}class __MessagePackFactory : global::Nerdbank.MessagePack.IGeneratedObjectConverterFactory");
 		}
 
 		source.AppendLine($"{new string('\t', indent)}{{");
@@ -750,7 +794,7 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 					if (declaredType is not { IsGenericType: true, IsDefinition: true } &&
 						IsMatch(declaredType.ToDisplayString(QualifiedNameOnlyFormat), pattern))
 					{
-						CollectTypeAndMembers(declaredType, generatedModels, names, marshalerInterface);
+						CollectTypeAndMembers(declaredType, generatedModels, names, marshalerInterface, compilation);
 					}
 				}
 
@@ -759,7 +803,7 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 
 			if (shapedType is not null)
 			{
-				CollectTypeAndMembers(shapedType, generatedModels, names, marshalerInterface);
+				CollectTypeAndMembers(shapedType, generatedModels, names, marshalerInterface, compilation);
 			}
 		}
 
@@ -775,8 +819,9 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 	/// <param name="factoryTypeNames">Object types whose nested factories must be preserved.</param>
 	/// <param name="factoryBindings">Factory preservation bindings for this compilation.</param>
 	/// <param name="compilation">The current compilation.</param>
+	/// <param name="pendingStubHosts">Generic hosts that will receive stubs in this compilation.</param>
 	/// <returns>The generated source.</returns>
-	private static string GenerateNestedPreserve(INamedTypeSymbol type, IReadOnlyList<string> factoryTypeNames, IReadOnlyDictionary<string, FactoryBinding> factoryBindings, Compilation compilation)
+	private static string GenerateNestedPreserve(INamedTypeSymbol type, IReadOnlyList<string> factoryTypeNames, IReadOnlyDictionary<string, FactoryBinding> factoryBindings, Compilation compilation, IReadOnlyCollection<INamedTypeSymbol> pendingStubHosts)
 	{
 		StringBuilder source = new();
 		source.AppendLine("// <auto-generated />");
@@ -812,15 +857,15 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 			indent++;
 		}
 
-		source.AppendLine($"{new string('\t', indent)}private {GetNewModifier(type, compilation)}static void __MessagePackCreatePreserve() => _ = new __MessagePackPreserve();");
+		source.AppendLine($"{new string('\t', indent)}private {GetNewModifier(type, compilation, pendingStubHosts)}static void __MessagePackCreatePreserve() => _ = new __MessagePackPreserve();");
 		source.AppendLine();
 		if (associatedStub)
 		{
-			source.AppendLine($"{new string('\t', indent)}partial class __MessagePackPreserve");
+			source.AppendLine($"{new string('\t', indent)}{GetNewModifier(type, compilation, pendingStubHosts)}partial class __MessagePackPreserve");
 		}
 		else
 		{
-			source.AppendLine($"{new string('\t', indent)}private sealed {GetNewModifier(type, compilation)}class __MessagePackPreserve");
+			source.AppendLine($"{new string('\t', indent)}private sealed {GetNewModifier(type, compilation, pendingStubHosts)}class __MessagePackPreserve");
 		}
 
 		source.AppendLine($"{new string('\t', indent)}{{");
@@ -942,17 +987,19 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 	/// <param name="modelsByType">Generated models keyed by type symbol.</param>
 	/// <param name="generatedModels">All generated models available to the compilation.</param>
 	/// <param name="marshalerInterface">The marshaler interface used to discover surrogate types.</param>
+	/// <param name="compilation">The current compilation.</param>
 	/// <returns>The fully qualified dependent type names.</returns>
 	private static List<string> CollectClosedTypeDependencyNames(
 		INamedTypeSymbol closedType,
 		Dictionary<ITypeSymbol, TypeDataModel> modelsByType,
 		IReadOnlyDictionary<ITypeSymbol, TypeDataModel> generatedModels,
-		INamedTypeSymbol? marshalerInterface)
+		INamedTypeSymbol? marshalerInterface,
+		Compilation compilation)
 	{
 		HashSet<string> names = new(StringComparer.Ordinal);
 		if (modelsByType.TryGetValue(closedType, out TypeDataModel? closedModel))
 		{
-			CollectDependencyTypeNames(closedModel, generatedModels, names, marshalerInterface);
+			CollectDependencyTypeNames(closedModel, generatedModels, names, marshalerInterface, compilation);
 		}
 
 		List<string> result = names.ToList();
@@ -969,6 +1016,7 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 	/// <param name="modelsByType">Generated models keyed by type symbol.</param>
 	/// <param name="generatedModels">All generated models available to the compilation.</param>
 	/// <param name="marshalerInterface">The marshaler interface used to discover surrogate types.</param>
+	/// <param name="compilation">The current compilation.</param>
 	/// <returns>The fully qualified dependent type names.</returns>
 	/// <remarks>
 	/// Open type parameters are omitted. A generated factory cannot pass an unannotated type parameter
@@ -981,20 +1029,21 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 		IReadOnlyList<INamedTypeSymbol> closedTypes,
 		Dictionary<ITypeSymbol, TypeDataModel> modelsByType,
 		IReadOnlyDictionary<ITypeSymbol, TypeDataModel> generatedModels,
-		INamedTypeSymbol? marshalerInterface)
+		INamedTypeSymbol? marshalerInterface,
+		Compilation compilation)
 	{
 		HashSet<string> names = new(StringComparer.Ordinal);
 		foreach (INamedTypeSymbol closedType in closedTypes)
 		{
 			if (modelsByType.TryGetValue(closedType, out TypeDataModel? closedModel))
 			{
-				CollectDependencyTypeNames(closedModel, generatedModels, names, marshalerInterface);
+				CollectDependencyTypeNames(closedModel, generatedModels, names, marshalerInterface, compilation);
 			}
 		}
 
 		if (modelsByType.TryGetValue(factoryHost, out TypeDataModel? hostModel))
 		{
-			CollectDependencyTypeNames(hostModel, generatedModels, names, marshalerInterface);
+			CollectDependencyTypeNames(hostModel, generatedModels, names, marshalerInterface, compilation);
 		}
 
 		List<string> result = names.ToList();
@@ -1009,25 +1058,26 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 	/// <param name="generatedModels">All generated models available to the compilation.</param>
 	/// <param name="names">The set that receives dependent type names.</param>
 	/// <param name="marshalerInterface">The marshaler interface used to discover surrogate types.</param>
-	private static void CollectDependencyTypeNames(TypeDataModel model, IReadOnlyDictionary<ITypeSymbol, TypeDataModel> generatedModels, HashSet<string> names, INamedTypeSymbol? marshalerInterface)
+	/// <param name="compilation">The current compilation.</param>
+	private static void CollectDependencyTypeNames(TypeDataModel model, IReadOnlyDictionary<ITypeSymbol, TypeDataModel> generatedModels, HashSet<string> names, INamedTypeSymbol? marshalerInterface, Compilation compilation)
 	{
 		foreach (DerivedTypeModel derivedType in model.DerivedTypes)
 		{
-			CollectTypeAndMembers(derivedType.Type, generatedModels, names, marshalerInterface);
+			CollectTypeAndMembers(derivedType.Type, generatedModels, names, marshalerInterface, compilation);
 		}
 
 		if (model is ObjectDataModel objectModel)
 		{
 			foreach (PropertyDataModel property in objectModel.Properties)
 			{
-				CollectTypeAndMembers(property.PropertyType, generatedModels, names, marshalerInterface);
+				CollectTypeAndMembers(property.PropertyType, generatedModels, names, marshalerInterface, compilation);
 			}
 
 			foreach (ConstructorDataModel constructor in objectModel.Constructors)
 			{
 				foreach (ParameterDataModel parameter in constructor.Parameters)
 				{
-					CollectTypeAndMembers(parameter.Parameter.Type, generatedModels, names, marshalerInterface);
+					CollectTypeAndMembers(parameter.Parameter.Type, generatedModels, names, marshalerInterface, compilation);
 				}
 			}
 		}
@@ -1035,20 +1085,20 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 		{
 			foreach (PropertyDataModel property in tupleModel.Elements)
 			{
-				CollectTypeAndMembers(property.PropertyType, generatedModels, names, marshalerInterface);
+				CollectTypeAndMembers(property.PropertyType, generatedModels, names, marshalerInterface, compilation);
 			}
 		}
 		else if (model is CSharpUnionDataModel unionModel)
 		{
 			foreach (UnionCaseDataModel unionCase in unionModel.UnionCases)
 			{
-				CollectTypeAndMembers(unionCase.Type, generatedModels, names, marshalerInterface);
+				CollectTypeAndMembers(unionCase.Type, generatedModels, names, marshalerInterface, compilation);
 			}
 		}
 
-		if (marshalerInterface is not null && TryGetMarshalerSurrogateType(model.Type, marshalerInterface) is ITypeSymbol surrogate)
+		if (marshalerInterface is not null && TryGetMarshalerSurrogateType(model.Type, marshalerInterface, compilation) is ITypeSymbol surrogate)
 		{
-			CollectTypeAndMembers(surrogate, generatedModels, names, marshalerInterface);
+			CollectTypeAndMembers(surrogate, generatedModels, names, marshalerInterface, compilation);
 		}
 	}
 
@@ -1059,8 +1109,9 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 	/// <param name="generatedModels">All generated models available to the compilation.</param>
 	/// <param name="names">The set that receives dependent type names.</param>
 	/// <param name="marshalerInterface">The marshaler interface used to discover surrogate types.</param>
-	private static void CollectTypeAndMembers(ITypeSymbol type, IReadOnlyDictionary<ITypeSymbol, TypeDataModel> generatedModels, HashSet<string> names, INamedTypeSymbol? marshalerInterface)
-		=> CollectTypeAndMembers(type, generatedModels, names, marshalerInterface, new HashSet<ITypeSymbol>(SymbolEqualityComparer.Default));
+	/// <param name="compilation">The current compilation.</param>
+	private static void CollectTypeAndMembers(ITypeSymbol type, IReadOnlyDictionary<ITypeSymbol, TypeDataModel> generatedModels, HashSet<string> names, INamedTypeSymbol? marshalerInterface, Compilation compilation)
+		=> CollectTypeAndMembers(type, generatedModels, names, marshalerInterface, compilation, new HashSet<ITypeSymbol>(SymbolEqualityComparer.Default));
 
 	/// <summary>
 	/// Adds generated object types reachable from <paramref name="type"/>, including array elements and generic arguments.
@@ -1069,8 +1120,9 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 	/// <param name="generatedModels">All generated models available to the compilation.</param>
 	/// <param name="names">The set that receives dependent type names.</param>
 	/// <param name="marshalerInterface">The marshaler interface used to discover surrogate types.</param>
+	/// <param name="compilation">The current compilation.</param>
 	/// <param name="visited">Types already inspected, used to break collection cycles.</param>
-	private static void CollectTypeAndMembers(ITypeSymbol type, IReadOnlyDictionary<ITypeSymbol, TypeDataModel> generatedModels, HashSet<string> names, INamedTypeSymbol? marshalerInterface, HashSet<ITypeSymbol> visited)
+	private static void CollectTypeAndMembers(ITypeSymbol type, IReadOnlyDictionary<ITypeSymbol, TypeDataModel> generatedModels, HashSet<string> names, INamedTypeSymbol? marshalerInterface, Compilation compilation, HashSet<ITypeSymbol> visited)
 	{
 		if (!visited.Add(type))
 		{
@@ -1079,13 +1131,13 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 
 		if (type is IArrayTypeSymbol arrayType)
 		{
-			CollectTypeAndMembers(arrayType.ElementType, generatedModels, names, marshalerInterface, visited);
+			CollectTypeAndMembers(arrayType.ElementType, generatedModels, names, marshalerInterface, compilation, visited);
 			return;
 		}
 
 		if (type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T, TypeArguments: [ITypeSymbol underlying] })
 		{
-			CollectTypeAndMembers(underlying, generatedModels, names, marshalerInterface, visited);
+			CollectTypeAndMembers(underlying, generatedModels, names, marshalerInterface, compilation, visited);
 			return;
 		}
 
@@ -1095,7 +1147,7 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 			{
 				foreach (ITypeSymbol argument in namedType.TypeArguments)
 				{
-					CollectTypeAndMembers(argument, generatedModels, names, marshalerInterface, visited);
+					CollectTypeAndMembers(argument, generatedModels, names, marshalerInterface, compilation, visited);
 				}
 			}
 
@@ -1112,56 +1164,29 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 				}
 				else if (model is EnumerableDataModel enumerableModel)
 				{
-					CollectTypeAndMembers(enumerableModel.ElementType, generatedModels, names, marshalerInterface, visited);
+					CollectTypeAndMembers(enumerableModel.ElementType, generatedModels, names, marshalerInterface, compilation, visited);
 				}
 				else if (model is DictionaryDataModel dictionaryModel)
 				{
-					CollectTypeAndMembers(dictionaryModel.KeyType, generatedModels, names, marshalerInterface, visited);
-					CollectTypeAndMembers(dictionaryModel.ValueType, generatedModels, names, marshalerInterface, visited);
+					CollectTypeAndMembers(dictionaryModel.KeyType, generatedModels, names, marshalerInterface, compilation, visited);
+					CollectTypeAndMembers(dictionaryModel.ValueType, generatedModels, names, marshalerInterface, compilation, visited);
 				}
 				else if (model is OptionalDataModel optionalModel)
 				{
-					CollectTypeAndMembers(optionalModel.ElementType, generatedModels, names, marshalerInterface, visited);
+					CollectTypeAndMembers(optionalModel.ElementType, generatedModels, names, marshalerInterface, compilation, visited);
 				}
 
 				foreach (DerivedTypeModel derivedType in model.DerivedTypes)
 				{
-					CollectTypeAndMembers(derivedType.Type, generatedModels, names, marshalerInterface, visited);
+					CollectTypeAndMembers(derivedType.Type, generatedModels, names, marshalerInterface, compilation, visited);
 				}
 			}
 
-			if (marshalerInterface is not null && TryGetMarshalerSurrogateType(namedType, marshalerInterface) is ITypeSymbol surrogate)
+			if (marshalerInterface is not null && TryGetMarshalerSurrogateType(namedType, marshalerInterface, compilation) is ITypeSymbol surrogate)
 			{
-				CollectTypeAndMembers(surrogate, generatedModels, names, marshalerInterface, visited);
+				CollectTypeAndMembers(surrogate, generatedModels, names, marshalerInterface, compilation, visited);
 			}
 		}
-	}
-
-	/// <summary>
-	/// Returns a <c>new</c> modifier when a nested generated type hides a private nested type on a containing base type.
-	/// </summary>
-	/// <param name="type">The type that will host the nested generated type.</param>
-	/// <param name="compilation">The current compilation.</param>
-	/// <returns><c>new </c> when hiding is visible to the compiler; otherwise an empty string.</returns>
-	private static string GetNewModifier(INamedTypeSymbol type, Compilation compilation)
-	{
-		for (INamedTypeSymbol? baseType = type.BaseType; baseType is not null && baseType.SpecialType != SpecialType.System_Object; baseType = baseType.BaseType)
-		{
-			if (!CanHostNestedFactory(baseType, compilation))
-			{
-				continue;
-			}
-
-			for (INamedTypeSymbol? containingType = type.ContainingType; containingType is not null; containingType = containingType.ContainingType)
-			{
-				if (SymbolEqualityComparer.Default.Equals(containingType, baseType))
-				{
-					return "new ";
-				}
-			}
-		}
-
-		return string.Empty;
 	}
 
 	/// <summary>
@@ -1289,7 +1314,7 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 		return false;
 	}
 
-	private static bool UsesArrayEncoding(TypeDataModel model, ReferenceSymbols referenceSymbols)
+	private static bool UsesArrayEncoding(TypeDataModel model, ReferenceSymbols referenceSymbols, IReadOnlyDictionary<ITypeSymbol, TypeDataModel> modelsByType)
 	{
 		if (model is TupleDataModel || IsSystemTupleType(model.Type))
 		{
@@ -1301,10 +1326,13 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 			return false;
 		}
 
-		// Match DetermineRuntimeArrayEncoding: any shaped property with [Key] selects array encoding,
-		// including getter-only members on union bases that have no deserializing constructor.
 		foreach (PropertyDataModel property in objectModel.Properties)
 		{
+			if (!IsSerializableObjectMember(property, objectModel, modelsByType, referenceSymbols))
+			{
+				continue;
+			}
+
 			if (HasKeyAttribute(property.PropertySymbol, referenceSymbols) ||
 				(property.BaseSymbol is not null && HasKeyAttribute(property.BaseSymbol, referenceSymbols)))
 			{
@@ -1368,7 +1396,7 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 		return false;
 	}
 
-	private static void IncludeMarshalerSurrogates(PolyTypeShapeSynthesis generator, INamedTypeSymbol? marshalerInterface)
+	private static void IncludeMarshalerSurrogates(PolyTypeShapeSynthesis generator, INamedTypeSymbol? marshalerInterface, Compilation compilation)
 	{
 		if (marshalerInterface is null)
 		{
@@ -1382,7 +1410,7 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 			added = false;
 			foreach (ITypeSymbol type in generator.GeneratedModels.Keys.ToArray())
 			{
-				if (TryGetMarshalerSurrogateType(type, marshalerInterface) is ITypeSymbol surrogate && included.Add(surrogate))
+				if (TryGetMarshalerSurrogateType(type, marshalerInterface, compilation) is ITypeSymbol surrogate && included.Add(surrogate))
 				{
 					generator.IncludeType(surrogate);
 					added = true;
@@ -1392,9 +1420,48 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 		while (added);
 	}
 
-	private static ITypeSymbol? TryGetMarshalerSurrogateType(ITypeSymbol type, INamedTypeSymbol marshalerInterface)
+	private static ITypeSymbol? TryGetMarshalerSurrogateType(ITypeSymbol type, INamedTypeSymbol marshalerInterface, Compilation compilation)
 	{
-		foreach (AttributeData attribute in type.GetAttributes())
+		if (TryGetMarshalerSurrogateTypeFromAttributes(type, type.GetAttributes(), marshalerInterface) is ITypeSymbol typeSurrogate)
+		{
+			return typeSurrogate;
+		}
+
+		foreach (AttributeData attribute in EnumerateTypeShapeExtensionAttributes(compilation))
+		{
+			if (attribute.ConstructorArguments is not [{ Kind: TypedConstantKind.Type, Value: ITypeSymbol targetType }])
+			{
+				continue;
+			}
+
+			bool matchesTarget = SymbolEqualityComparer.Default.Equals(targetType, type) ||
+				(targetType is INamedTypeSymbol { IsGenericType: true, IsDefinition: true } openTarget &&
+					type is INamedTypeSymbol namedType &&
+					SymbolEqualityComparer.Default.Equals(namedType.OriginalDefinition, openTarget));
+			if (!matchesTarget)
+			{
+				continue;
+			}
+
+			if (TryGetMarshalerSurrogateTypeFromAttributes(type, [attribute], marshalerInterface) is ITypeSymbol extensionSurrogate)
+			{
+				return extensionSurrogate;
+			}
+		}
+
+		return null;
+	}
+
+	/// <summary>
+	/// Reads a marshaler surrogate from the supplied attributes.
+	/// </summary>
+	/// <param name="type">The marshaled data type.</param>
+	/// <param name="attributes">The attributes to inspect.</param>
+	/// <param name="marshalerInterface">The marshaler interface.</param>
+	/// <returns>The surrogate type, or <see langword="null"/>.</returns>
+	private static ITypeSymbol? TryGetMarshalerSurrogateTypeFromAttributes(ITypeSymbol type, IEnumerable<AttributeData> attributes, INamedTypeSymbol marshalerInterface)
+	{
+		foreach (AttributeData attribute in attributes)
 		{
 			foreach (KeyValuePair<string, TypedConstant> namedArgument in attribute.NamedArguments)
 			{
@@ -1422,6 +1489,55 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 		}
 
 		return null;
+	}
+
+	/// <summary>
+	/// Adds types shaped through assembly-level <c>TypeShapeExtension</c> attributes.
+	/// </summary>
+	/// <param name="assembly">The assembly to inspect.</param>
+	/// <param name="shapeRoots">The collection that receives extension target types.</param>
+	private static void CollectTypeShapeExtensionRoots(IAssemblySymbol assembly, ICollection<ITypeSymbol> shapeRoots)
+	{
+		foreach (AttributeData attribute in assembly.GetAttributes())
+		{
+			if (attribute.AttributeClass?.Name != "TypeShapeExtensionAttribute" ||
+				attribute.AttributeClass.ContainingNamespace?.ToDisplayString() != "PolyType" ||
+				attribute.ConstructorArguments is not [{ Kind: TypedConstantKind.Type, Value: ITypeSymbol targetType }])
+			{
+				continue;
+			}
+
+			shapeRoots.Add(targetType);
+		}
+	}
+
+	/// <summary>
+	/// Enumerates assembly-level <c>TypeShapeExtension</c> attributes visible to <paramref name="compilation"/>.
+	/// </summary>
+	/// <param name="compilation">The current compilation.</param>
+	/// <returns>The matching attributes.</returns>
+	private static IEnumerable<AttributeData> EnumerateTypeShapeExtensionAttributes(Compilation compilation)
+	{
+		foreach (AttributeData attribute in compilation.Assembly.GetAttributes())
+		{
+			if (attribute.AttributeClass?.Name == "TypeShapeExtensionAttribute" &&
+				attribute.AttributeClass.ContainingNamespace?.ToDisplayString() == "PolyType")
+			{
+				yield return attribute;
+			}
+		}
+
+		foreach (IAssemblySymbol referencedAssembly in compilation.SourceModule.ReferencedAssemblySymbols)
+		{
+			foreach (AttributeData attribute in referencedAssembly.GetAttributes())
+			{
+				if (attribute.AttributeClass?.Name == "TypeShapeExtensionAttribute" &&
+					attribute.AttributeClass.ContainingNamespace?.ToDisplayString() == "PolyType")
+				{
+					yield return attribute;
+				}
+			}
+		}
 	}
 
 	private static INamedTypeSymbol CloseMarshalerType(INamedTypeSymbol marshalerType, ITypeSymbol targetType)
@@ -1593,26 +1709,39 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 	/// <param name="referenceSymbols">Known serialization attributes.</param>
 	/// <param name="assemblyEncodings">The assembly-level encoding request, or <see cref="FactoryEncodings.Default"/>.</param>
 	/// <param name="witnessEncodings">Witness-level encoding requests keyed by shaped type.</param>
+	/// <param name="explicitWitnessTypes">Types whose witnesses declared an explicit encoding attribute.</param>
+	/// <param name="modelsByType">Generated models keyed by type symbol.</param>
 	/// <returns>The map, array, or both encodings to emit.</returns>
 	private static FactoryEncodings ResolveFactoryEncodings(
 		INamedTypeSymbol type,
 		TypeDataModel model,
 		ReferenceSymbols referenceSymbols,
 		FactoryEncodings assemblyEncodings,
-		IReadOnlyDictionary<INamedTypeSymbol, FactoryEncodings> witnessEncodings)
+		IReadOnlyDictionary<INamedTypeSymbol, FactoryEncodings> witnessEncodings,
+		HashSet<INamedTypeSymbol> explicitWitnessTypes,
+		IReadOnlyDictionary<ITypeSymbol, TypeDataModel> modelsByType)
 	{
+		if (model is TupleDataModel || IsSystemTupleType(type))
+		{
+			return FactoryEncodings.Array;
+		}
+
+		if (!HasSerializableObjectMembers(model, referenceSymbols, modelsByType))
+		{
+			return FactoryEncodings.Map;
+		}
+
 		if (TryReadRequestedEncodings(type, out FactoryEncodings typeEncodings))
 		{
 			return typeEncodings == FactoryEncodings.Default
-				? GetNaturalEncodings(type, model, referenceSymbols)
+				? GetNaturalEncodings(type, model, referenceSymbols, modelsByType)
 				: typeEncodings;
 		}
 
-		if (witnessEncodings.TryGetValue(type, out FactoryEncodings witnessRequested))
+		if (witnessEncodings.TryGetValue(type, out FactoryEncodings witnessRequested) &&
+			(assemblyEncodings == FactoryEncodings.Default || explicitWitnessTypes.Contains(type)))
 		{
-			return witnessRequested == FactoryEncodings.Default
-				? GetNaturalEncodings(type, model, referenceSymbols)
-				: witnessRequested;
+			return witnessRequested;
 		}
 
 		if (assemblyEncodings != FactoryEncodings.Default)
@@ -1620,7 +1749,89 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 			return assemblyEncodings;
 		}
 
-		return GetNaturalEncodings(type, model, referenceSymbols);
+		return GetNaturalEncodings(type, model, referenceSymbols, modelsByType);
+	}
+
+	/// <summary>
+	/// Returns whether <paramref name="model"/> has members that participate in object serialization.
+	/// </summary>
+	/// <param name="model">The generated model.</param>
+	/// <param name="referenceSymbols">Known serialization attributes.</param>
+	/// <param name="modelsByType">Generated models keyed by type symbol.</param>
+	/// <returns><see langword="true"/> when the type has at least one serializable member.</returns>
+	private static bool HasSerializableObjectMembers(TypeDataModel model, ReferenceSymbols referenceSymbols, IReadOnlyDictionary<ITypeSymbol, TypeDataModel> modelsByType)
+	{
+		if (model is TupleDataModel or CSharpUnionDataModel)
+		{
+			return true;
+		}
+
+		if (model is not ObjectDataModel objectModel)
+		{
+			return false;
+		}
+
+		foreach (PropertyDataModel property in objectModel.Properties)
+		{
+			if (IsSerializableObjectMember(property, objectModel, modelsByType, referenceSymbols))
+			{
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/// <summary>
+	/// Returns whether <paramref name="property"/> participates in object serialization.
+	/// </summary>
+	/// <param name="property">The property to inspect.</param>
+	/// <param name="model">The declaring object model.</param>
+	/// <param name="modelsByType">Generated models keyed by type symbol.</param>
+	/// <param name="referenceSymbols">Known serialization attributes.</param>
+	/// <returns><see langword="true"/> when the member would be serialized or deserialized.</returns>
+	private static bool IsSerializableObjectMember(
+		PropertyDataModel property,
+		ObjectDataModel model,
+		IReadOnlyDictionary<ITypeSymbol, TypeDataModel> modelsByType,
+		ReferenceSymbols referenceSymbols)
+	{
+		if (SymbolEqualityComparer.Default.Equals(property.PropertyType, referenceSymbols.UnusedDataPacket))
+		{
+			return false;
+		}
+
+		if (property.IncludeSetter || ConstructorInitializes(model, property))
+		{
+			return true;
+		}
+
+		return property.IncludeGetter &&
+			modelsByType.TryGetValue(property.PropertyType, out TypeDataModel? propertyModel) &&
+			propertyModel is EnumerableDataModel or DictionaryDataModel;
+	}
+
+	/// <summary>
+	/// Returns whether a constructor parameter initializes <paramref name="property"/>.
+	/// </summary>
+	/// <param name="model">The declaring object model.</param>
+	/// <param name="property">The property to inspect.</param>
+	/// <returns><see langword="true"/> when a constructor argument maps to the property.</returns>
+	private static bool ConstructorInitializes(ObjectDataModel model, PropertyDataModel property)
+	{
+		foreach (ConstructorDataModel constructor in model.Constructors)
+		{
+			foreach (ParameterDataModel parameter in constructor.Parameters)
+			{
+				if (string.Equals(parameter.Parameter.Name, property.Name, StringComparison.OrdinalIgnoreCase) ||
+					(property.LogicalName is not null && string.Equals(parameter.Parameter.Name, property.LogicalName, StringComparison.OrdinalIgnoreCase)))
+				{
+					return true;
+				}
+			}
+		}
+
+		return false;
 	}
 
 	/// <summary>
@@ -1629,10 +1840,11 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 	/// <param name="type">The data type.</param>
 	/// <param name="model">The generated model for <paramref name="type"/>.</param>
 	/// <param name="referenceSymbols">Known serialization attributes.</param>
+	/// <param name="modelsByType">Generated models keyed by type symbol.</param>
 	/// <returns>The natural encoding.</returns>
-	private static FactoryEncodings GetNaturalEncodings(INamedTypeSymbol type, TypeDataModel model, ReferenceSymbols referenceSymbols)
+	private static FactoryEncodings GetNaturalEncodings(INamedTypeSymbol type, TypeDataModel model, ReferenceSymbols referenceSymbols, IReadOnlyDictionary<ITypeSymbol, TypeDataModel> modelsByType)
 	{
-		bool arrayEncoding = model is TupleDataModel || IsSystemTupleType(type) || UsesArrayEncoding(model, referenceSymbols);
+		bool arrayEncoding = model is TupleDataModel || IsSystemTupleType(type) || UsesArrayEncoding(model, referenceSymbols, modelsByType);
 		return arrayEncoding ? FactoryEncodings.Array : FactoryEncodings.Map;
 	}
 
@@ -1667,10 +1879,16 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 	/// </summary>
 	/// <param name="compilation">The current compilation.</param>
 	/// <param name="referenceSymbols">Known serialization attributes.</param>
+	/// <param name="modelsByType">Generated models keyed by type symbol.</param>
+	/// <param name="marshalerInterface">The marshaler interface used to discover surrogate types.</param>
+	/// <param name="explicitWitnessTypes">Receives types whose witnesses declared an explicit encoding attribute.</param>
 	/// <returns>The requested encodings keyed by shaped type.</returns>
 	private static Dictionary<INamedTypeSymbol, FactoryEncodings> CollectWitnessEncodings(
 		Compilation compilation,
-		ReferenceSymbols referenceSymbols)
+		ReferenceSymbols referenceSymbols,
+		IReadOnlyDictionary<ITypeSymbol, TypeDataModel> modelsByType,
+		INamedTypeSymbol? marshalerInterface,
+		HashSet<INamedTypeSymbol> explicitWitnessTypes)
 	{
 		Dictionary<INamedTypeSymbol, FactoryEncodings> encodings = new(SymbolEqualityComparer.Default);
 		foreach (INamedTypeSymbol witness in CollectWitnessTypes(compilation, referenceSymbols))
@@ -1678,11 +1896,16 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 			bool witnessHasEncoding = TryReadRequestedEncodings(witness, out FactoryEncodings witnessEncodings);
 			if (!witnessHasEncoding)
 			{
-				continue;
+				witnessEncodings = FactoryEncodings.Default;
 			}
 
 			foreach (AttributeData attribute in witness.GetAttributes())
 			{
+				if (SymbolEqualityComparer.Default.Equals(attribute.AttributeClass, referenceSymbols.GenerateShapeAttribute))
+				{
+					continue;
+				}
+
 				if (SymbolEqualityComparer.Default.Equals(attribute.AttributeClass, referenceSymbols.GenerateShapeForAttribute) &&
 					attribute.ConstructorArguments is [{ Kind: TypedConstantKind.Primitive, Value: string pattern }] &&
 					pattern.Length > 0)
@@ -1692,7 +1915,7 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 						if (declaredType is not { IsGenericType: true, IsDefinition: true } &&
 							IsMatch(declaredType.ToDisplayString(QualifiedNameOnlyFormat), pattern))
 						{
-							RecordWitnessEncoding(encodings, declaredType, witnessEncodings);
+							RecordWitnessEncodingsForShape(encodings, declaredType, witnessEncodings, witnessHasEncoding, modelsByType, referenceSymbols, marshalerInterface, compilation, explicitWitnessTypes);
 						}
 					}
 
@@ -1700,16 +1923,93 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 				}
 
 				ITypeSymbol? shapedType = GetShapedType(attribute, witness, referenceSymbols);
-				if (shapedType is not INamedTypeSymbol namedType || namedType.ContainsGenericParameters())
+				if (shapedType is null || shapedType.ContainsGenericParameters())
 				{
 					continue;
 				}
 
-				RecordWitnessEncoding(encodings, namedType, witnessEncodings);
+				RecordWitnessEncodingsForShape(encodings, shapedType, witnessEncodings, witnessHasEncoding, modelsByType, referenceSymbols, marshalerInterface, compilation, explicitWitnessTypes);
 			}
 		}
 
 		return encodings;
+	}
+
+	/// <summary>
+	/// Applies a witness encoding request to every reachable object type of a shaped root.
+	/// </summary>
+	/// <param name="encodings">The encoding map to update.</param>
+	/// <param name="shapedType">The witness shape root, which may be an array or other wrapper.</param>
+	/// <param name="requested">The witness encoding request, including <see cref="FactoryEncodings.Default"/>.</param>
+	/// <param name="witnessHasEncoding">Whether the witness declared an explicit encoding attribute.</param>
+	/// <param name="modelsByType">Generated models keyed by type symbol.</param>
+	/// <param name="referenceSymbols">Known serialization attributes.</param>
+	/// <param name="marshalerInterface">The marshaler interface used to discover surrogate types.</param>
+	/// <param name="compilation">The current compilation.</param>
+	/// <param name="explicitWitnessTypes">Receives types whose witnesses declared an explicit encoding attribute.</param>
+	private static void RecordWitnessEncodingsForShape(
+		Dictionary<INamedTypeSymbol, FactoryEncodings> encodings,
+		ITypeSymbol shapedType,
+		FactoryEncodings requested,
+		bool witnessHasEncoding,
+		IReadOnlyDictionary<ITypeSymbol, TypeDataModel> modelsByType,
+		ReferenceSymbols referenceSymbols,
+		INamedTypeSymbol? marshalerInterface,
+		Compilation compilation,
+		HashSet<INamedTypeSymbol> explicitWitnessTypes)
+	{
+		HashSet<string> names = new(StringComparer.Ordinal);
+		CollectTypeAndMembers(shapedType, modelsByType, names, marshalerInterface, compilation);
+		foreach (KeyValuePair<ITypeSymbol, TypeDataModel> pair in modelsByType)
+		{
+			if (pair.Key is not INamedTypeSymbol namedType || namedType.ContainsGenericParameters())
+			{
+				continue;
+			}
+
+			if (pair.Value is not (ObjectDataModel or TupleDataModel or CSharpUnionDataModel))
+			{
+				continue;
+			}
+
+			string typeName = namedType.GetFullyQualifiedName();
+			if (!names.Contains(typeName) && !(namedType.SpecialType == SpecialType.System_Object && names.Contains("object")))
+			{
+				continue;
+			}
+
+			FactoryEncodings effective = requested == FactoryEncodings.Default
+				? ResolveNaturalOrForcedEncodings(namedType, pair.Value, referenceSymbols, modelsByType)
+				: requested;
+			RecordWitnessEncoding(encodings, namedType, effective);
+			if (witnessHasEncoding)
+			{
+				explicitWitnessTypes.Add(namedType);
+			}
+		}
+	}
+
+	/// <summary>
+	/// Resolves the encoding a type uses when no map or array opt-in applies.
+	/// </summary>
+	/// <param name="type">The data type.</param>
+	/// <param name="model">The generated model for <paramref name="type"/>.</param>
+	/// <param name="referenceSymbols">Known serialization attributes.</param>
+	/// <param name="modelsByType">Generated models keyed by type symbol.</param>
+	/// <returns>The forced or natural encoding.</returns>
+	private static FactoryEncodings ResolveNaturalOrForcedEncodings(INamedTypeSymbol type, TypeDataModel model, ReferenceSymbols referenceSymbols, IReadOnlyDictionary<ITypeSymbol, TypeDataModel> modelsByType)
+	{
+		if (model is TupleDataModel || IsSystemTupleType(type))
+		{
+			return FactoryEncodings.Array;
+		}
+
+		if (!HasSerializableObjectMembers(model, referenceSymbols, modelsByType))
+		{
+			return FactoryEncodings.Map;
+		}
+
+		return GetNaturalEncodings(type, model, referenceSymbols, modelsByType);
 	}
 
 	/// <summary>

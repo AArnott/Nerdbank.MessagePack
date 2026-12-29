@@ -188,7 +188,6 @@ public class ObjectEncodingAnalyzer : DiagnosticAnalyzer
 	{
 		string name = assembly.Identity.Name;
 		return name is "mscorlib" or "netstandard" or "System" or "WindowsBase" ||
-			name.StartsWith("System.", StringComparison.Ordinal) ||
-			name.StartsWith("Microsoft.", StringComparison.Ordinal);
+			name.StartsWith("System.", StringComparison.Ordinal);
 	}
 }
