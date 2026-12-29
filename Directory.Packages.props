@@ -28,8 +28,8 @@
     <PackageVersion Include="Microsoft.CodeAnalysis.Analyzers" Version="$(RoslynVersion)" />
     <PackageVersion Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" Version="5.6.0" />
     <PackageVersion Include="Microsoft.CodeCoverage.MSBuild" Version="18.12.0" />
-    <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="10.0.14" />
-    <PackageVersion Include="Microsoft.Extensions.Hosting" Version="10.0.14" />
+    <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="10.0.16" />
+    <PackageVersion Include="Microsoft.Extensions.Hosting" Version="10.0.16" />
     <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="$(RoslynVersion)" />
     <PackageVersion Include="Microsoft.CodeAnalysis.CSharp.CodeFix.Testing" Version="1.1.4" />
     <PackageVersion Include="Microsoft.CodeAnalysis.CSharp.Workspaces" Version="$(RoslynVersion)" />
@@ -46,7 +46,7 @@
     <PackageVersion Include="PolyType.Roslyn" Version="$(PolyTypeUnstableVersion)" />
     <PackageVersion Include="PolyType.TestCases" Version="$(PolyTypeUnstableVersion)" />
     <PackageVersion Include="System.IO.Pipelines" Version="10.0.16" />
-    <PackageVersion Include="System.Memory.Data" Version="10.0.14" />
+    <PackageVersion Include="System.Memory.Data" Version="10.0.16" />
     <PackageVersion Include="System.Security.Cryptography.Pkcs" Version="11.0.0" />
     <PackageVersion Include="TUnit" Version="1.95.10" />
     <PackageVersion Include="TUnit.Engine" Version="1.95.10" />
@@ -59,7 +59,7 @@
          so that as someone references the .NET Standard version and then runs against the .NET build, they don't get an older
          dependency than they were expecting or needlessly bring in an 11.0 assembly to a 10.0 runtime. -->
     <PackageVersion Include="Microsoft.Bcl.HashCode" Version="6.0.0" />
-    <PackageVersion Include="System.Collections.Immutable" Version="10.0.14" />
+    <PackageVersion Include="System.Collections.Immutable" Version="10.0.16" />
     <PackageVersion Include="System.Text.Json" Version="10.0.16" />
   </ItemGroup>
   <ItemGroup Condition="'$(IsAnalyzerProject)'=='true'">
@@ -69,7 +69,7 @@
     <PackageVersion Update="Microsoft.CodeAnalysis.CSharp.Workspaces" Version="$(RoslynVersionForAnalyzers)" />
   </ItemGroup>
   <ItemGroup Condition="'$(IsTestProject)'=='true' or '$(MSBuildProjectName)'=='Benchmarks'">
-    <PackageVersion Update="System.Collections.Immutable" Version="10.0.14" />
+    <PackageVersion Update="System.Collections.Immutable" Version="10.0.16" />
     <PackageVersion Update="System.IO.Pipelines" Version="11.0.1" />
     <PackageVersion Update="System.Text.Json" Version="11.0.1" />
   </ItemGroup>
