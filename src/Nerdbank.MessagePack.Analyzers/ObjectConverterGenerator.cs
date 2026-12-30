@@ -119,6 +119,20 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 		IncludeMarshalerSurrogates(generator, marshalerInterface, compilation);
 
 		Dictionary<INamedTypeSymbol, (bool Factory, bool Preserve)> needed = new(SymbolEqualityComparer.Default);
+		foreach (ITypeSymbol shapeRoot in shapeRoots)
+		{
+			if (shapeRoot is INamedTypeSymbol namedRoot && namedRoot.IsGenericType && namedRoot.ContainsGenericParameters())
+			{
+				INamedTypeSymbol host = namedRoot.OriginalDefinition;
+				if (CanHostNestedFactory(host, compilation))
+				{
+					needed[host] = needed.TryGetValue(host, out (bool Factory, bool Preserve) existing)
+						? (true, existing.Preserve)
+						: (true, false);
+				}
+			}
+		}
+
 		foreach (TypeDataModel model in generator.GeneratedModels.Values)
 		{
 			if (model.Type.TypeKind is TypeKind.Error)
@@ -126,7 +140,7 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 				continue;
 			}
 
-			if (model is not (ObjectDataModel or TupleDataModel or CSharpUnionDataModel) ||
+			if (!IsObjectConverterModel(model, compilation) ||
 				HasCustomConverter(model.Type, referenceSymbols) ||
 				model.Type is not INamedTypeSymbol namedType)
 			{
@@ -362,7 +376,7 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 				needsObjectFactory = true;
 			}
 
-			if (model is not (ObjectDataModel or TupleDataModel or CSharpUnionDataModel))
+			if (!IsObjectConverterModel(model, compilation))
 			{
 				continue;
 			}
@@ -387,7 +401,20 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 			types.Add(("object", "System.Object", FactoryEncodings.Map, null));
 		}
 
-		if (types.Count == 0)
+		List<INamedTypeSymbol> genericFactoryHosts = CollectGenericFactoryHosts(generator.GeneratedModels, referenceSymbols, compilation);
+		foreach (ITypeSymbol shapeRoot in shapeRoots)
+		{
+			if (shapeRoot is INamedTypeSymbol namedRoot && namedRoot.IsGenericType && namedRoot.ContainsGenericParameters())
+			{
+				INamedTypeSymbol host = namedRoot.OriginalDefinition;
+				if (CanHostNestedFactory(host, compilation) && !genericFactoryHosts.Contains(host))
+				{
+					genericFactoryHosts.Add(host);
+				}
+			}
+		}
+
+		if (types.Count == 0 && genericFactoryHosts.Count == 0)
 		{
 			return;
 		}
@@ -411,6 +438,7 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 		source.AppendLine("	/// <remarks>");
 		source.AppendLine("	/// This table reports compiled encodings without referencing generated converter factories,");
 		source.AppendLine("	/// so a JIT serializer can reject an unsupported encoding without instantiating those factories.");
+		source.AppendLine("	/// Lookups compare runtime type identity keys so unrelated table entries are not loaded.");
 		source.AppendLine("	/// </remarks>");
 		source.AppendLine($"	internal static class {encodingsTypeName}");
 		source.AppendLine("	{");
@@ -430,12 +458,7 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 		source.AppendLine();
 		for (int i = 0; i < types.Count; i++)
 		{
-			source.AppendLine($"			if (dataType == typeof({types[i].TypeName}))");
-			source.AppendLine("			{");
-			source.AppendLine($"				encodings = ObjectEncoding.{types[i].Encodings};");
-			source.AppendLine("				return true;");
-			source.AppendLine("			}");
-			source.AppendLine();
+			AppendEncodingLookup(source, types[i].Type, types[i].Encodings);
 		}
 
 		source.AppendLine("			encodings = default;");
@@ -458,9 +481,15 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 			source.AppendLine();
 			source.AppendLine($"		public global::Nerdbank.MessagePack.ObjectEncoding Encodings => global::Nerdbank.MessagePack.ObjectEncoding.{types[i].Encodings};");
 			source.AppendLine();
-			source.AppendLine("		public object? Create(object visitor, object objectShape)");
+
+			// Preserve dependencies after Instance is assigned so a cyclic factory graph cannot observe a null singleton.
+			source.AppendLine($"		static {GetFactoryTypeName(generatedSuffix, i)}()");
 			source.AppendLine("		{");
 			AppendFactoryPreservationCalls(source, "			", factoryDependencies, factoryBindings);
+			source.AppendLine("		}");
+			source.AppendLine();
+			source.AppendLine("		public object? Create(object visitor, object objectShape)");
+			source.AppendLine("		{");
 			AppendFactoryCreateReturn(source, "			", types[i].TypeName, types[i].Encodings, qualified: false);
 			source.AppendLine("		}");
 			source.AppendLine("	}");
@@ -503,16 +532,17 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 				continue;
 			}
 
-			string factoryTypeName = factoryHost.GetFullyQualifiedName();
-			FactoryEncodings hostEncodings = UnionClosedTypeEncodings(closedTypesByHost[factoryHost], types);
-			if (hostEncodings == FactoryEncodings.Default && modelsByType.TryGetValue(factoryHost, out TypeDataModel? hostModel))
+			EmitNestedFactory(context, factoryHost, closedTypesByHost.TryGetValue(factoryHost, out List<INamedTypeSymbol>? closedTypes) ? closedTypes : [], types, modelsByType, generator.GeneratedModels, marshalerInterface, compilation, referenceSymbols, assemblyEncodings, witnessEncodings, explicitWitnessTypes, factoryBindings, pendingStubHosts);
+		}
+
+		foreach (INamedTypeSymbol factoryHost in genericFactoryHosts)
+		{
+			if (!emittedFactoryDefinitions.Add(factoryHost))
 			{
-				hostEncodings = ResolveFactoryEncodings(factoryHost, hostModel, referenceSymbols, assemblyEncodings, witnessEncodings, explicitWitnessTypes, modelsByType);
+				continue;
 			}
 
-			context.AddSource(
-				GetGeneratedHintName("Nerdbank.MessagePack.NestedFactory.", factoryHost),
-				SourceText.From(GenerateNestedFactory(factoryHost, factoryTypeName, hostEncodings, CollectDependencyTypeNames(factoryHost, closedTypesByHost[factoryHost], modelsByType, generator.GeneratedModels, marshalerInterface, compilation), factoryBindings, compilation, pendingStubHosts), Encoding.UTF8));
+			EmitNestedFactory(context, factoryHost, [], types, modelsByType, generator.GeneratedModels, marshalerInterface, compilation, referenceSymbols, assemblyEncodings, witnessEncodings, explicitWitnessTypes, factoryBindings, pendingStubHosts);
 		}
 
 		foreach (INamedTypeSymbol witness in CollectWitnessTypes(compilation, referenceSymbols))
@@ -748,9 +778,13 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 			source.AppendLine($"{new string('\t', indent + 1)}/// <inheritdoc/>");
 		}
 
-		source.AppendLine($"{new string('\t', indent + 1)}public object? Create(object visitor, object objectShape)");
+		source.AppendLine($"{new string('\t', indent + 1)}public __MessagePackFactory()");
 		source.AppendLine($"{new string('\t', indent + 1)}{{");
 		AppendFactoryPreservationCalls(source, new string('\t', indent + 2), dependencyTypeNames, factoryBindings);
+		source.AppendLine($"{new string('\t', indent + 1)}}}");
+		source.AppendLine();
+		source.AppendLine($"{new string('\t', indent + 1)}public object? Create(object visitor, object objectShape)");
+		source.AppendLine($"{new string('\t', indent + 1)}{{");
 		AppendFactoryCreateReturn(source, new string('\t', indent + 2), typeName, encodings, qualified: true);
 		source.AppendLine($"{new string('\t', indent + 1)}}}");
 		source.AppendLine($"{new string('\t', indent)}}}");
@@ -1199,7 +1233,7 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 
 			if (generatedModels.TryGetValue(namedType, out TypeDataModel? model))
 			{
-				if (model is ObjectDataModel or TupleDataModel or CSharpUnionDataModel && !namedType.ContainsGenericParameters())
+				if (IsObjectConverterModel(model, compilation) && !namedType.ContainsGenericParameters())
 				{
 					names.Add(namedType.GetFullyQualifiedName());
 				}
@@ -1526,9 +1560,7 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 	private static bool ShouldScanReferencedAssembly(IAssemblySymbol assembly)
 	{
 		string name = assembly.Identity.Name;
-		return name is not ("Nerdbank.MessagePack" or "PolyType" or "mscorlib" or "netstandard" or "System.Runtime") &&
-			!name.StartsWith("System.", StringComparison.Ordinal) &&
-			!name.StartsWith("Microsoft.", StringComparison.Ordinal);
+		return name is not ("Nerdbank.MessagePack" or "PolyType" or "mscorlib" or "netstandard");
 	}
 
 	private static bool ImplementsShapeable(INamedTypeSymbol type, INamedTypeSymbol shapeableInterface)
@@ -2116,7 +2148,7 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 		{
 			foreach (ParameterDataModel parameter in constructor.Parameters)
 			{
-				if (ParameterMatchesProperty(parameter, property))
+				if (ParameterMatchesProperty(constructor, parameter, property, model))
 				{
 					return true;
 				}
@@ -2260,7 +2292,7 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 				continue;
 			}
 
-			if (pair.Value is not (ObjectDataModel or TupleDataModel or CSharpUnionDataModel))
+			if (!IsObjectConverterModel(pair.Value, compilation))
 			{
 				continue;
 			}
@@ -2484,53 +2516,23 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 	}
 
 	/// <summary>
-	/// Gets the constructor parameter name used for property matching.
-	/// </summary>
-	/// <param name="parameter">The constructor parameter.</param>
-	/// <returns>The <c>ParameterShape</c> name when one is declared; otherwise the CLR parameter name.</returns>
-	private static string GetEffectiveParameterName(ParameterDataModel parameter)
-	{
-		foreach (AttributeData attribute in parameter.Parameter.GetAttributes())
-		{
-			if (attribute.AttributeClass?.Name is not "ParameterShapeAttribute")
-			{
-				continue;
-			}
-
-			foreach (KeyValuePair<string, TypedConstant> namedArgument in attribute.NamedArguments)
-			{
-				if (namedArgument.Key == "Name" && namedArgument.Value.Value is string name && name.Length > 0)
-				{
-					return name;
-				}
-			}
-		}
-
-		return parameter.Parameter.Name;
-	}
-
-	/// <summary>
 	/// Returns whether a constructor parameter matches a property using PolyType and runtime name precedence.
 	/// </summary>
+	/// <param name="constructor">The constructor that declares <paramref name="parameter"/>.</param>
 	/// <param name="parameter">The constructor parameter.</param>
 	/// <param name="property">The candidate property.</param>
+	/// <param name="model">The declaring object model.</param>
 	/// <returns><see langword="true"/> when the parameter can initialize the property.</returns>
-	private static bool ParameterMatchesProperty(ParameterDataModel parameter, PropertyDataModel property)
+	private static bool ParameterMatchesProperty(ConstructorDataModel constructor, ParameterDataModel parameter, PropertyDataModel property, ObjectDataModel model)
 	{
-		return NameMatchesProperty(GetEffectiveParameterName(parameter), property) ||
-			NameMatchesProperty(parameter.Parameter.Name, property);
-	}
+		List<(PropertyDataModel Property, string ShapeName)> properties = [];
+		foreach (PropertyDataModel candidate in model.Properties)
+		{
+			properties.Add((candidate, candidate.LogicalName ?? candidate.Name));
+		}
 
-	/// <summary>
-	/// Returns whether a constructor parameter name matches a property name.
-	/// </summary>
-	/// <param name="parameterName">The parameter name to match.</param>
-	/// <param name="property">The candidate property.</param>
-	/// <returns><see langword="true"/> when the names match.</returns>
-	private static bool NameMatchesProperty(string parameterName, PropertyDataModel property)
-	{
-		return string.Equals(parameterName, property.Name, StringComparison.OrdinalIgnoreCase) ||
-			(property.LogicalName is not null && string.Equals(parameterName, property.LogicalName, StringComparison.OrdinalIgnoreCase));
+		PropertyDataModel matched = ConstructorParameterMapper.FindProperty(constructor.Constructor, parameter.Parameter, properties);
+		return matched.PropertySymbol is not null && string.Equals(matched.Name, property.Name, StringComparison.Ordinal) && SymbolEqualityComparer.Default.Equals(matched.PropertyType, property.PropertyType);
 	}
 
 	/// <summary>
@@ -2575,6 +2577,217 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 		}
 
 		return false;
+	}
+
+	/// <summary>
+	/// Returns whether <paramref name="model"/> needs a generated object converter factory.
+	/// </summary>
+	/// <param name="model">The generated type model.</param>
+	/// <param name="compilation">The compilation that produced <paramref name="model"/>.</param>
+	/// <returns><see langword="true"/> for objects, tuples, unions, and explicit <c>Kind = None</c> shapes.</returns>
+	private static bool IsObjectConverterModel(TypeDataModel model, Compilation compilation) =>
+		model is ObjectDataModel or TupleDataModel or CSharpUnionDataModel || IsExplicitNoneObjectShape(model, compilation);
+
+	/// <summary>
+	/// Returns whether <paramref name="model"/> is an empty object shape produced by <c>Kind = None</c>.
+	/// </summary>
+	/// <param name="model">The generated type model.</param>
+	/// <param name="compilation">The compilation that produced <paramref name="model"/>.</param>
+	/// <returns><see langword="true"/> when PolyType emitted an empty object shape for a user type.</returns>
+	private static bool IsExplicitNoneObjectShape(TypeDataModel model, Compilation compilation)
+	{
+		if (model.GetType() != typeof(TypeDataModel) || model.Type is not INamedTypeSymbol namedType)
+		{
+			return false;
+		}
+
+		if (namedType.TypeKind is not (TypeKind.Class or TypeKind.Struct or TypeKind.Interface) ||
+			namedType.SpecialType != SpecialType.None)
+		{
+			return false;
+		}
+
+		if (namedType is { Name: "UnusedDataPacket", ContainingNamespace: { } ns } && ns.ToDisplayString() == "Nerdbank.MessagePack")
+		{
+			return false;
+		}
+
+		KnownSymbols knownSymbols = new(compilation);
+		if (knownSymbols.IsScalarType(namedType) ||
+			knownSymbols.ExceptionType?.IsAssignableFrom(namedType) is true ||
+			knownSymbols.TaskType?.IsAssignableFrom(namedType) is true ||
+			knownSymbols.MemberInfoType?.IsAssignableFrom(namedType) is true)
+		{
+			return false;
+		}
+
+		return true;
+	}
+
+	/// <summary>
+	/// Collects open generic hosts that need a nested factory even when no closed instantiation is a shape root.
+	/// </summary>
+	/// <param name="generatedModels">All generated models available to the compilation.</param>
+	/// <param name="referenceSymbols">Known serialization attributes.</param>
+	/// <param name="compilation">The current compilation.</param>
+	/// <returns>The generic factory hosts declared in this compilation.</returns>
+	private static List<INamedTypeSymbol> CollectGenericFactoryHosts(IReadOnlyDictionary<ITypeSymbol, TypeDataModel> generatedModels, ReferenceSymbols referenceSymbols, Compilation compilation)
+	{
+		HashSet<INamedTypeSymbol> hosts = new(SymbolEqualityComparer.Default);
+		foreach (TypeDataModel model in generatedModels.Values)
+		{
+			if (!IsObjectConverterModel(model, compilation) ||
+				HasCustomConverter(model.Type, referenceSymbols) ||
+				model.Type is not INamedTypeSymbol namedType)
+			{
+				continue;
+			}
+
+			INamedTypeSymbol host = namedType.OriginalDefinition;
+			if (host.IsGenericType && host.ContainingAssembly is not null &&
+				SymbolEqualityComparer.Default.Equals(host.ContainingAssembly, compilation.Assembly) &&
+				CanHostNestedFactory(host, compilation))
+			{
+				hosts.Add(host);
+			}
+		}
+
+		List<INamedTypeSymbol> result = [.. hosts];
+		result.Sort(static (left, right) => string.CompareOrdinal(left.ToDisplayString(), right.ToDisplayString()));
+		return result;
+	}
+
+	/// <summary>
+	/// Emits the nested factory for one host type.
+	/// </summary>
+	private static void EmitNestedFactory(
+		SourceProductionContext context,
+		INamedTypeSymbol factoryHost,
+		IReadOnlyList<INamedTypeSymbol> closedTypes,
+		List<(string TypeName, string SwitchKey, FactoryEncodings Encodings, INamedTypeSymbol? Type)> types,
+		Dictionary<ITypeSymbol, TypeDataModel> modelsByType,
+		IReadOnlyDictionary<ITypeSymbol, TypeDataModel> generatedModels,
+		INamedTypeSymbol? marshalerInterface,
+		Compilation compilation,
+		ReferenceSymbols referenceSymbols,
+		FactoryEncodings assemblyEncodings,
+		IReadOnlyDictionary<INamedTypeSymbol, FactoryEncodings> witnessEncodings,
+		HashSet<INamedTypeSymbol> explicitWitnessTypes,
+		IReadOnlyDictionary<string, FactoryBinding> factoryBindings,
+		IReadOnlyCollection<INamedTypeSymbol> pendingStubHosts)
+	{
+		string factoryTypeName = factoryHost.GetFullyQualifiedName();
+		FactoryEncodings hostEncodings = UnionClosedTypeEncodings(closedTypes, types);
+		if (hostEncodings == FactoryEncodings.Default && modelsByType.TryGetValue(factoryHost, out TypeDataModel? hostModel))
+		{
+			hostEncodings = ResolveFactoryEncodings(factoryHost, hostModel, referenceSymbols, assemblyEncodings, witnessEncodings, explicitWitnessTypes, modelsByType);
+		}
+
+		if (hostEncodings == FactoryEncodings.Default)
+		{
+			hostEncodings = factoryHost.ContainsGenericParameters() ? FactoryEncodings.Both : FactoryEncodings.Map;
+		}
+
+		context.AddSource(
+			GetGeneratedHintName("Nerdbank.MessagePack.NestedFactory.", factoryHost),
+			SourceText.From(GenerateNestedFactory(factoryHost, factoryTypeName, hostEncodings, CollectDependencyTypeNames(factoryHost, closedTypes, modelsByType, generatedModels, marshalerInterface, compilation), factoryBindings, compilation, pendingStubHosts), Encoding.UTF8));
+	}
+
+	/// <summary>
+	/// Appends an encoding-table lookup that does not evaluate <c>typeof</c> for unrelated entries.
+	/// </summary>
+	/// <param name="source">The generated source builder.</param>
+	/// <param name="type">The closed data type, or <see langword="null"/> for <see cref="object"/>.</param>
+	/// <param name="encodings">The compiled encodings.</param>
+	private static void AppendEncodingLookup(StringBuilder source, INamedTypeSymbol? type, FactoryEncodings encodings)
+	{
+		source.Append("			if (");
+		AppendTypeIdentityMatch(source, "dataType", type);
+		source.AppendLine(")");
+		source.AppendLine("			{");
+		source.AppendLine($"				encodings = ObjectEncoding.{encodings};");
+		source.AppendLine("				return true;");
+		source.AppendLine("			}");
+		source.AppendLine();
+	}
+
+	/// <summary>
+	/// Appends a runtime type-identity comparison for <paramref name="type"/>.
+	/// </summary>
+	/// <param name="source">The generated source builder.</param>
+	/// <param name="expression">The runtime <see cref="Type"/> expression.</param>
+	/// <param name="type">The type to match, or <see langword="null"/> for <see cref="object"/>.</param>
+	private static void AppendTypeIdentityMatch(StringBuilder source, string expression, ITypeSymbol? type)
+	{
+		if (type is null || type.SpecialType == SpecialType.System_Object)
+		{
+			source.Append(expression);
+			source.Append(".FullName == \"System.Object\"");
+			return;
+		}
+
+		if (type is IArrayTypeSymbol arrayType)
+		{
+			source.Append(expression);
+			source.Append(".IsArray && ");
+			source.Append(expression);
+			source.Append(".GetArrayRank() == ");
+			source.Append(arrayType.Rank);
+			source.Append(" && ");
+			AppendTypeIdentityMatch(source, expression + ".GetElementType()!", arrayType.ElementType);
+			return;
+		}
+
+		if (type is INamedTypeSymbol namedType && namedType.IsGenericType && !namedType.IsUnboundGenericType && namedType.TypeArguments.Length > 0)
+		{
+			source.Append(expression);
+			source.Append(".IsGenericType && !");
+			source.Append(expression);
+			source.Append(".IsGenericTypeDefinition && ");
+			source.Append(expression);
+			source.Append(".GetGenericTypeDefinition().FullName == \"");
+			source.Append(GetRuntimeDefinitionName(namedType));
+			source.Append("\" && ");
+			source.Append(expression);
+			source.Append(".Assembly.GetName().Name == \"");
+			source.Append(namedType.ContainingAssembly.Identity.Name);
+			source.Append('"');
+			for (int i = 0; i < namedType.TypeArguments.Length; i++)
+			{
+				source.Append(" && ");
+				AppendTypeIdentityMatch(source, expression + ".GenericTypeArguments[" + i + "]", namedType.TypeArguments[i]);
+			}
+
+			return;
+		}
+
+		source.Append(expression);
+		source.Append(".FullName == \"");
+		source.Append(GetRuntimeTypeName(type).Replace("\"", "\\\""));
+		source.Append('"');
+		if (type.ContainingAssembly is not null)
+		{
+			source.Append(" && ");
+			source.Append(expression);
+			source.Append(".Assembly.GetName().Name == \"");
+			source.Append(type.ContainingAssembly.Identity.Name);
+			source.Append('"');
+		}
+	}
+
+	/// <summary>
+	/// Gets the runtime full name of a generic type definition, including nested types.
+	/// </summary>
+	/// <param name="type">The generic type.</param>
+	/// <returns>The runtime definition name.</returns>
+	private static string GetRuntimeDefinitionName(INamedTypeSymbol type)
+	{
+		string name = type.ContainingType is not null
+			? GetRuntimeDefinitionName(type.ContainingType) + "+" + type.MetadataName
+			: type.ContainingNamespace is { IsGlobalNamespace: false } containingNamespace
+				? containingNamespace.ToDisplayString() + "." + type.MetadataName
+				: type.MetadataName;
+		return name;
 	}
 
 	/// <summary>

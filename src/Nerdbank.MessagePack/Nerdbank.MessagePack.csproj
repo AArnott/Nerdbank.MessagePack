@@ -125,10 +125,8 @@ Also features an automatic structural equality API.</PackageDescription>
       <Analyzer Include="%(AnalyzerAssembly.Identity)" />
     </ItemGroup>
   </Target>
-  <Target Name="BuildFactoryStubTool" Condition="'$(TargetFramework)'=='net10.0'">
-    <Exec Command="dotnet restore &quot;$(MSBuildThisFileDirectory)..\Nerdbank.MessagePack.FactoryStubs\Nerdbank.MessagePack.FactoryStubs.csproj&quot;" Condition="!Exists('$(RepoRootPath)obj/src/Nerdbank.MessagePack.FactoryStubs/project.assets.json')" />
-    <MSBuild Projects="..\Nerdbank.MessagePack.FactoryStubs\Nerdbank.MessagePack.FactoryStubs.csproj" Targets="Build" Properties="Configuration=$(Configuration);TargetFramework=net8.0" RemoveProperties="RuntimeIdentifier;RuntimeIdentifiers;SelfContained;PublishAot;NativeAOT;PublishTrimmed" />
-  </Target>
+  <Import Project="..\..\tools\BuildFactoryStubTool.targets" Condition="'$(TargetFramework)'=='net10.0'" />
+  <Target Name="BuildFactoryStubTool" DependsOnTargets="BuildMessagePackFactoryStubTool" Condition="'$(TargetFramework)'=='net10.0'" />
   <Target Name="PackAnalyzers" DependsOnTargets="ResolveProjectReferences;DebugSymbolsProjectOutputGroup;BuildFactoryStubTool" Condition="'$(TargetFramework)'=='net10.0'">
     <ItemGroup>
       <TfmSpecificPackageFile Include="%(AnalyzerAssembly.Identity)" PackagePath="analyzers\cs\" />

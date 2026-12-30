@@ -409,7 +409,7 @@ public class ObjectConverterGeneratorTests
 		Assert.DoesNotContain("BuildMapObjectConverter<global::Sample.ExternalPerson>", source);
 		Assert.Contains("ObjectEncoding.Array", source);
 		Assert.Contains("internal static class ObjectConverterEncodings_WitnessArray", source);
-		Assert.Contains("typeof(global::Sample.ExternalPerson)", source);
+		Assert.Contains("dataType.FullName == \"Sample.ExternalPerson\"", source);
 		Assert.Contains("encodings = ObjectEncoding.Array;", source);
 		Assert.DoesNotContain("GeneratedMessagePackObjectEncodingAttribute", source);
 	}
@@ -469,7 +469,8 @@ public class ObjectConverterGeneratorTests
 		int encodingsStart = source.IndexOf("internal static bool TryGet(Type dataType, out ObjectEncoding encodings)", StringComparison.Ordinal);
 		int encodingsEnd = source.IndexOf("internal sealed class Factory_Consumer_0", encodingsStart, StringComparison.Ordinal);
 		string encodingsLookup = source[encodingsStart..encodingsEnd];
-		Assert.Contains("typeof(global::Sample.MapPerson)", encodingsLookup);
+		Assert.Contains("dataType.FullName == \"Sample.MapPerson\"", encodingsLookup);
+		Assert.DoesNotContain("typeof(global::Sample.MapPerson)", encodingsLookup);
 		Assert.DoesNotContain("Factory_Consumer_0", encodingsLookup);
 		Assert.DoesNotContain("BuildMapObjectConverter", encodingsLookup);
 		Assert.DoesNotContain("BuildArrayObjectConverter", encodingsLookup);
@@ -541,7 +542,7 @@ public class ObjectConverterGeneratorTests
 			""";
 
 		string generated = await GenerateAsync(source, "TupleConsumer");
-		Assert.Contains("typeof((int Left, string Right))", generated);
+		Assert.Contains("GetGenericTypeDefinition().FullName == \"System.ValueTuple`2\"", generated);
 		Assert.Contains("encodings = ObjectEncoding.Array;", generated);
 		Assert.DoesNotContain("encodings = ObjectEncoding.Map;", generated);
 	}
@@ -710,9 +711,9 @@ public class ObjectConverterGeneratorTests
 			""";
 
 		string generated = await GenerateAsync(source, "NestedWitnessConsumer");
-		Assert.Contains("if (dataType == typeof(global::Outer))", generated);
-		Assert.Contains("if (dataType == typeof(global::Inner))", generated);
-		int innerIndex = generated.IndexOf("if (dataType == typeof(global::Inner))", StringComparison.Ordinal);
+		Assert.Contains("dataType.FullName == \"Outer\"", generated);
+		Assert.Contains("dataType.FullName == \"Inner\"", generated);
+		int innerIndex = generated.IndexOf("dataType.FullName == \"Inner\"", StringComparison.Ordinal);
 		int innerBlockEnd = generated.IndexOf("return true;", innerIndex, StringComparison.Ordinal);
 		Assert.True(innerBlockEnd > innerIndex);
 		Assert.Contains("encodings = ObjectEncoding.Both;", generated[innerIndex..innerBlockEnd]);
@@ -736,7 +737,7 @@ public class ObjectConverterGeneratorTests
 			""";
 
 		string generated = await GenerateAsync(source, "GetterOnlyArrayConsumer");
-		Assert.Contains("typeof(global::MixedArrayKeys)", generated);
+		Assert.Contains("dataType.FullName == \"MixedArrayKeys\"", generated);
 		Assert.Contains("encodings = ObjectEncoding.Map;", generated);
 		Assert.DoesNotContain("encodings = ObjectEncoding.Array;", generated);
 	}
@@ -759,7 +760,7 @@ public class ObjectConverterGeneratorTests
 			""";
 
 		string generated = await GenerateAsync(source, "GetterOnlyConsumer");
-		Assert.Contains("typeof(global::MixedKeys)", generated);
+		Assert.Contains("dataType.FullName == \"MixedKeys\"", generated);
 		Assert.Contains("encodings = ObjectEncoding.Map;", generated);
 		Assert.DoesNotContain("encodings = ObjectEncoding.Array;", generated);
 	}
@@ -780,7 +781,7 @@ public class ObjectConverterGeneratorTests
 			""";
 
 		string generated = await GenerateAsync(source, "ObjectMemberConsumer");
-		Assert.Contains("typeof(object)", generated);
+		Assert.Contains("dataType.FullName == \"System.Object\"", generated);
 		Assert.Contains("encodings = ObjectEncoding.Map;", generated);
 	}
 
@@ -851,7 +852,7 @@ public class ObjectConverterGeneratorTests
 			""";
 
 		string generated = await GenerateAsync(source, "ParameterShapeConsumer");
-		Assert.Contains("typeof(global::ParameterShapePerson)", generated);
+		Assert.Contains("dataType.FullName == \"ParameterShapePerson\"", generated);
 		Assert.Contains("encodings = ObjectEncoding.Array;", generated);
 	}
 
@@ -897,7 +898,7 @@ public class ObjectConverterGeneratorTests
 			""";
 
 		string generated = await GenerateAsync(source, "CustomCollectionConsumer");
-		Assert.Contains("typeof(global::CustomCollectionPerson)", generated);
+		Assert.Contains("dataType.FullName == \"CustomCollectionPerson\"", generated);
 		Assert.Contains("encodings = ObjectEncoding.Map;", generated);
 		Assert.DoesNotContain("encodings = ObjectEncoding.Array;", generated);
 	}
@@ -928,7 +929,7 @@ public class ObjectConverterGeneratorTests
 			"PatternConsumer",
 			referencedCompilation: library);
 
-		Assert.Contains("typeof(global::Models.Person)", generated);
+		Assert.Contains("dataType.FullName == \"Models.Person\"", generated);
 		Assert.Contains("BuildMapObjectConverter<global::Models.Person>", generated);
 	}
 
@@ -974,7 +975,7 @@ public class ObjectConverterGeneratorTests
 			""";
 
 		string generated = await GenerateAsync(source, "DataContractConsumer");
-		Assert.Contains("typeof(global::ContractPerson)", generated);
+		Assert.Contains("dataType.FullName == \"ContractPerson\"", generated);
 		Assert.Contains("encodings = ObjectEncoding.Map;", generated);
 		Assert.DoesNotContain("encodings = ObjectEncoding.Array;", generated);
 	}
@@ -998,7 +999,7 @@ public class ObjectConverterGeneratorTests
 			""";
 
 		string generated = await GenerateAsync(source, "RuntimeCollectionConsumer");
-		Assert.Contains("typeof(global::CollectionPerson)", generated);
+		Assert.Contains("dataType.FullName == \"CollectionPerson\"", generated);
 		Assert.Contains("encodings = ObjectEncoding.Both;", generated);
 	}
 
@@ -1027,7 +1028,7 @@ public class ObjectConverterGeneratorTests
 			""";
 
 		string generated = await GenerateAsync(source, "ConstructorShapeConsumer");
-		Assert.Contains("typeof(global::ConstructorShapePerson)", generated);
+		Assert.Contains("dataType.FullName == \"ConstructorShapePerson\"", generated);
 		Assert.Contains("encodings = ObjectEncoding.Map;", generated);
 		Assert.DoesNotContain("encodings = ObjectEncoding.Array;", generated);
 	}
@@ -1050,8 +1051,169 @@ public class ObjectConverterGeneratorTests
 			""";
 
 		string generated = await GenerateAsync(source, "ParameterShapeFallbackConsumer");
-		Assert.Contains("typeof(global::ParameterShapePerson)", generated);
+		Assert.Contains("dataType.FullName == \"ParameterShapePerson\"", generated);
 		Assert.Contains("encodings = ObjectEncoding.Array;", generated);
+	}
+
+	[Test]
+	public async Task OpenGenericHostEmitsFactoryWithoutClosedShapeRoot()
+	{
+		const string source = """
+			using PolyType;
+
+			[GenerateShape]
+			public partial class Box<T>
+			{
+				public T? Value { get; set; }
+			}
+			""";
+
+		string generated = await GenerateAsync(source, "OpenGenericOnlyConsumer");
+		string stubs = FactoryStubEmitter.Emit(await CreateCompilationAsync(source, "OpenGenericOnlyConsumer"));
+		Assert.Contains("partial class Box<T>", generated);
+		Assert.Contains("__MessagePackFactory", generated);
+		Assert.Contains("AssociatedTypeShape(typeof(global::Box<>.__MessagePackFactory)", stubs);
+	}
+
+	[Test]
+	public async Task CamelCaseConstructorSelectionMatchesPolyType()
+	{
+		const string source = """
+			using Nerdbank.MessagePack;
+			using PolyType;
+
+			[GenerateShape]
+			public partial class CamelPerson
+			{
+				public CamelPerson()
+				{
+				}
+
+				public CamelPerson(int id) => this.Id = id;
+
+				[Key(0)]
+				public int Id { get; }
+			}
+			""";
+
+		(string messagePack, string polyType) = await GenerateBothAsync(source, "CamelCaseConsumer");
+		Assert.Contains("encodings = ObjectEncoding.Array;", messagePack);
+		Assert.Contains("CamelPerson", polyType);
+	}
+
+	[Test]
+	public async Task ExplicitKindNoneEmitsEmptyMapFactory()
+	{
+		const string source = """
+			using Nerdbank.MessagePack;
+			using PolyType;
+
+			[GenerateShape(Kind = TypeShapeKind.None)]
+			public partial class EmptyKeyed
+			{
+				[Key(0)]
+				public int Id { get; set; }
+			}
+			""";
+
+		(string messagePack, string polyType) = await GenerateBothAsync(source, "KindNoneConsumer");
+		Assert.Contains("BuildMapObjectConverter<global::EmptyKeyed>", messagePack);
+		Assert.DoesNotContain("BuildArrayObjectConverter<global::EmptyKeyed>", messagePack);
+		Assert.Contains("EmptyKeyed", polyType);
+	}
+
+	[Test]
+	public async Task DerivedGenericUnificationMatchesPolyType()
+	{
+		const string source = """
+			using PolyType;
+
+			[GenerateShape]
+			[DerivedTypeShape(typeof(Wrapped<>), Tag = 1)]
+			public partial class Base<T>
+			{
+				public T? Value { get; set; }
+			}
+
+			[GenerateShape]
+			public partial class Wrapped<T> : Base<System.Collections.Generic.List<T>>
+			{
+			}
+
+			[GenerateShapeFor<Base<System.Collections.Generic.List<int>>>]
+			public partial class Witness;
+			""";
+
+		(string messagePack, string polyType) = await GenerateBothAsync(source, "DerivedUnifyConsumer");
+		Assert.Contains("Wrapped<int>", polyType);
+		Assert.DoesNotContain("Wrapped<System.Collections.Generic.List<int>>", messagePack);
+		Assert.Contains("Wrapped<int>", messagePack);
+	}
+
+	[Test]
+	public async Task ParameterShapeNameMapsOneMember()
+	{
+		const string source = """
+			using Nerdbank.MessagePack;
+			using PolyType;
+
+			[GenerateShape]
+			public partial class ParameterShapeExclusive
+			{
+				public ParameterShapeExclusive([ParameterShape(Name = "Other")] int id) => this.Other = id;
+
+				public int Other { get; set; }
+
+				[Key(0)]
+				public int Id { get; }
+			}
+			""";
+
+		string generated = await GenerateAsync(source, "ParameterShapeExclusiveConsumer");
+		Assert.Contains("encodings = ObjectEncoding.Map;", generated);
+		Assert.DoesNotContain("encodings = ObjectEncoding.Array;", generated);
+	}
+
+	[Test]
+	public async Task PatternExpansionIncludesMicrosoftNamedAssembly()
+	{
+		const string librarySource = """
+			namespace Microsoft.SampleModels
+			{
+				public class ExternalPerson
+				{
+					public string? Name { get; set; }
+				}
+			}
+			""";
+		const string consumerSource = """
+			using PolyType;
+
+			[GenerateShapeFor("Microsoft.SampleModels.*")]
+			public partial class Witness;
+			""";
+
+		CSharpCompilation library = await CreateCompilationAsync(librarySource, "Microsoft.SampleModels", includeLibrary: false);
+		string generated = await GenerateAsync(consumerSource, "MicrosoftPatternConsumer", referencedCompilation: library);
+		Assert.Contains("Microsoft.SampleModels.ExternalPerson", generated);
+	}
+
+	private static async Task<(string MessagePack, string PolyType)> GenerateBothAsync(string source, string assemblyName)
+	{
+		string messagePack = await GenerateAsync(source, assemblyName);
+		CSharpCompilation compilation = await CreateCompilationAsync(source, assemblyName);
+		CSharpParseOptions parseOptions = CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.Preview);
+		GeneratorDriver driver = CSharpGeneratorDriver.Create(
+			[new PolyTypeSourceGenerator::PolyType.SourceGenerator.PolyTypeGenerator().AsSourceGenerator()],
+			parseOptions: parseOptions)
+			.RunGenerators(compilation);
+		StringBuilder polyType = new();
+		foreach (GeneratedSourceResult generatedSource in driver.GetRunResult().Results.SelectMany(static result => result.GeneratedSources))
+		{
+			polyType.AppendLine(generatedSource.SourceText.ToString());
+		}
+
+		return (messagePack, polyType.ToString());
 	}
 
 	private static async Task<string> GenerateAsync(string source, string assemblyName, bool includeLibrary = true, CSharpCompilation? referencedCompilation = null)

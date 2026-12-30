@@ -680,4 +680,26 @@ public class KeyAttributeUseAnalyzerTests
 
 		await VerifyCS.VerifyAnalyzerAsync(source);
 	}
+
+	[Test]
+	public async Task ParameterShapeNameDoesNotAlsoInitializeClrNamedMember()
+	{
+		string source = /* lang=c#-test */ """
+			using PolyType;
+			using Nerdbank.MessagePack;
+
+			[GenerateShape]
+			public partial class MyType
+			{
+				public MyType([ParameterShape(Name = "Other")] int id) => this.Other = id;
+
+				public int Other { get; set; }
+
+				[{|NBMsgPack002:Key(0)|}]
+				public int Id { get; }
+			}
+			""";
+
+		await VerifyCS.VerifyAnalyzerAsync(source);
+	}
 }

@@ -126,7 +126,7 @@ public class KeyAttributeUseAnalyzer : DiagnosticAnalyzer
 	{
 		ITypeSymbol typeSymbol = (ITypeSymbol)context.Symbol;
 		IMethodSymbol? deserializingConstructor = this.GetDeserializingConstructor(typeSymbol as INamedTypeSymbol, referenceSymbols);
-		ImmutableHashSet<string> ctorParameterNames = this.GetConstructorParameterNames(deserializingConstructor);
+		ImmutableHashSet<ISymbol> initializedMembers = this.GetConstructorInitializedMembers(deserializingConstructor, typeSymbol as INamedTypeSymbol);
 
 		bool? keyAttributeApplied = null;
 		Dictionary<int, ISymbol>? keysAssigned = null;
@@ -145,7 +145,7 @@ public class KeyAttributeUseAnalyzer : DiagnosticAnalyzer
 					}
 
 					AttributeData? keyAttribute = memberSymbol.FindAttributes(referenceSymbols.KeyAttribute).FirstOrDefault();
-					if (!this.IsMemberSerialized(memberSymbol, ctorParameterNames, referenceSymbols, declaringTypeHasDataContract))
+					if (!this.IsMemberSerialized(memberSymbol, initializedMembers, referenceSymbols, declaringTypeHasDataContract))
 					{
 						if (keyAttribute is not null)
 						{
@@ -210,9 +210,9 @@ public class KeyAttributeUseAnalyzer : DiagnosticAnalyzer
 		}
 	}
 
-	private bool IsMemberSerialized(ISymbol member, ImmutableHashSet<string> ctorParameterNames, ReferenceSymbols referenceSymbols, bool containingTypeHasDataContract)
+	private bool IsMemberSerialized(ISymbol member, ImmutableHashSet<ISymbol> initializedMembers, ReferenceSymbols referenceSymbols, bool containingTypeHasDataContract)
 	{
-		bool isReadOnly = !this.ConstructorInitializesMember(member, ctorParameterNames) && member switch
+		bool isReadOnly = !this.ConstructorInitializesMember(member, initializedMembers) && member switch
 		{
 			IPropertySymbol p => p.IsReadOnly,
 			IFieldSymbol f => f.IsReadOnly,
@@ -280,84 +280,47 @@ public class KeyAttributeUseAnalyzer : DiagnosticAnalyzer
 	}
 
 	/// <summary>
-	/// Collects constructor parameter names used for property matching, honoring <c>ParameterShape.Name</c>.
+	/// Collects the members initialized by constructor parameters, using runtime name precedence.
 	/// </summary>
 	/// <param name="constructor">The deserializing constructor, if any.</param>
-	/// <returns>The effective parameter names.</returns>
-	private ImmutableHashSet<string> GetConstructorParameterNames(IMethodSymbol? constructor)
+	/// <param name="typeSymbol">The declaring type.</param>
+	/// <returns>The members initialized by the constructor.</returns>
+	private ImmutableHashSet<ISymbol> GetConstructorInitializedMembers(IMethodSymbol? constructor, INamedTypeSymbol? typeSymbol)
 	{
-		if (constructor is null)
+		if (constructor is null || typeSymbol is null)
 		{
-			return ImmutableHashSet<string>.Empty;
+			return ImmutableHashSet<ISymbol>.Empty;
 		}
 
-		ImmutableHashSet<string>.Builder names = ImmutableHashSet.CreateBuilder<string>(StringComparer.OrdinalIgnoreCase);
+		List<(ISymbol Member, string ShapeName)> members = [];
+		foreach (ISymbol member in typeSymbol.GetMembers())
+		{
+			if (member is IPropertySymbol or IFieldSymbol && !member.IsStatic)
+			{
+				members.Add((member, ConstructorParameterMapper.GetMemberShapeName(member)));
+			}
+		}
+
+		ImmutableHashSet<ISymbol>.Builder initialized = ImmutableHashSet.CreateBuilder<ISymbol>(SymbolEqualityComparer.Default);
 		foreach (IParameterSymbol parameter in constructor.Parameters)
 		{
-			names.Add(parameter.Name);
-			names.Add(this.GetEffectiveParameterName(parameter));
+			if (ConstructorParameterMapper.FindProperty(constructor, parameter, members) is { } matched)
+			{
+				initialized.Add(matched);
+			}
 		}
 
-		return names.ToImmutable();
+		return initialized.ToImmutable();
 	}
 
 	/// <summary>
 	/// Returns whether a constructor parameter initializes <paramref name="member"/>.
 	/// </summary>
 	/// <param name="member">The member to inspect.</param>
-	/// <param name="ctorParameterNames">The constructor parameter names, including CLR and <c>ParameterShape</c> names.</param>
+	/// <param name="initializedMembers">The members uniquely mapped from constructor parameters.</param>
 	/// <returns><see langword="true"/> when a constructor argument maps to the member.</returns>
-	private bool ConstructorInitializesMember(ISymbol member, ImmutableHashSet<string> ctorParameterNames)
-	{
-		if (ctorParameterNames.Contains(member.Name))
-		{
-			return true;
-		}
-
-		foreach (AttributeData attribute in member.GetAttributes())
-		{
-			if (attribute.AttributeClass?.Name is not "PropertyShapeAttribute")
-			{
-				continue;
-			}
-
-			foreach (KeyValuePair<string, TypedConstant> namedArgument in attribute.NamedArguments)
-			{
-				if (namedArgument.Key == "Name" && namedArgument.Value.Value is string name && name.Length > 0 && ctorParameterNames.Contains(name))
-				{
-					return true;
-				}
-			}
-		}
-
-		return false;
-	}
-
-	/// <summary>
-	/// Gets the constructor parameter name used for property matching.
-	/// </summary>
-	/// <param name="parameter">The constructor parameter.</param>
-	/// <returns>The <c>ParameterShape</c> name when one is declared; otherwise the CLR parameter name.</returns>
-	private string GetEffectiveParameterName(IParameterSymbol parameter)
-	{
-		foreach (AttributeData attribute in parameter.GetAttributes())
-		{
-			if (attribute.AttributeClass?.Name is not "ParameterShapeAttribute")
-			{
-				continue;
-			}
-
-			foreach (KeyValuePair<string, TypedConstant> namedArgument in attribute.NamedArguments)
-			{
-				if (namedArgument.Key == "Name" && namedArgument.Value.Value is string name && name.Length > 0)
-				{
-					return name;
-				}
-			}
-		}
-
-		return parameter.Name;
-	}
+	private bool ConstructorInitializesMember(ISymbol member, ImmutableHashSet<ISymbol> initializedMembers) =>
+		initializedMembers.Contains(member);
 
 	/// <summary>
 	/// Gets the custom converter type declared on <paramref name="symbol"/>, if any.

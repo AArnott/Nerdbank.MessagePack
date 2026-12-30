@@ -254,12 +254,6 @@ internal partial class StandardVisitor
 			return false;
 		}
 
-		if (property.PropertyType is not (IEnumerableTypeShape { ConstructionStrategy: CollectionConstructionStrategy.Mutable } or
-			IDictionaryTypeShape { ConstructionStrategy: CollectionConstructionStrategy.Mutable }))
-		{
-			return false;
-		}
-
 		ConverterResult converter = this.GetConverterForMemberOrParameter(property.PropertyType, property.AttributeProvider);
 		if (converter.Value is not { } converterInstance)
 		{
@@ -578,7 +572,8 @@ internal partial class StandardVisitor
 		private static ObjectEncoding ReadCompiledEncodings<T>(Assembly? providerAssembly)
 		{
 			ObjectEncoding compiled = ReadGeneratedEncodings(typeof(T));
-			if (TryGetGeneratedEncodings(typeof(T).Assembly, typeof(T), out ObjectEncoding typeAssemblyEncodings))
+			if (compiled == ObjectEncoding.Default &&
+				TryGetGeneratedEncodings(typeof(T).Assembly, typeof(T), out ObjectEncoding typeAssemblyEncodings))
 			{
 				compiled |= typeAssemblyEncodings;
 			}
@@ -755,7 +750,16 @@ internal partial class StandardVisitor
 				return owner.VisitConstructor_MapHelperEmptyCtor(constructorShape, inputs, constructorShape.GetDefaultConstructor());
 			}
 
-			var spanDictContent = new KeyValuePair<ReadOnlyMemory<byte>, DeserializableProperty<TArgumentState>>[inputs.ParameterMapping.Parameters.Count];
+			int parameterCount = 0;
+			foreach ((IParameterShape parameter, IPropertyShape? _) in inputs.ParameterMapping.Parameters)
+			{
+				if (parameter.ParameterType.Type != typeof(UnusedDataPacket))
+				{
+					parameterCount++;
+				}
+			}
+
+			var spanDictContent = new KeyValuePair<ReadOnlyMemory<byte>, DeserializableProperty<TArgumentState>>[parameterCount];
 			if (owner.VisitConstructor_TryPerParameterMap(
 				constructorShape,
 				inputs,

@@ -4,6 +4,7 @@
 using System.Collections.Immutable;
 using System.Linq;
 using System.Reflection;
+using PolyType;
 using PolyType.Roslyn;
 
 namespace Nerdbank.MessagePack.Analyzers;
@@ -70,7 +71,12 @@ internal class PolyTypeShapeSynthesis : TypeDataModelGenerator
 				continue;
 			}
 
-			derivedType = CloseDerivedType(type, derivedType);
+			if (!TryCloseDerivedType(this.KnownSymbols.Compilation, type, derivedType, out ITypeSymbol? closedDerivedType))
+			{
+				continue;
+			}
+
+			derivedType = closedDerivedType;
 			string name = derivedType.Name;
 			int tag = index;
 			bool isTagSpecified = false;
@@ -298,30 +304,27 @@ internal class PolyTypeShapeSynthesis : TypeDataModelGenerator
 	/// <summary>
 	/// Closes an open generic derived type against a closed generic base, matching PolyType's parser.
 	/// </summary>
+	/// <param name="compilation">The compilation used for constraint checks.</param>
 	/// <param name="baseType">The union base type.</param>
 	/// <param name="derivedType">The derived type declared on <paramref name="baseType"/>.</param>
-	/// <returns>The closed derived type when it can be constructed; otherwise <paramref name="derivedType"/>.</returns>
-	private static ITypeSymbol CloseDerivedType(ITypeSymbol baseType, ITypeSymbol derivedType)
+	/// <param name="closedDerivedType">Receives the closed derived type when resolution succeeds.</param>
+	/// <returns><see langword="true"/> when the derived type can be used for this base.</returns>
+	private static bool TryCloseDerivedType(Compilation compilation, ITypeSymbol baseType, ITypeSymbol derivedType, out ITypeSymbol closedDerivedType)
 	{
 		if (derivedType is INamedTypeSymbol { IsUnboundGenericType: true } unboundDerived)
 		{
-			derivedType = unboundDerived.OriginalDefinition;
+			if (OpenGenericDerivedTypeResolver.TryResolve(compilation, unboundDerived, baseType, out INamedTypeSymbol? resolvedType))
+			{
+				closedDerivedType = resolvedType;
+				return true;
+			}
+
+			closedDerivedType = derivedType;
+			return false;
 		}
 
-		if (baseType is INamedTypeSymbol { IsGenericType: true, IsDefinition: false } closedBase &&
-			derivedType is INamedTypeSymbol { IsGenericType: true, IsDefinition: true } openDerived &&
-			openDerived.TypeParameters.Length == closedBase.TypeArguments.Length)
-		{
-			try
-			{
-				return openDerived.Construct(closedBase.TypeArguments.ToArray());
-			}
-			catch (ArgumentException)
-			{
-			}
-		}
-
-		return derivedType;
+		closedDerivedType = derivedType;
+		return true;
 	}
 
 	/// <summary>
@@ -476,6 +479,7 @@ internal class PolyTypeShapeSynthesis : TypeDataModelGenerator
 
 			kind = rawKind switch
 			{
+				0 => TypeDataKind.None,
 				1 => TypeDataKind.Object,
 				2 => TypeDataKind.Enum,
 				3 => TypeDataKind.Optional,
@@ -486,10 +490,7 @@ internal class PolyTypeShapeSynthesis : TypeDataModelGenerator
 				_ => TypeDataKind.None,
 			};
 
-			// Kind=None means "no explicit shape". UnusedDataPacket uses that so PolyType
-			// does not invent a public contract, but MessagePack still serializes the packet
-			// as an object and NativeAOT needs the generated factory.
-			return rawKind is 1 or 2 or 3 or 4 or 5 or 7 or 8;
+			return rawKind is 0 or 1 or 2 or 3 or 4 or 5 or 7 or 8;
 		}
 
 		return false;
@@ -542,7 +543,7 @@ internal class PolyTypeShapeSynthesis : TypeDataModelGenerator
 	}
 
 	/// <summary>
-	/// Compares constructor parameter and property keys using symbol equality for types and ordinal names.
+	/// Compares constructor parameter and property keys using symbol equality for types and PolyType's camel-case names.
 	/// </summary>
 	private sealed class ConstructorParameterComparer : IEqualityComparer<(ITypeSymbol Type, string Name)>
 	{
@@ -553,10 +554,10 @@ internal class PolyTypeShapeSynthesis : TypeDataModelGenerator
 
 		/// <inheritdoc/>
 		public bool Equals((ITypeSymbol Type, string Name) x, (ITypeSymbol Type, string Name) y) =>
-			SymbolEqualityComparer.Default.Equals(x.Type, y.Type) && string.Equals(x.Name, y.Name, StringComparison.Ordinal);
+			SymbolEqualityComparer.Default.Equals(x.Type, y.Type) && CommonHelpers.CamelCaseInvariantComparer.Instance.Equals(x.Name, y.Name);
 
 		/// <inheritdoc/>
 		public int GetHashCode((ITypeSymbol Type, string Name) obj) =>
-			unchecked((SymbolEqualityComparer.Default.GetHashCode(obj.Type) * 397) ^ obj.Name.GetHashCode());
+			unchecked((SymbolEqualityComparer.Default.GetHashCode(obj.Type) * 397) ^ CommonHelpers.CamelCaseInvariantComparer.Instance.GetHashCode(obj.Name));
 	}
 }

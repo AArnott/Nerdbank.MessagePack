@@ -73,6 +73,16 @@ internal partial class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc, IGene
 		// JIT runtimes skip factory preservation and instantiation, then build the requested converter directly
 		// after consulting lightweight generated encoding metadata so NativeAOT encoding limits still apply.
 		ConverterResult converter;
+		if (!DynamicCodeSupported)
+		{
+			GeneratedObjectConverterFacts.PreserveFactoriesForConstruction(objectShape);
+			GeneratedObjectConverterFacts.PreserveFactory<T>();
+			if (GeneratedObjectConverterFacts.TryCreateFactoryFromAssociatedShape(objectShape) is IGeneratedObjectConverterFactory associatedFactory)
+			{
+				GeneratedObjectConverterCache<T>.Register(associatedFactory);
+			}
+		}
+
 		bool arrayEncoding = this.UseArrayEncoding(objectShape);
 		if (DynamicCodeSupported)
 		{
@@ -925,6 +935,11 @@ internal partial class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc, IGene
 		Dictionary<string, IParameterShape> parametersByKey = new(StringComparer.Ordinal);
 		foreach ((IParameterShape parameter, IPropertyShape? matchingProperty) in inputs.ParameterMapping.Parameters)
 		{
+			if (parameter.ParameterType.Type == typeof(UnusedDataPacket))
+			{
+				continue;
+			}
+
 			object parameterResult = parameter.Accept(this, constructorShape)!;
 			if (parameterResult is ConverterResult converterResult && converterResult.TryPrepareFailPath(parameter, out ConverterResult? failureResult))
 			{
