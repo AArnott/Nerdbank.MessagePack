@@ -145,9 +145,12 @@ internal static class HardwareAccelerated
 		switch (spanConstructorKind)
 		{
 			case SpanConstructorKind.Array:
-				return (TEnumerable)(object)Array.Empty<TElement>();
+				// Reinterpret rather than cast: TEnumerable is known to be TElement[], and a cast is costly in shared generic code.
+				TElement[] array = Array.Empty<TElement>();
+				return Unsafe.As<TElement[], TEnumerable>(ref array);
 			case SpanConstructorKind.List:
-				return (TEnumerable)(object)new List<TElement>();
+				List<TElement> list = new();
+				return Unsafe.As<List<TElement>, TEnumerable>(ref list);
 			case SpanConstructorKind.ReadOnlyMemory:
 				ReadOnlyMemory<TElement> rom = ReadOnlyMemory<TElement>.Empty;
 				return Unsafe.As<ReadOnlyMemory<TElement>, TEnumerable>(ref rom)!;

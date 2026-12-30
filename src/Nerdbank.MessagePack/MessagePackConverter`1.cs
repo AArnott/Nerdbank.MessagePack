@@ -39,6 +39,16 @@ public abstract class MessagePackConverter<T> : MessagePackConverter, IMessagePa
 	internal override Type DataType => typeof(T);
 
 	/// <summary>
+	/// Gets a value indicating whether <see cref="ReadCore"/> and <see cref="WriteCore"/> modify the <see cref="SerializationContext"/>
+	/// they are given only by way of a single call to <see cref="SerializationContext.DepthStep"/>.
+	/// </summary>
+	/// <remarks>
+	/// When <see langword="true" />, a caller may pass its own context by reference to those methods
+	/// (and restore <see cref="SerializationContext.MaxDepth"/> afterward) instead of copying the context for each call.
+	/// </remarks>
+	internal virtual bool CoreMutatesOnlyDepth => false;
+
+	/// <summary>
 	/// Serializes an instance of <typeparamref name="T"/>.
 	/// </summary>
 	/// <param name="writer">The writer to use.</param>

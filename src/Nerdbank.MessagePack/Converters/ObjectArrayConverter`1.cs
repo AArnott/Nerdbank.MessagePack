@@ -34,6 +34,9 @@ internal class ObjectArrayConverter<T>(
 	public override bool PreferAsyncSerialization => true;
 
 	/// <inheritdoc/>
+	internal override bool CoreMutatesOnlyDepth => true;
+
+	/// <inheritdoc/>
 	bool IUnknownUnionCaseFallback<T>.CanPreserveUnknownUnionCase => unusedDataProperty is { Getter: not null, Setter: not null };
 
 	/// <summary>

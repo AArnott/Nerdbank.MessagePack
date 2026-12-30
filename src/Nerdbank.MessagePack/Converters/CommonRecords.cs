@@ -99,7 +99,7 @@ internal class MapSerializableProperties<TDeclaringType>(ReadOnlyMemory<Serializ
 /// <param name="shape">The property shape, for use when generating schema.</param>
 internal class SerializableProperty<TDeclaringType>(
 	string name,
-	ReadOnlyMemory<byte> rawPropertyNameString,
+	byte[] rawPropertyNameString,
 	SerializeProperty<TDeclaringType> write,
 	SerializePropertyAsync<TDeclaringType> writeAsync,
 	MessagePackConverter converter,
@@ -110,7 +110,7 @@ internal class SerializableProperty<TDeclaringType>(
 	public string Name => name;
 
 	/// <summary>Gets the entire msgpack encoding of the property name, including the string header.</summary>
-	public ReadOnlyMemory<byte> RawPropertyNameString => rawPropertyNameString;
+	public byte[] RawPropertyNameString => rawPropertyNameString;
 
 	/// <summary>Gets the delegate that synchronously serializes the value of the property.</summary>
 	public SerializeProperty<TDeclaringType> Write => write;

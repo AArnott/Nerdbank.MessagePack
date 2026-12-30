@@ -6,6 +6,7 @@
 
 using System.IO.Pipelines;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using Microsoft;
 
 namespace Nerdbank.MessagePack;
@@ -33,14 +34,15 @@ public partial record MessagePackSerializer
 		// Although the static array is thread-local, we still want to null it out while using it
 		// to avoid any potential issues with re-entrancy due to a converter that makes a (bad) top-level call to the serializer.
 		(byte[] array, scratchArray) = (scratchArray ?? new byte[65536], null);
+		MessagePackWriter writer = new(SequencePool<byte>.Shared, array);
 		try
 		{
-			MessagePackWriter writer = new(SequencePool<byte>.Shared, array);
 			this.Serialize(ref writer, value, shape, cancellationToken);
-			return writer.FlushAndGetArray();
+			return writer.FlushAndGetArray(array);
 		}
 		finally
 		{
+			writer.ReturnOwnedBuffers();
 			scratchArray = array;
 		}
 	}
@@ -54,14 +56,15 @@ public partial record MessagePackSerializer
 		// Although the static array is thread-local, we still want to null it out while using it
 		// to avoid any potential issues with re-entrancy due to a converter that makes a (bad) top-level call to the serializer.
 		(byte[] array, scratchArray) = (scratchArray ?? new byte[65536], null);
+		MessagePackWriter writer = new(SequencePool<byte>.Shared, array);
 		try
 		{
-			MessagePackWriter writer = new(SequencePool<byte>.Shared, array);
 			this.SerializeObject(ref writer, value, shape, cancellationToken);
-			return writer.FlushAndGetArray();
+			return writer.FlushAndGetArray(array);
 		}
 		finally
 		{
+			writer.ReturnOwnedBuffers();
 			scratchArray = array;
 		}
 	}
@@ -176,6 +179,14 @@ public partial record MessagePackSerializer
 	/// <inheritdoc cref="Deserialize{T}(in ReadOnlySequence{byte}, ITypeShape{T}, CancellationToken)"/>
 	public T? Deserialize<T>(ReadOnlyMemory<byte> buffer, ITypeShape<T> shape, CancellationToken cancellationToken = default)
 	{
+#if NET
+		if ((typeof(T) == typeof(int) || typeof(T) == typeof(string))
+			&& !MemoryMarshal.TryGetMemoryManager<byte, MemoryManager<byte>>(buffer, out _))
+		{
+			return this.DeserializeContiguousScalar(buffer, shape, cancellationToken);
+		}
+#endif
+
 		MessagePackReader reader = new(buffer);
 		return this.Deserialize(ref reader, shape, cancellationToken);
 	}

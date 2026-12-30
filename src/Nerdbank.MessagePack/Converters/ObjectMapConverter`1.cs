@@ -4,6 +4,8 @@
 using System.Runtime.CompilerServices;
 using System.Text.Json.Nodes;
 
+#pragma warning disable SA1202 // Keep public entry points adjacent to their optimized implementations.
+
 namespace Nerdbank.MessagePack.Converters;
 
 /// <summary>
@@ -27,6 +29,9 @@ internal class ObjectMapConverter<T>(
 {
 	/// <inheritdoc/>
 	public override bool PreferAsyncSerialization => true;
+
+	/// <inheritdoc/>
+	internal override bool CoreMutatesOnlyDepth => true;
 
 	/// <inheritdoc/>
 	bool IUnknownUnionCaseFallback<T>.CanPreserveUnknownUnionCase => unusedDataProperty is { Getter: not null, Setter: not null };
@@ -64,8 +69,11 @@ internal class ObjectMapConverter<T>(
 
 	/// <inheritdoc/>
 #pragma warning disable NBMsgPack031 // Exactly one structure - this method is super complicated and beyond the analyzer
-	public override void Write(ref MessagePackWriter writer, in T? value, SerializationContext context)
+	public override void Write(ref MessagePackWriter writer, in T? value, SerializationContext context) => this.WriteCore(ref writer, value, ref context);
 #pragma warning restore NBMsgPack031
+
+	/// <inheritdoc/>
+	internal override void WriteCore(ref MessagePackWriter writer, in T? value, ref SerializationContext context)
 	{
 		if (value is null)
 		{
@@ -103,7 +111,7 @@ internal class ObjectMapConverter<T>(
 			writer.WriteMapHeader(properties.Length + (unused?.Count ?? 0));
 			foreach (SerializableProperty<T> property in properties)
 			{
-				writer.WriteRaw(property.RawPropertyNameString.Span);
+				writer.WriteRaw(property.RawPropertyNameString);
 				property.Write(value, ref writer, context);
 			}
 
@@ -145,7 +153,7 @@ internal class ObjectMapConverter<T>(
 			{
 				SerializableProperty<T> property = propertiesToSerialize.Span[i];
 
-				syncWriter.WriteRaw(property.RawPropertyNameString.Span);
+				syncWriter.WriteRaw(property.RawPropertyNameString);
 				if (property.PreferAsyncSerialization)
 				{
 					writer.ReturnWriter(ref syncWriter);
@@ -188,7 +196,12 @@ internal class ObjectMapConverter<T>(
 	}
 
 	/// <inheritdoc/>
-	public override T? Read(ref MessagePackReader reader, SerializationContext context)
+#pragma warning disable NBMsgPack031 // The core implementation consumes exactly one structure.
+	public override T? Read(ref MessagePackReader reader, SerializationContext context) => this.ReadCore(ref reader, ref context);
+#pragma warning restore NBMsgPack031
+
+	/// <inheritdoc/>
+	internal override T? ReadCore(ref MessagePackReader reader, ref SerializationContext context)
 	{
 		if (reader.TryReadNil())
 		{
@@ -215,10 +228,11 @@ internal class ObjectMapConverter<T>(
 		if (deserializable.Readers is not null)
 		{
 			int count = reader.ReadMapHeader();
+			int hint = 0;
 			for (int i = 0; i < count; i++)
 			{
 				ReadOnlySpan<byte> propertyName = StringEncoding.ReadStringSpan(ref reader);
-				if (deserializable.Readers.TryGetValue(propertyName, out DeserializableProperty<T>? propertyReader))
+				if (deserializable.Readers.TryGetValue(propertyName, ref hint, out DeserializableProperty<T>? propertyReader))
 				{
 					collisionDetection.MarkAsRead(propertyReader.ShapePosition);
 					propertyReader.Read(ref value, ref reader, context);
@@ -295,6 +309,7 @@ internal class ObjectMapConverter<T>(
 			// But when we run out of buffer, if the next thing to read is async, we'll read it async.
 			reader.ReturnReader(ref streamingReader);
 			int remainingEntries = mapEntries;
+			int hint = 0;
 			while (remainingEntries > 0)
 			{
 				int bufferedStructures = await reader.BufferNextStructuresAsync(1, remainingEntries * 2, context).ConfigureAwait(false);
@@ -303,7 +318,7 @@ internal class ObjectMapConverter<T>(
 				for (int i = 0; i < bufferedEntries; i++)
 				{
 					ReadOnlySpan<byte> propertyName = StringEncoding.ReadStringSpan(ref syncReader);
-					if (deserializable.Readers.TryGetValue(propertyName, out DeserializableProperty<T>? propertyReader))
+					if (deserializable.Readers.TryGetValue(propertyName, ref hint, out DeserializableProperty<T>? propertyReader))
 					{
 						collisionDetection.MarkAsRead(propertyReader.ShapePosition);
 						propertyReader.Read(ref value, ref syncReader, context);

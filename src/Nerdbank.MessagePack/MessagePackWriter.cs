@@ -798,11 +798,12 @@ public ref struct MessagePackWriter
 	public void Advance(int length) => this.writer.Advance(length);
 
 	/// <summary>
-	/// Flushes the writer and returns the written data as a byte array.
+	/// Flushes the owned writer and returns the written data as a byte array.
 	/// </summary>
+	/// <param name="scratch">The initial scratch array supplied to the writer.</param>
 	/// <returns>A byte array containing the written data.</returns>
 	/// <exception cref="NotSupportedException">Thrown if the instance was not initialized to support this operation.</exception>
-	internal byte[] FlushAndGetArray()
+	internal byte[] FlushAndGetArray(byte[] scratch)
 	{
 		if (this.writer.TryGetUncommittedSpan(out ReadOnlySpan<byte> span))
 		{
@@ -810,17 +811,26 @@ public ref struct MessagePackWriter
 		}
 		else
 		{
-			if (this.writer.SequenceRental.Value == null)
+			SequencePool<byte>.Rental rental = this.writer.SequenceRental;
+			if (!rental.IsActive)
 			{
 				throw new NotSupportedException("This instance was not initialized to support this operation.");
 			}
 
 			this.Flush();
-			byte[] result = this.writer.SequenceRental.Value.AsReadOnlySequence.ToArray();
-			this.writer.SequenceRental.Dispose();
+			ReadOnlySequence<byte> tail = rental.Value.AsReadOnlySequence;
+			int prefixLength = this.writer.ScratchPrefixLength;
+			byte[] result = new byte[checked(prefixLength + (int)tail.Length)];
+			scratch.AsSpan(0, prefixLength).CopyTo(result);
+			tail.CopyTo(result.AsSpan(prefixLength));
 			return result;
 		}
 	}
+
+	/// <summary>
+	/// Returns any pooled segments rented by the owned writer.
+	/// </summary>
+	internal void ReturnOwnedBuffers() => this.writer.SequenceRental.Dispose();
 
 	private static unsafe void WriteBigEndian(ushort value, byte* span)
 	{
