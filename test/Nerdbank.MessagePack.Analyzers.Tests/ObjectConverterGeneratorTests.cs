@@ -489,6 +489,31 @@ public class ObjectConverterGeneratorTests
 	}
 
 	[Test]
+	public async Task PublicStubbedFactoryDocumentsCreate()
+	{
+		const string source = """
+			using PolyType;
+
+			[GenerateShape]
+			public partial class Box<T>
+			{
+				public T? Value { get; set; }
+			}
+			""";
+
+		CSharpCompilation compilation = await CreateCompilationAsync(source, "StubbedFactoryConsumer");
+		string stubs = FactoryStubEmitter.Emit(compilation);
+		Assert.Contains("public sealed partial class __MessagePackFactory", stubs);
+
+		compilation = compilation.AddSyntaxTrees(CSharpSyntaxTree.ParseText(stubs, CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.Preview)));
+		GeneratorDriver driver = CSharpGeneratorDriver.Create(new ObjectConverterGenerator()).RunGenerators(compilation);
+		string generated = string.Join(Environment.NewLine, driver.GetRunResult().Results.SelectMany(result => result.GeneratedSources).Select(generatedSource => generatedSource.SourceText.ToString()));
+		int create = generated.IndexOf("public object? Create(object visitor, object objectShape)", StringComparison.Ordinal);
+		Assert.True(create >= 0);
+		Assert.Contains("/// <inheritdoc/>", generated[Math.Max(0, create - 40)..create]);
+	}
+
+	[Test]
 	public async Task HidesInheritedGenericFactoriesWithNewModifier()
 	{
 		const string source = """

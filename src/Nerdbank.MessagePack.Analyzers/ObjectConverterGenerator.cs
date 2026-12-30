@@ -783,6 +783,11 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 		AppendFactoryPreservationCalls(source, new string('\t', indent + 2), dependencyTypeNames, factoryBindings);
 		source.AppendLine($"{new string('\t', indent + 1)}}}");
 		source.AppendLine();
+		if (associatedStub)
+		{
+			source.AppendLine($"{new string('\t', indent + 1)}/// <inheritdoc/>");
+		}
+
 		source.AppendLine($"{new string('\t', indent + 1)}public object? Create(object visitor, object objectShape)");
 		source.AppendLine($"{new string('\t', indent + 1)}{{");
 		AppendFactoryCreateReturn(source, new string('\t', indent + 2), typeName, encodings, qualified: true);
