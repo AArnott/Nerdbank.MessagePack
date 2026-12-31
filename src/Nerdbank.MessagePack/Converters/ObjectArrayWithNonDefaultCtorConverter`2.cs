@@ -16,7 +16,7 @@ namespace Nerdbank.MessagePack.Converters;
 /// <param name="argStateCtor">The constructor for the <typeparamref name="TArgumentState"/> that is later passed to the <typeparamref name="TDeclaringType"/> constructor.</param>
 /// <param name="ctor">The data type's constructor helper.</param>
 /// <param name="parameters">Constructor parameter initializers, in array positions matching serialization indexes.</param>
-/// <param name="parameterShapes">The parameter shapes.</param>
+/// <param name="requiredParameters">The parameter shapes that must be present unless allowed by <paramref name="deserializeDefaultValuesPolicy"/>.</param>
 /// <param name="serializeDefaultValuesPolicy"><inheritdoc cref="ObjectArrayConverter{T}.ObjectArrayConverter" path="/param[@name='defaultValuesPolicy']"/></param>
 /// <param name="deserializeDefaultValuesPolicy">The policy to apply when deserializing properties.</param>
 internal class ObjectArrayWithNonDefaultCtorConverter<TDeclaringType, TArgumentState>(
@@ -25,7 +25,7 @@ internal class ObjectArrayWithNonDefaultCtorConverter<TDeclaringType, TArgumentS
 	Func<TArgumentState> argStateCtor,
 	Constructor<TArgumentState, TDeclaringType> ctor,
 	DeserializableProperty<TArgumentState>?[] parameters,
-	IReadOnlyList<IParameterShape> parameterShapes,
+	IReadOnlyList<IParameterShape> requiredParameters,
 	SerializeDefaultValuesPolicy serializeDefaultValuesPolicy,
 	DeserializeDefaultValuesPolicy deserializeDefaultValuesPolicy) : ObjectArrayConverter<TDeclaringType>(properties, unusedDataProperty, null, [], serializeDefaultValuesPolicy)
 	where TArgumentState : IArgumentState
@@ -96,7 +96,7 @@ internal class ObjectArrayWithNonDefaultCtorConverter<TDeclaringType, TArgumentS
 				}
 			}
 
-			ThrowIfMissingRequiredProperties(argState, parameterShapes, deserializeDefaultValuesPolicy);
+			ThrowIfMissingRequiredProperties(argState, requiredParameters, deserializeDefaultValuesPolicy);
 			value = ctor(ref argState);
 		}
 		finally
@@ -284,7 +284,7 @@ internal class ObjectArrayWithNonDefaultCtorConverter<TDeclaringType, TArgumentS
 				}
 			}
 
-			ThrowIfMissingRequiredProperties(argState, parameterShapes, deserializeDefaultValuesPolicy);
+			ThrowIfMissingRequiredProperties(argState, requiredParameters, deserializeDefaultValuesPolicy);
 			value = ctor(ref argState);
 		}
 		finally

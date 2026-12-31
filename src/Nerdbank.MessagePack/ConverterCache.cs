@@ -113,6 +113,9 @@ internal class ConverterCache(SerializerConfiguration configuration)
 	/// <inheritdoc cref="SerializerConfiguration.UnionTypeAliasProvider"/>
 	internal IUnionTypeAliasProvider? UnionTypeAliasProvider => configuration.UnionTypeAliasProvider;
 
+	/// <inheritdoc cref="SerializerConfiguration.PropertySerializationPolicy"/>
+	internal IPropertySerializationPolicy? PropertySerializationPolicy => configuration.PropertySerializationPolicy;
+
 	/// <summary>
 	/// Gets all the converters this instance knows about so far.
 	/// </summary>

@@ -14,8 +14,7 @@ namespace Nerdbank.MessagePack.Converters;
 /// <param name="unusedDataProperty">The special <see cref="UnusedDataPacket"/> property, if declared.</param>
 /// <param name="ctor">The data type's constructor helper.</param>
 /// <param name="parameters">Tools for deserializing individual property values.</param>
-/// <param name="parameterShapes">The parameter shapes.</param>
-/// <param name="serializeDefaultValuesPolicy"><inheritdoc cref="ObjectMapConverter{T}.ObjectMapConverter" path="/param[@name='defaultValuesPolicy']"/></param>
+/// <param name="requiredParameters">The parameter shapes that must be present unless allowed by <paramref name="deserializeDefaultValuesPolicy"/>.</param>
 /// <param name="deserializeDefaultValuesPolicy">The policy to apply when deserializing properties.</param>
 internal class ObjectMapWithNonDefaultCtorConverter<TDeclaringType, TArgumentState>(
 	MapSerializableProperties<TDeclaringType> serializable,
@@ -23,9 +22,8 @@ internal class ObjectMapWithNonDefaultCtorConverter<TDeclaringType, TArgumentSta
 	DirectPropertyAccess<TDeclaringType, UnusedDataPacket>? unusedDataProperty,
 	Constructor<TArgumentState, TDeclaringType> ctor,
 	MapDeserializableProperties<TArgumentState> parameters,
-	IReadOnlyList<IParameterShape> parameterShapes,
-	SerializeDefaultValuesPolicy serializeDefaultValuesPolicy,
-	DeserializeDefaultValuesPolicy deserializeDefaultValuesPolicy) : ObjectMapConverter<TDeclaringType>(serializable, null, unusedDataProperty, null, [], serializeDefaultValuesPolicy)
+	IReadOnlyList<IParameterShape> requiredParameters,
+	DeserializeDefaultValuesPolicy deserializeDefaultValuesPolicy) : ObjectMapConverter<TDeclaringType>(serializable, null, unusedDataProperty, null, [])
 	where TArgumentState : IArgumentState
 {
 	/// <inheritdoc/>
@@ -70,7 +68,7 @@ internal class ObjectMapWithNonDefaultCtorConverter<TDeclaringType, TArgumentSta
 				reader.Skip(context);
 			}
 
-			ThrowIfMissingRequiredProperties(argState, parameterShapes, deserializeDefaultValuesPolicy);
+			ThrowIfMissingRequiredProperties(argState, requiredParameters, deserializeDefaultValuesPolicy);
 			value = ctor(ref argState);
 		}
 		finally
@@ -229,7 +227,7 @@ internal class ObjectMapWithNonDefaultCtorConverter<TDeclaringType, TArgumentSta
 				reader.ReturnReader(ref streamingReader);
 			}
 
-			ThrowIfMissingRequiredProperties(argState, parameterShapes, deserializeDefaultValuesPolicy);
+			ThrowIfMissingRequiredProperties(argState, requiredParameters, deserializeDefaultValuesPolicy);
 			value = ctor(ref argState);
 		}
 		finally

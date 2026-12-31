@@ -84,6 +84,7 @@ internal class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc
 			List<DeserializableProperty<T>>? deserializable = null;
 			List<(string Name, PropertyAccessors<T> Accessors)?>? propertyAccessors = null;
 			DirectPropertyAccess<T, UnusedDataPacket>? unusedDataPropertyAccess = null;
+			HashSet<IParameterShape>? optionalParameters = null;
 			int propertyIndex = -1;
 			foreach (IPropertyShape property in objectShape.Properties)
 			{
@@ -109,6 +110,11 @@ internal class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc
 				switch (property.Accept(this, matchingConstructorParameter))
 				{
 					case PropertyAccessors<T> accessors:
+						if (accessors.AllowMissingOnDeserialize && matchingConstructorParameter is { IsRequired: true })
+						{
+							(optionalParameters ??= new()).Add(matchingConstructorParameter);
+						}
+
 						KeyAttribute? keyAttribute = this.owner.IgnoreKeyAttributes ? null : property.AttributeProvider.GetCustomAttributes<KeyAttribute>(inherit: false).FirstOrDefault();
 						if (keyAttribute is not null || this.owner.PerfOverSchemaStability || objectShape.IsTupleType)
 						{
@@ -142,7 +148,7 @@ internal class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc
 								StringEncoding.GetEncodedStringBytes(propertyName, out ReadOnlyMemory<byte> utf8Bytes, out ReadOnlyMemory<byte> msgpackEncoded);
 								if (accessors.MsgPackWriters is var (serialize, serializeAsync))
 								{
-									serializable.Add(new(propertyName, msgpackEncoded, serialize, serializeAsync, accessors.Converter, accessors.ShouldSerialize, property));
+									serializable.Add(new(propertyName, msgpackEncoded, serialize, serializeAsync, accessors.Converter, accessors.ShouldSerialize, property, accessors.AllowMissingOnDeserialize));
 								}
 
 								if (accessors.MsgPackReaders is var (deserialize, deserializeAsync))
@@ -211,7 +217,7 @@ internal class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc
 						}
 					}
 
-					ArrayConstructorVisitorInputs<T> inputs = new(propertyAccessors, parameterMapping, unusedDataPropertyAccess);
+					ArrayConstructorVisitorInputs<T> inputs = new(propertyAccessors, parameterMapping, unusedDataPropertyAccess, optionalParameters);
 					converter = ctorShape is not null
 						? (ConverterResult)ctorShape.Accept(this, inputs)!
 						: ConverterResult.Ok(new ObjectArrayConverter<T>(inputs.GetJustAccessors(), unusedDataPropertyAccess, null, objectShape.Properties, this.owner.SerializeDefaultValues));
@@ -231,7 +237,7 @@ internal class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc
 					MapDeserializableProperties<T> deserializableMap = new(propertyReaders);
 					if (ctorShape is not null)
 					{
-						MapConstructorVisitorInputs<T> inputs = new(serializableMap, deserializableMap, parameterMapping!, unusedDataPropertyAccess);
+						MapConstructorVisitorInputs<T> inputs = new(serializableMap, deserializableMap, parameterMapping!, unusedDataPropertyAccess, optionalParameters);
 						converter = (ConverterResult)ctorShape.Accept(this, inputs)!;
 					}
 					else
@@ -242,8 +248,7 @@ internal class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc
 							deserializableMap,
 							unusedDataPropertyAccess,
 							ctor,
-							objectShape.Properties,
-							this.owner.SerializeDefaultValues));
+							objectShape.Properties));
 					}
 				}
 			}
@@ -432,13 +437,26 @@ internal class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc
 		ConverterResult converter = this.GetConverterForMemberOrParameter(propertyShape.PropertyType, propertyShape.AttributeProvider);
 		MessagePackConverter<TPropertyType>? typedConverter = (MessagePackConverter<TPropertyType>?)converter.Value;
 
+		if (constructorParameterShape is null && !propertyShape.HasSetter && !(propertyShape.HasGetter && converter.Value is IDeserializeInto<TPropertyType>))
+		{
+			return null;
+		}
+
 		(SerializeProperty<TDeclaringType>, SerializePropertyAsync<TDeclaringType>)? msgpackWriters = null;
 		Func<TDeclaringType, bool>? shouldSerialize = null;
 
 		// Evaluate visitor state here rather than in the local functions below.
 		// Referencing `this` from a local function would make the shared closure (and therefore every delegate
 		// stored in the converter) capture this visitor, which would keep the serializer alive via the converter cache.
-		bool omitDefaultValues = this.owner.SerializeDefaultValues != SerializeDefaultValuesPolicy.Always && !this.ShouldAlwaysSerializeParameter(typeof(TPropertyType), constructorParameterShape);
+		PropertySerializationBehavior behavior = this.owner.PropertySerializationPolicy?.GetBehavior(propertyShape, constructorParameterShape) ?? default;
+		bool omitDefaultValues = behavior.Mode == PropertySerializationBehavior.SerializationMode.OmitDefaultValue ||
+			(behavior.Mode == PropertySerializationBehavior.SerializationMode.Default &&
+			this.owner.SerializeDefaultValues != SerializeDefaultValuesPolicy.Always &&
+			!this.ShouldAlwaysSerializeParameter(typeof(TPropertyType), constructorParameterShape));
+		bool mustOmitWhenSkipped = behavior.Mode is not (PropertySerializationBehavior.SerializationMode.Default or PropertySerializationBehavior.SerializationMode.AlwaysSerialize);
+		Func<TDeclaringType, bool>? customTypedPredicate = behavior.Mode == PropertySerializationBehavior.SerializationMode.TypedPredicate
+			? ResolveTypedPredicate<TDeclaringType>(behavior, propertyShape)
+			: null;
 
 		// We'll break up the significant conditioned blocks into local functions to reduce the amount of time spent JITting whole code blocks that won't run.
 		if (propertyShape.HasGetter)
@@ -449,7 +467,20 @@ internal class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc
 				Getter<TDeclaringType, TPropertyType> getter = propertyShape.GetGetter();
 				EqualityComparer<TPropertyType> eq = EqualityComparer<TPropertyType>.Default;
 
-				if (omitDefaultValues)
+				if (behavior.Mode == PropertySerializationBehavior.SerializationMode.NeverSerialize)
+				{
+					shouldSerialize = static _ => false;
+				}
+				else if (behavior.Mode == PropertySerializationBehavior.SerializationMode.UntypedPredicate)
+				{
+					Func<object, object?, bool> predicate = (Func<object, object?, bool>)behavior.Predicate!;
+					shouldSerialize = obj => predicate(obj!, getter(ref obj));
+				}
+				else if (customTypedPredicate is not null)
+				{
+					shouldSerialize = customTypedPredicate;
+				}
+				else if (omitDefaultValues)
 				{
 					NotAlwaysHelper();
 					void NotAlwaysHelper()
@@ -527,7 +558,6 @@ internal class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc
 			}
 		}
 
-		bool suppressIfNoConstructorParameter = true;
 		(DeserializeProperty<TDeclaringType>, DeserializePropertyAsync<TDeclaringType>)? msgpackReaders = null;
 		if (propertyShape.HasSetter)
 		{
@@ -588,7 +618,6 @@ internal class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc
 							}
 						};
 				msgpackReaders = (deserialize, deserializeAsync);
-				suppressIfNoConstructorParameter = false;
 			}
 		}
 		else if (propertyShape.HasGetter && converter.Value is IDeserializeInto<TPropertyType> inflater)
@@ -599,7 +628,6 @@ internal class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc
 				// The property has no setter, but it has a getter and the property type is a collection.
 				// So we'll assume the declaring type initializes the collection in its constructor,
 				// and we'll just deserialize into it.
-				suppressIfNoConstructorParameter = false;
 				Getter<TDeclaringType, TPropertyType> getter = propertyShape.GetGetter();
 				DeserializeProperty<TDeclaringType> deserialize = (ref TDeclaringType container, ref MessagePackReader reader, in SerializationContext context) =>
 				{
@@ -647,17 +675,12 @@ internal class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc
 			}
 		}
 
-		if (suppressIfNoConstructorParameter && constructorParameterShape is null)
-		{
-			return null;
-		}
-
 		if (!converter.Success)
 		{
 			return converter;
 		}
 
-		return new PropertyAccessors<TDeclaringType>(msgpackWriters, msgpackReaders, converter.Value, shouldSerialize, propertyShape);
+		return new PropertyAccessors<TDeclaringType>(msgpackWriters, msgpackReaders, converter.Value, shouldSerialize, propertyShape, mustOmitWhenSkipped, behavior.AllowMissingOnDeserialize);
 	}
 
 	/// <inheritdoc/>
@@ -700,8 +723,7 @@ internal class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc
 				inputs.UnusedDataProperty,
 				constructorShape.GetParameterizedConstructor(),
 				new MapDeserializableProperties<TArgumentState>(parameters),
-				constructorShape.Parameters,
-				this.owner.SerializeDefaultValues,
+				GetRequiredParameters(constructorShape.Parameters, inputs.OptionalParameters),
 				this.owner.DeserializeDefaultValues));
 		}
 
@@ -719,7 +741,7 @@ internal class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc
 				constructorShape.GetArgumentStateConstructor(),
 				constructorShape.GetParameterizedConstructor(),
 				parameters,
-				constructorShape.Parameters,
+				GetRequiredParameters(constructorShape.Parameters, inputs.OptionalParameters),
 				this.owner.SerializeDefaultValues,
 				this.owner.DeserializeDefaultValues));
 		}
@@ -1117,6 +1139,15 @@ internal class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc
 
 	private static string CreateWriteFailMessage(IPropertyShape propertyShape) => $"Failed to serialize '{propertyShape.Name}' property on {propertyShape.DeclaringType.Type.FullName}.";
 
+	private static Func<TDeclaringType, bool> ResolveTypedPredicate<TDeclaringType>(PropertySerializationBehavior behavior, IPropertyShape propertyShape)
+		=> behavior.Predicate as Func<TDeclaringType, bool>
+			?? (typeof(TDeclaringType).IsValueType && behavior.PredicateDeclaringType?.IsAssignableFrom(typeof(TDeclaringType)) is true && behavior.BoxedPredicate is { } boxed
+				? obj => boxed(obj!)
+				: throw new MessagePackSerializationException($"The predicate returned by {nameof(IPropertySerializationPolicy)} for property '{propertyShape.DeclaringType.Type.FullName}.{propertyShape.Name}' expects declaring type '{behavior.PredicateDeclaringType?.FullName}', which is not compatible with '{typeof(TDeclaringType).FullName}'."));
+
+	private static IReadOnlyList<IParameterShape> GetRequiredParameters(IReadOnlyList<IParameterShape> parameters, HashSet<IParameterShape>? optionalParameters)
+		=> optionalParameters is null ? parameters : [.. parameters.Where(p => p.IsRequired && !optionalParameters.Contains(p))];
+
 	private bool ShouldAlwaysSerializeParameter(Type propertyType, IParameterShape? constructorParameterShape)
 		=> ((this.owner.SerializeDefaultValues & SerializeDefaultValuesPolicy.ValueTypes) == SerializeDefaultValuesPolicy.ValueTypes && propertyType.IsValueType) ||
 			((this.owner.SerializeDefaultValues & SerializeDefaultValuesPolicy.ReferenceTypes) == SerializeDefaultValuesPolicy.ReferenceTypes && !propertyType.IsValueType) ||
@@ -1196,8 +1227,7 @@ internal class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc
 			inputs.Deserializers,
 			inputs.UnusedDataProperty,
 			defaultConstructor,
-			constructorShape.DeclaringType.Properties,
-			this.owner.SerializeDefaultValues));
+			constructorShape.DeclaringType.Properties));
 	}
 
 	private Result<SubTypes<TBaseType>, VisitorError> CreateSubTypes<TBaseType>(Type baseType, MessagePackConverter<TBaseType> baseTypeConverter, IDerivedTypeMapping mapping)

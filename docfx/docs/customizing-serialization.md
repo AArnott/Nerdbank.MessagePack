@@ -21,13 +21,25 @@ The following additional constraints apply to properties:
 - Properties typed as collections that expose only a `get` accessor are serialized, and may be deserialized _if_ the property is initialized with an instance of the collection in the object's constructor, using the collection's Add method.
 - Non-collection properties are only serialized when they expose a `get` accessor _and_ either a `set`/`init` accessor or a matching deserializing constructor parameter.
 
-There are serialization options that impact whether a particular object's properties get serialized, including <xref:Nerdbank.MessagePack.MessagePackSerializer.SerializeDefaultValues> and <xref:Nerdbank.MessagePack.MessagePackSerializer.DeserializeDefaultValues>.
+There are serialization options that impact whether a particular object's properties get serialized, including <xref:Nerdbank.MessagePack.MessagePackSerializer.SerializeDefaultValues>, <xref:Nerdbank.MessagePack.MessagePackSerializer.DeserializeDefaultValues>, and <xref:Nerdbank.MessagePack.MessagePackSerializer.PropertySerializationPolicy>.
 
 ## Required properties
 
 Properties (and fields) with the `required` modifier or that appear in the deserializing constructor as a parameter without a default value specified are considered required during deserialization.
 This means that a value for these members *must* appear in the data for an object to deserialize.
 Individual members may override their required status through <xref:PolyType.PropertyShapeAttribute.IsRequired?displayProperty=nameWithType>.
+
+## Conditional property serialization
+
+To control omission and missing-value deserialization for specific properties or property types without changing <xref:Nerdbank.MessagePack.MessagePackSerializer.SerializeDefaultValues> or <xref:Nerdbank.MessagePack.MessagePackSerializer.DeserializeDefaultValues> globally, set <xref:Nerdbank.MessagePack.MessagePackSerializer.PropertySerializationPolicy?displayProperty=nameWithType>.
+
+Use <xref:Nerdbank.MessagePack.DelegatePropertySerializationPolicy> for delegate-based configuration, or implement <xref:Nerdbank.MessagePack.IPropertySerializationPolicy> directly:
+
+[!code-csharp[](../../samples/cs/CustomizingSerialization.cs#PropertySerializationPolicy)]
+
+Return <xref:Nerdbank.MessagePack.PropertySerializationBehavior.Default?displayProperty=nameWithType> for properties you do not wish to customize so they continue following the serializer's global settings.
+Behaviors that omit properties (<xref:Nerdbank.MessagePack.PropertySerializationBehavior.OmitDefaultValue>, <xref:Nerdbank.MessagePack.PropertySerializationBehavior.NeverSerialize>, and <xref:Nerdbank.MessagePack.PropertySerializationBehavior.When*>) set <xref:Nerdbank.MessagePack.PropertySerializationBehavior.AllowMissingOnDeserialize> to `true` by default so omitted properties can round-trip on types with required members or positional constructors, and exclude those properties from the `required` list in generated JSON schemas.
+You can override <xref:Nerdbank.MessagePack.PropertySerializationBehavior.AllowMissingOnDeserialize> on any behavior with a `with` expression.
 
 ## Changing property name
 
