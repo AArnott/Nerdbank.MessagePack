@@ -35,9 +35,6 @@ public interface IMessagePackConverterFactory
 	/// <param name="type">The type to be serialized.</param>
 	/// <param name="shape">
 	/// The shape of the type to be serialized, if available.
-	/// The shape will typically be available.
-	/// The only known exception is when the type has a
-	/// <see cref="TypeShapeAttribute.Marshaler">PolyType marshaler</see> defined.
 	/// </param>
 	/// <param name="context">The context in which this factory is being invoked. Provides access to other converters that may be required by the requested converter.</param>
 	/// <returns>The converter for the data type, or <see langword="null" />.</returns>
