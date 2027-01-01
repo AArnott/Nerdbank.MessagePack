@@ -25,6 +25,77 @@ internal class PolyTypeShapeSynthesis : TypeDataModelGenerator
 	}
 
 	/// <summary>
+	/// Returns whether <paramref name="type"/> is an F# union whose cases are serialized as objects.
+	/// </summary>
+	/// <param name="type">The type to inspect.</param>
+	/// <returns><see langword="true"/> for F# unions other than option, value option, and list.</returns>
+	/// <remarks>
+	/// PolyType models option and list as optional and enumerable shapes, so those unions do not need object converter factories for their cases.
+	/// </remarks>
+	internal static bool IsFSharpUnion(ITypeSymbol type)
+	{
+		if (type is not INamedTypeSymbol namedType)
+		{
+			return false;
+		}
+
+		INamedTypeSymbol definition = namedType.OriginalDefinition;
+		string? namespaceName = definition.ContainingNamespace?.ToDisplayString();
+		if (namespaceName == "Microsoft.FSharp.Core" && definition.Name is "FSharpOption" or "FSharpValueOption")
+		{
+			return false;
+		}
+
+		if (namespaceName == "Microsoft.FSharp.Collections" && definition.Name == "FSharpList")
+		{
+			return false;
+		}
+
+		const int sourceConstructKindMask = 0x1F;
+		const int sumType = 1;
+		foreach (AttributeData attribute in definition.GetAttributes())
+		{
+			if (attribute.AttributeClass?.ToDisplayString() == "Microsoft.FSharp.Core.CompilationMappingAttribute" &&
+				attribute.ConstructorArguments is [{ Value: int flags }, ..] &&
+				(flags & sourceConstructKindMask) == sumType)
+			{
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/// <summary>
+	/// Gets the CLR types that represent cases of an F# union.
+	/// </summary>
+	/// <param name="unionType">The F# union type.</param>
+	/// <returns>The union type itself, which represents nullary cases, followed by nested case types.</returns>
+	internal static List<INamedTypeSymbol> GetFSharpUnionCaseTypes(INamedTypeSymbol unionType)
+	{
+		List<INamedTypeSymbol> cases = [unionType];
+		INamedTypeSymbol definition = unionType.OriginalDefinition;
+		foreach (INamedTypeSymbol nestedType in definition.GetTypeMembers())
+		{
+			if (nestedType.BaseType is not INamedTypeSymbol baseType ||
+				!SymbolEqualityComparer.Default.Equals(baseType.OriginalDefinition, definition))
+			{
+				continue;
+			}
+
+			INamedTypeSymbol caseType = nestedType;
+			if (unionType.TypeArguments.Length > 0 && nestedType.OriginalDefinition.Arity == unionType.TypeArguments.Length)
+			{
+				caseType = nestedType.OriginalDefinition.Construct([.. unionType.TypeArguments]);
+			}
+
+			cases.Add(caseType);
+		}
+
+		return cases;
+	}
+
+	/// <summary>
 	/// Maps a type, honoring an explicit <c>TypeShape.Kind</c> from the type, a witness, or a type-shape extension.
 	/// </summary>
 	/// <param name="type">The type for which to generate a data model.</param>
@@ -45,7 +116,25 @@ internal class PolyTypeShapeSynthesis : TypeDataModelGenerator
 		out TypeDataModel? model)
 	{
 		requestedKind ??= this.GetRequestedDataKind(type);
-		return base.MapType(type, requestedKind, methodBindingFlags, associatedTypes, ref ctx, requirements, out model);
+		TypeDataModelGenerationStatus status = base.MapType(type, requestedKind, methodBindingFlags, associatedTypes, ref ctx, requirements, out model);
+		if (status == TypeDataModelGenerationStatus.Success && type is INamedTypeSymbol namedType && IsFSharpUnion(namedType))
+		{
+			foreach (INamedTypeSymbol caseType in GetFSharpUnionCaseTypes(namedType))
+			{
+				if (SymbolEqualityComparer.Default.Equals(caseType, namedType))
+				{
+					continue;
+				}
+
+				if (this.IncludeNestedType(caseType, ref ctx, requirements) != TypeDataModelGenerationStatus.Success)
+				{
+					model = null;
+					return TypeDataModelGenerationStatus.UnsupportedType;
+				}
+			}
+		}
+
+		return status;
 	}
 
 	/// <summary>

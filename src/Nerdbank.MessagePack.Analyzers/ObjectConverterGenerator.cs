@@ -1189,6 +1189,8 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 			CollectTypeAndMembers(derivedType.Type, generatedModels, names, marshalerInterface, compilation);
 		}
 
+		CollectFSharpUnionCaseFactories(model.Type, generatedModels, names, marshalerInterface, compilation);
+
 		if (model is ObjectDataModel objectModel)
 		{
 			foreach (PropertyDataModel property in objectModel.Properties)
@@ -1238,6 +1240,27 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 		=> CollectTypeAndMembers(type, generatedModels, names, marshalerInterface, compilation, new HashSet<ITypeSymbol>(SymbolEqualityComparer.Default), walkObjectMembers);
 
 	/// <summary>
+	/// Adds object converter factories for the cases of an F# union.
+	/// </summary>
+	/// <param name="type">The type that may be an F# union.</param>
+	/// <param name="generatedModels">All generated models available to the compilation.</param>
+	/// <param name="names">The set that receives dependent type names.</param>
+	/// <param name="marshalerInterface">The marshaler interface used to discover surrogate types.</param>
+	/// <param name="compilation">The current compilation.</param>
+	private static void CollectFSharpUnionCaseFactories(ITypeSymbol type, IReadOnlyDictionary<ITypeSymbol, TypeDataModel> generatedModels, HashSet<string> names, INamedTypeSymbol? marshalerInterface, Compilation compilation)
+	{
+		if (type is not INamedTypeSymbol unionType || !PolyTypeShapeSynthesis.IsFSharpUnion(unionType))
+		{
+			return;
+		}
+
+		foreach (INamedTypeSymbol caseType in PolyTypeShapeSynthesis.GetFSharpUnionCaseTypes(unionType))
+		{
+			CollectTypeAndMembers(caseType, generatedModels, names, marshalerInterface, compilation);
+		}
+	}
+
+	/// <summary>
 	/// Adds generated object types reachable from <paramref name="type"/>, including array elements and generic arguments.
 	/// </summary>
 	/// <param name="type">The type to inspect.</param>
@@ -1279,6 +1302,17 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 			if (namedType.SpecialType == SpecialType.System_Object)
 			{
 				names.Add("object");
+			}
+
+			if (PolyTypeShapeSynthesis.IsFSharpUnion(namedType))
+			{
+				foreach (INamedTypeSymbol caseType in PolyTypeShapeSynthesis.GetFSharpUnionCaseTypes(namedType))
+				{
+					if (!SymbolEqualityComparer.Default.Equals(caseType, namedType))
+					{
+						CollectTypeAndMembers(caseType, generatedModels, names, marshalerInterface, compilation, visited, walkObjectMembers);
+					}
+				}
 			}
 
 			if (generatedModels.TryGetValue(namedType, out TypeDataModel? model))
