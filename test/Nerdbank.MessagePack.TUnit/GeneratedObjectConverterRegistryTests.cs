@@ -186,13 +186,13 @@ public partial class GeneratedObjectConverterRegistryTests
 	[UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "Test skips when dynamic code is unavailable.")]
 	[UnconditionalSuppressMessage("AOT", "IL3050", Justification = "Test skips when dynamic code is unavailable.")]
 	private static object? InvokeGeneric(Type declaringType, string methodName, Type typeArgument, Type[] parameterTypes, params object?[] args)
-		=> declaringType.GetMethod(methodName, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static, parameterTypes)!
+		=> declaringType.GetMethod(methodName, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static, binder: null, parameterTypes, modifiers: null)!
 			.MakeGenericMethod(typeArgument)
 			.Invoke(null, args.Length == 0 ? null : args);
 
 	[UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "Test skips when dynamic code is unavailable.")]
 	private static object? InvokeStatic(Type declaringType, string methodName, Type[] parameterTypes, params object?[] args)
-		=> declaringType.GetMethod(methodName, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static, parameterTypes)!
+		=> declaringType.GetMethod(methodName, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static, binder: null, parameterTypes, modifiers: null)!
 			.Invoke(null, args);
 
 	private static ITypeShape<T> GetShape<T>()
