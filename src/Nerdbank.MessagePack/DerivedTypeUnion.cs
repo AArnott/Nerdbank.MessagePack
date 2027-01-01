@@ -56,6 +56,27 @@ public abstract class DerivedTypeUnion
 	internal abstract void InternalDerivationsOnly();
 
 	/// <summary>
+	/// Builds the converter for a duck-typing union.
+	/// </summary>
+	/// <typeparam name="TBase">The union base type.</typeparam>
+	/// <param name="visitor">The visitor that builds case converters.</param>
+	/// <param name="baseTypeConverter">The converter for the base type.</param>
+	/// <returns>The union converter, or a failure.</returns>
+	/// <remarks>
+	/// The base implementation rejects the request. <see cref="DerivedTypeDuckTyping"/> overrides this
+	/// so applications that never construct that mapping can trim the duck-typing converter.
+	/// </remarks>
+	internal virtual ConverterResult CreateDuckTypingConverter<TBase>(StandardVisitor visitor, MessagePackConverter<TBase> baseTypeConverter)
+		=> ConverterResult.Err(new NotSupportedException($"Union '{this.GetType().Name}' is not a duck-typing union."));
+
+	/// <summary>
+	/// Returns whether <paramref name="converter"/> already applies this duck-typing union.
+	/// </summary>
+	/// <param name="converter">The converter to inspect.</param>
+	/// <returns><see langword="true"/> when <paramref name="converter"/> is this union's duck-typing converter.</returns>
+	internal virtual bool IsDuckTypingConverter(MessagePackConverter converter) => false;
+
+	/// <summary>
 	/// Throws an <see cref="InvalidOperationException"/> if this instance has been frozen.
 	/// </summary>
 	protected void ThrowIfFrozen() => Verify.Operation(!this.IsFrozen, "This instance has been frozen and may not be changed further.");

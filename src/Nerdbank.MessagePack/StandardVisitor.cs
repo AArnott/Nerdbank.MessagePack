@@ -115,7 +115,7 @@ internal partial class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc, IGene
 				converter = union switch
 				{
 					IDerivedTypeMapping mapping => this.CreateSubTypes(objectShape.Type, (MessagePackConverter<T>)converter.Value, mapping).MapResult(st => new UnionConverter<T>((MessagePackConverter<T>)converter.Value, st, owner.UseDiscriminatorObjects)),
-					DerivedTypeDuckTyping duckTyping => DuckTypingUnionActivation.Create(this, duckTyping, (MessagePackConverter<T>)converter.Value),
+					DerivedTypeDuckTyping => union.CreateDuckTypingConverter(this, (MessagePackConverter<T>)converter.Value),
 					_ => ConverterResult.Err(new NotSupportedException($"Unrecognized union type: {union.GetType().Name}")),
 				};
 			}
@@ -146,9 +146,11 @@ internal partial class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc, IGene
 			return baseTypeConverter;
 		}
 
-		if (DuckTypingUnionActivation.Factory?.IsConverter(baseTypeConverter.Value) is true)
+		if (unionShape.BaseType is IObjectTypeShape<TUnion> { Type: Type duckTypingBase } &&
+			this.owner.TryGetDynamicUnion(duckTypingBase, out DerivedTypeUnion? duckTypingUnion) &&
+			duckTypingUnion.IsDuckTypingConverter(baseTypeConverter.Value))
 		{
-			// VisitObject already applied a duck-typing union. The factory is absent when no application constructed one.
+			// VisitObject already applied a duck-typing union.
 			return baseTypeConverter;
 		}
 
@@ -161,7 +163,7 @@ internal partial class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc, IGene
 			{
 				{ Disabled: true } => baseTypeConverter,
 				IDerivedTypeMapping mapping => this.CreateSubTypes(baseType, (MessagePackConverter<TUnion>)baseTypeConverter.Value, mapping).MapResult(st => new UnionConverter<TUnion>((MessagePackConverter<TUnion>)baseTypeConverter.Value, st, defaultUseDiscriminatorObjects)),
-				DerivedTypeDuckTyping duckTyping => DuckTypingUnionActivation.Create(this, duckTyping, (MessagePackConverter<TUnion>)baseTypeConverter.Value),
+				DerivedTypeDuckTyping => union.CreateDuckTypingConverter(this, (MessagePackConverter<TUnion>)baseTypeConverter.Value),
 				_ => ConverterResult.Err(new NotSupportedException($"Unrecognized union type: {union.GetType().Name}")),
 			};
 		}
@@ -846,6 +848,19 @@ internal partial class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc, IGene
 	/// <inheritdoc/>
 	public override object? VisitFunction<TFunction, TArgumentState, TResult>(IFunctionTypeShape<TFunction, TArgumentState, TResult> functionShape, object? state = null)
 		=> ConverterResult.Err("Delegate types cannot be serialized.");
+
+	/// <summary>
+	/// Builds the converter for a duck-typing union.
+	/// </summary>
+	/// <typeparam name="TBase">The union base type.</typeparam>
+	/// <param name="duckTyping">The duck-typing union.</param>
+	/// <param name="baseTypeConverter">The converter for the base type.</param>
+	/// <returns>The union converter, or a failure.</returns>
+	/// <remarks>
+	/// Called from <see cref="DerivedTypeDuckTyping"/> so NativeAOT keeps this builder only when that mapping is constructed.
+	/// </remarks>
+	internal ConverterResult BuildDuckTypingUnionConverter<TBase>(DerivedTypeDuckTyping duckTyping, MessagePackConverter<TBase> baseTypeConverter)
+		=> this.CreateDuckTypingUnionConverter(duckTyping, baseTypeConverter);
 
 	/// <summary>
 	/// Gets or creates a converter for the given type shape.

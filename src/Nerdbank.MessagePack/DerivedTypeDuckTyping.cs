@@ -102,9 +102,6 @@ public class DerivedTypeDuckTyping : DerivedTypeUnion
 
 		// Shape names, before the serializer's naming policy. The converter repeats this check with serialized names.
 		_ = new ObjectCaseClassifier(baseShape.Type, classified, namingPolicyApplied: false);
-
-		// Register after validation so a rejected mapping does not root the converter.
-		DuckTypingUnionActivation.Register();
 	}
 
 	/// <inheritdoc/>
@@ -122,4 +119,22 @@ public class DerivedTypeDuckTyping : DerivedTypeUnion
 
 	/// <inheritdoc/>
 	internal override void InternalDerivationsOnly() => throw new NotImplementedException();
+
+	/// <inheritdoc/>
+	internal override ConverterResult CreateDuckTypingConverter<TBase>(StandardVisitor visitor, MessagePackConverter<TBase> baseTypeConverter)
+		=> visitor.BuildDuckTypingUnionConverter(this, baseTypeConverter);
+
+	/// <inheritdoc/>
+	internal override bool IsDuckTypingConverter(MessagePackConverter converter)
+	{
+		for (Type? type = converter.GetType(); type is not null; type = type.BaseType)
+		{
+			if (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(Converters.ShapeBasedUnionConverter<>))
+			{
+				return true;
+			}
+		}
+
+		return false;
+	}
 }
