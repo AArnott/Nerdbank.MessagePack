@@ -1402,7 +1402,7 @@ public class ObjectConverterGeneratorTests
 			public partial class Witness;
 			""";
 
-		string generated = await GenerateAsync(source, "UnresolvedUnionConsumer");
+		string generated = await GenerateAsync(source, "UnresolvedUnionConsumer", allowedDiagnosticIds: ["PT0013"]);
 		Assert.Contains("Base<int>", generated);
 		Assert.DoesNotContain("NeedsClass<int>", generated);
 		Assert.DoesNotContain("Unrelated<int>", generated);
@@ -1441,8 +1441,93 @@ public class ObjectConverterGeneratorTests
 			public partial class ArrayWitness;
 			""";
 
-		string generated = await GenerateAsync(source, "NestedUnionConsumer");
+		string generated = await GenerateAsync(source, "NestedUnionConsumer", allowedDiagnosticIds: ["PT0013"]);
 		Assert.Contains("ArrayDerived<int>", generated);
+	}
+
+	[Test]
+	public async Task GenericGetterOnlyTypeParameterEmitsBothEncodings()
+	{
+		const string source = """
+			using Nerdbank.MessagePack;
+			using PolyType;
+
+			[GenerateShape]
+			public partial class Box<T>
+			{
+				[Key(0)]
+				public T Value { get; }
+			}
+
+			[GenerateShape]
+			[MessagePackObjectEncoding(ObjectEncoding.Map)]
+			public partial class ExplicitMapBox<T>
+			{
+				[Key(0)]
+				public T Value { get; }
+			}
+
+			[GenerateShape]
+			public partial class ConstructedBox<T>
+			{
+				public ConstructedBox(T value) => this.Value = value;
+
+				[Key(0)]
+				public T Value { get; }
+			}
+
+			[GenerateShapeFor<Box<int>>]
+			public partial class BoxWitness;
+
+			[GenerateShapeFor<ExplicitMapBox<int>>]
+			public partial class ExplicitWitness;
+
+			[GenerateShapeFor<ConstructedBox<int>>]
+			public partial class ConstructedWitness;
+			""";
+
+		string generated = await GenerateAsync(source, "GenericGetterOnlyConsumer");
+		Assert.Contains("ObjectEncoding.Both", GetGeneratedTypeBlock(generated, "partial class Box<T>"));
+		Assert.Contains("ObjectEncoding.Map", GetGeneratedTypeBlock(generated, "partial class ExplicitMapBox<T>"));
+		Assert.DoesNotContain("ObjectEncoding.Both", GetGeneratedTypeBlock(generated, "partial class ExplicitMapBox<T>"));
+		Assert.Contains("ObjectEncoding.Array", GetGeneratedTypeBlock(generated, "partial class ConstructedBox<T>"));
+	}
+
+	[Test]
+	public async Task NumericConversionDoesNotSatisfyGenericConstraint()
+	{
+		const string source = """
+			using System;
+			using PolyType;
+
+			[GenerateShape]
+			[DerivedTypeShape(typeof(ConstrainedPair<,>), Tag = 1)]
+			public partial class PairBase<T, U>
+			{
+				public T? First { get; set; }
+
+				public U? Second { get; set; }
+			}
+
+			public class ConstrainedPair<T, U> : PairBase<T, U>
+				where T : U
+			{
+			}
+
+			[GenerateShapeFor<PairBase<int, long>>]
+			public partial class NumericWitness;
+
+			[GenerateShapeFor<PairBase<string, object>>]
+			public partial class ReferenceWitness;
+
+			[GenerateShapeFor<PairBase<int, IComparable<int>>>]
+			public partial class BoxingWitness;
+			""";
+
+		string generated = await GenerateAsync(source, "ConstraintConsumer", checkGeneratedCompileErrors: false);
+		Assert.DoesNotContain("ConstrainedPair<int, long>", generated);
+		Assert.Contains("ConstrainedPair<string, object>", generated);
+		Assert.Contains("ConstrainedPair<int, global::System.IComparable<int>>", generated);
 	}
 
 	[Test]
@@ -1487,7 +1572,17 @@ public class ObjectConverterGeneratorTests
 		return (messagePack, polyType.ToString());
 	}
 
-	private static async Task<string> GenerateAsync(string source, string assemblyName, bool includeLibrary = true, CSharpCompilation? referencedCompilation = null)
+	private static string GetGeneratedTypeBlock(string generated, string declaration)
+	{
+		int declarationIndex = generated.IndexOf(declaration, StringComparison.Ordinal);
+		Assert.True(declarationIndex >= 0, $"Generated source does not contain '{declaration}'.");
+		int start = generated.LastIndexOf("GeneratedMessagePackObjectEncodingAttribute", declarationIndex, StringComparison.Ordinal);
+		Assert.True(start >= 0, $"Generated source does not record an encoding for '{declaration}'.");
+		int end = generated.IndexOf("partial class ", declarationIndex + declaration.Length, StringComparison.Ordinal);
+		return end < 0 ? generated[start..] : generated[start..end];
+	}
+
+	private static async Task<string> GenerateAsync(string source, string assemblyName, bool includeLibrary = true, CSharpCompilation? referencedCompilation = null, string[]? allowedDiagnosticIds = null, bool checkGeneratedCompileErrors = true)
 	{
 		CSharpCompilation compilation = await CreateCompilationAsync(source, assemblyName, includeLibrary, referencedCompilation);
 		CSharpParseOptions parseOptions = CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.Preview);
@@ -1503,7 +1598,7 @@ public class ObjectConverterGeneratorTests
 		[
 			.. diagnostics.Where(diagnostic =>
 				diagnostic.Severity == DiagnosticSeverity.Error &&
-				!diagnostic.Id.StartsWith("PT", StringComparison.Ordinal)),
+				(allowedDiagnosticIds is null || !allowedDiagnosticIds.Contains(diagnostic.Id, StringComparer.Ordinal))),
 		];
 		if (generatorErrors.Length > 0)
 		{
@@ -1522,7 +1617,7 @@ public class ObjectConverterGeneratorTests
 			}
 		}
 
-		if (includeLibrary && generatedTrees.Count > 0)
+		if (includeLibrary && checkGeneratedCompileErrors && generatedTrees.Count > 0)
 		{
 			Diagnostic[] errors =
 			[

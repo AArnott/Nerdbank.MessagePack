@@ -4,6 +4,7 @@
 #pragma warning disable SA1402 // File may only contain a single type
 #pragma warning disable SA1649 // File name should match first type name
 
+using System.Collections.Concurrent;
 using System.ComponentModel;
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
@@ -412,6 +413,11 @@ internal static class GeneratedObjectConverterCache<T>
 	private static int initializationState;
 
 	/// <summary>
+	/// The managed thread that is currently discovering factories for <typeparamref name="T"/>, or 0 when none is.
+	/// </summary>
+	private static int initializingThreadId;
+
+	/// <summary>
 	/// Gets the generated map factory for <typeparamref name="T"/>, if one has been preserved.
 	/// </summary>
 	internal static IGeneratedObjectConverterFactory? MapFactory { get; private set; }
@@ -438,26 +444,63 @@ internal static class GeneratedObjectConverterCache<T>
 
 		lock (InitializationGate)
 		{
-			if (initializationState != 0)
+			if (initializationState == 2)
 			{
-				// Same-thread recursive preservation returns while the outer call is still initializing.
-				// Other threads wait on the lock until initializationState becomes 2.
+				return;
+			}
+
+			if (initializationState == 1)
+			{
+				// Same-thread recursion returns so a type cycle can finish on the initializing thread.
+				// Other threads wait unless that wait would close a cycle with another in-progress type.
+				if (initializingThreadId == Environment.CurrentManagedThreadId)
+				{
+					return;
+				}
+
+				GeneratedConverterInitialization.BeginWait(typeof(T), provider: false);
+				try
+				{
+					if (GeneratedConverterInitialization.HasCycle(typeof(T), provider: false))
+					{
+						return;
+					}
+
+					while (initializationState != 2)
+					{
+						Monitor.Wait(InitializationGate);
+					}
+				}
+				finally
+				{
+					GeneratedConverterInitialization.EndWait();
+				}
+
 				return;
 			}
 
 			initializationState = 1;
-			try
+			initializingThreadId = Environment.CurrentManagedThreadId;
+			GeneratedConverterInitialization.BeginInitialization(typeof(T), provider: false);
+		}
+
+		try
+		{
+			GeneratedObjectConverterFacts.ActivatePreserveType(typeof(T));
+			IGeneratedObjectConverterFactory? nested = GeneratedObjectConverterFacts.TryCreateNestedFactory(typeof(T));
+			if (nested is not null)
 			{
-				GeneratedObjectConverterFacts.ActivatePreserveType(typeof(T));
-				IGeneratedObjectConverterFactory? nested = GeneratedObjectConverterFacts.TryCreateNestedFactory(typeof(T));
-				if (nested is not null)
-				{
-					Register(nested);
-				}
+				Register(nested);
 			}
-			finally
+		}
+		finally
+		{
+			lock (InitializationGate)
 			{
+				GeneratedConverterInitialization.EndInitialization(typeof(T), provider: false);
+				initializingThreadId = 0;
 				Volatile.Write(ref initializationState, 2);
+				Monitor.PulseAll(InitializationGate);
 			}
 		}
 	}
@@ -509,6 +552,11 @@ internal static class GeneratedProviderPreserveCache<TProvider>
 	private static int initializationState;
 
 	/// <summary>
+	/// The managed thread that is currently preserving factories for <typeparamref name="TProvider"/>, or 0 when none is.
+	/// </summary>
+	private static int initializingThreadId;
+
+	/// <summary>
 	/// Activates the nested factory preserver for <typeparamref name="TProvider"/> once.
 	/// </summary>
 	internal static void EnsureInitialized()
@@ -520,20 +568,134 @@ internal static class GeneratedProviderPreserveCache<TProvider>
 
 		lock (InitializationGate)
 		{
-			if (initializationState != 0)
+			if (initializationState == 2)
 			{
 				return;
 			}
 
-			initializationState = 1;
-			try
+			if (initializationState == 1)
 			{
-				GeneratedObjectConverterFacts.ActivatePreserveType(typeof(TProvider));
+				// Same-thread recursion returns so a witness cycle can finish on the initializing thread.
+				// Other threads wait unless that wait would close a cycle with another in-progress witness.
+				if (initializingThreadId == Environment.CurrentManagedThreadId)
+				{
+					return;
+				}
+
+				GeneratedConverterInitialization.BeginWait(typeof(TProvider), provider: true);
+				try
+				{
+					if (GeneratedConverterInitialization.HasCycle(typeof(TProvider), provider: true))
+					{
+						return;
+					}
+
+					while (initializationState != 2)
+					{
+						Monitor.Wait(InitializationGate);
+					}
+				}
+				finally
+				{
+					GeneratedConverterInitialization.EndWait();
+				}
+
+				return;
 			}
-			finally
+
+			initializationState = 1;
+			initializingThreadId = Environment.CurrentManagedThreadId;
+			GeneratedConverterInitialization.BeginInitialization(typeof(TProvider), provider: true);
+		}
+
+		try
+		{
+			GeneratedObjectConverterFacts.ActivatePreserveType(typeof(TProvider));
+		}
+		finally
+		{
+			lock (InitializationGate)
 			{
+				GeneratedConverterInitialization.EndInitialization(typeof(TProvider), provider: true);
+				initializingThreadId = 0;
 				Volatile.Write(ref initializationState, 2);
+				Monitor.PulseAll(InitializationGate);
 			}
 		}
+	}
+}
+
+/// <summary>
+/// Tracks in-progress generated converter preservation so mutually recursive types can initialize concurrently.
+/// </summary>
+internal static class GeneratedConverterInitialization
+{
+	/// <summary>
+	/// The thread currently initializing each factory or provider cache entry.
+	/// </summary>
+	private static readonly ConcurrentDictionary<(Type Type, bool Provider), int> Initializers = new();
+
+	/// <summary>
+	/// The cache entry each waiting thread is blocked on.
+	/// </summary>
+	private static readonly ConcurrentDictionary<int, (Type Type, bool Provider)> WaitingFor = new();
+
+	/// <summary>
+	/// Records that the current thread is initializing <paramref name="type"/>.
+	/// </summary>
+	/// <param name="type">The data or witness type.</param>
+	/// <param name="provider"><see langword="true"/> for a witness preserve cache; otherwise a factory cache.</param>
+	internal static void BeginInitialization(Type type, bool provider)
+		=> Initializers[(type, provider)] = Environment.CurrentManagedThreadId;
+
+	/// <summary>
+	/// Clears the initializing thread recorded for <paramref name="type"/>.
+	/// </summary>
+	/// <param name="type">The data or witness type.</param>
+	/// <param name="provider"><see langword="true"/> for a witness preserve cache; otherwise a factory cache.</param>
+	internal static void EndInitialization(Type type, bool provider)
+		=> Initializers.TryRemove((type, provider), out _);
+
+	/// <summary>
+	/// Records that the current thread is waiting for <paramref name="type"/> to finish initializing.
+	/// </summary>
+	/// <param name="type">The data or witness type.</param>
+	/// <param name="provider"><see langword="true"/> for a witness preserve cache; otherwise a factory cache.</param>
+	internal static void BeginWait(Type type, bool provider)
+		=> WaitingFor[Environment.CurrentManagedThreadId] = (type, provider);
+
+	/// <summary>
+	/// Clears the wait recorded for the current thread.
+	/// </summary>
+	internal static void EndWait()
+		=> WaitingFor.TryRemove(Environment.CurrentManagedThreadId, out _);
+
+	/// <summary>
+	/// Returns whether waiting for <paramref name="type"/> would cycle back to a type the current thread is initializing.
+	/// </summary>
+	/// <param name="type">The data or witness type another thread is initializing.</param>
+	/// <param name="provider"><see langword="true"/> for a witness preserve cache; otherwise a factory cache.</param>
+	/// <returns><see langword="true"/> when the wait chain returns to the current thread.</returns>
+	internal static bool HasCycle(Type type, bool provider)
+	{
+		int currentThreadId = Environment.CurrentManagedThreadId;
+		HashSet<(Type Type, bool Provider)> seen = [];
+		(Type Type, bool Provider)? cursor = (type, provider);
+		while (cursor is { } key && seen.Add(key))
+		{
+			if (!Initializers.TryGetValue(key, out int ownerThreadId))
+			{
+				return false;
+			}
+
+			if (ownerThreadId == currentThreadId)
+			{
+				return true;
+			}
+
+			cursor = WaitingFor.TryGetValue(ownerThreadId, out (Type Type, bool Provider) waitingFor) ? waitingFor : null;
+		}
+
+		return false;
 	}
 }

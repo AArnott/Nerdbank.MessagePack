@@ -1,6 +1,7 @@
 // Copyright (c) Andrew Arnott. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text;
 using PolyType.Roslyn;
@@ -120,9 +121,10 @@ internal static class ConstructorParameterMapper
 	/// Gets the shape name of a property or field.
 	/// </summary>
 	/// <param name="member">The member to inspect.</param>
-	/// <returns>The <c>PropertyShape</c> name when one is declared; otherwise the CLR member name.</returns>
+	/// <returns>The <c>PropertyShape</c> name when one is declared; otherwise the data-contract member name when one applies; otherwise the CLR member name.</returns>
 	internal static string GetMemberShapeName(ISymbol member)
 	{
+		bool hasPropertyShape = false;
 		foreach (AttributeData attribute in member.GetAttributes())
 		{
 			if (attribute.AttributeClass?.Name is not "PropertyShapeAttribute")
@@ -130,6 +132,7 @@ internal static class ConstructorParameterMapper
 				continue;
 			}
 
+			hasPropertyShape = true;
 			foreach (KeyValuePair<string, TypedConstant> namedArgument in attribute.NamedArguments)
 			{
 				if (namedArgument.Key == "Name" && namedArgument.Value.Value is string name && name.Length > 0)
@@ -139,7 +142,45 @@ internal static class ConstructorParameterMapper
 			}
 		}
 
+		if (!hasPropertyShape &&
+			member.ContainingType is INamedTypeSymbol containingType &&
+			AnalyzerUtilities.HasDataContract(containingType) &&
+			TryGetDataMemberName(member, out string? dataMemberName))
+		{
+			return dataMemberName;
+		}
+
 		return member.Name;
+	}
+
+	/// <summary>
+	/// Reads <c>DataMember.Name</c> when the member declares a non-empty data-contract name.
+	/// </summary>
+	/// <param name="member">The member to inspect.</param>
+	/// <param name="name">Receives the data-member name.</param>
+	/// <returns><see langword="true"/> when a custom data-member name is present.</returns>
+	private static bool TryGetDataMemberName(ISymbol member, [NotNullWhen(true)] out string? name)
+	{
+		name = null;
+		foreach (AttributeData attribute in member.GetAttributes())
+		{
+			if (attribute.AttributeClass is not { Name: "DataMemberAttribute" } attributeClass ||
+				!AnalyzerUtilities.IsInNamespace(attributeClass, new[] { "System", "Runtime", "Serialization" }.AsSpan()))
+			{
+				continue;
+			}
+
+			foreach (KeyValuePair<string, TypedConstant> namedArgument in attribute.NamedArguments)
+			{
+				if (namedArgument.Key == "Name" && namedArgument.Value.Value is string dataMemberName && dataMemberName.Length > 0)
+				{
+					name = dataMemberName;
+					return true;
+				}
+			}
+		}
+
+		return false;
 	}
 
 	private static bool TryFindMatch<TProperty>(IReadOnlyList<(TProperty Property, string ShapeName)> properties, string name, bool exact, out TProperty match)

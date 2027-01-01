@@ -633,6 +633,26 @@ public class KeyAttributeUseAnalyzerTests
 	}
 
 	[Test]
+	public async Task DataMemberNameInitializesGetterOnlyKeyedMember()
+	{
+		string source = /* lang=c#-test */ """
+			using System.Runtime.Serialization;
+			using Nerdbank.MessagePack;
+
+			[DataContract]
+			public class State
+			{
+				public State(int wire) => this.Value = wire;
+
+				[DataMember(Name = "wire"), Key(0)]
+				public int Value { get; }
+			}
+			""";
+
+		await VerifyCS.VerifyAnalyzerAsync(source);
+	}
+
+	[Test]
 	public async Task GetterOnlyKeyedCollectionWithCustomConverterWithoutDeserializeInto()
 	{
 		string source = /* lang=c#-test */ """

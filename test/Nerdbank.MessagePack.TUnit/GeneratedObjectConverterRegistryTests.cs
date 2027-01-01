@@ -132,6 +132,19 @@ public partial class GeneratedObjectConverterRegistryTests
 	}
 
 	[Test]
+	public void ConcurrentMutuallyRecursivePreservationDoesNotDeadlock()
+	{
+		SkipIfReflectionUnavailable();
+		Task factoryA = Task.Run(() => InvokeGeneric(typeof(GeneratedObjectConverterFacts), "PreserveFactory", typeof(MutualFactoryA)));
+		Task factoryB = Task.Run(() => InvokeGeneric(typeof(GeneratedObjectConverterFacts), "PreserveFactory", typeof(MutualFactoryB)));
+		Assert.True(Task.WaitAll([factoryA, factoryB], TimeSpan.FromSeconds(10)));
+
+		Task providerA = Task.Run(() => InvokeGeneric(typeof(GeneratedObjectConverterFacts), "PreserveProviderFactories", typeof(MutualProviderA), Type.EmptyTypes));
+		Task providerB = Task.Run(() => InvokeGeneric(typeof(GeneratedObjectConverterFacts), "PreserveProviderFactories", typeof(MutualProviderB), Type.EmptyTypes));
+		Assert.True(Task.WaitAll([providerA, providerB], TimeSpan.FromSeconds(10)));
+	}
+
+	[Test]
 #if NET
 	[UnconditionalSuppressMessage("AOT", "IL3050", Justification = "Test detects and skips when dynamic code isn't supported.")]
 #endif
@@ -262,6 +275,50 @@ public partial class GeneratedObjectConverterRegistryTests
 #pragma warning disable SA1300 // The runtime registry looks up this generated method name.
 		private static void __MessagePackCreatePreserve()
 			=> InvokeGeneric(typeof(GeneratedObjectConverterFacts), "PreserveProviderFactories", typeof(RecursiveProviderPerson), Type.EmptyTypes);
+#pragma warning restore SA1300
+	}
+
+	private sealed class MutualFactoryA
+	{
+#pragma warning disable SA1300 // The runtime registry looks up this generated method name.
+		private static void __MessagePackCreatePreserve()
+		{
+			Thread.Sleep(50);
+			InvokeGeneric(typeof(GeneratedObjectConverterFacts), "PreserveFactory", typeof(MutualFactoryB));
+		}
+#pragma warning restore SA1300
+	}
+
+	private sealed class MutualFactoryB
+	{
+#pragma warning disable SA1300 // The runtime registry looks up this generated method name.
+		private static void __MessagePackCreatePreserve()
+		{
+			Thread.Sleep(50);
+			InvokeGeneric(typeof(GeneratedObjectConverterFacts), "PreserveFactory", typeof(MutualFactoryA));
+		}
+#pragma warning restore SA1300
+	}
+
+	private sealed class MutualProviderA
+	{
+#pragma warning disable SA1300 // The runtime registry looks up this generated method name.
+		private static void __MessagePackCreatePreserve()
+		{
+			Thread.Sleep(50);
+			InvokeGeneric(typeof(GeneratedObjectConverterFacts), "PreserveProviderFactories", typeof(MutualProviderB), Type.EmptyTypes);
+		}
+#pragma warning restore SA1300
+	}
+
+	private sealed class MutualProviderB
+	{
+#pragma warning disable SA1300 // The runtime registry looks up this generated method name.
+		private static void __MessagePackCreatePreserve()
+		{
+			Thread.Sleep(50);
+			InvokeGeneric(typeof(GeneratedObjectConverterFacts), "PreserveProviderFactories", typeof(MutualProviderA), Type.EmptyTypes);
+		}
 #pragma warning restore SA1300
 	}
 }

@@ -2,6 +2,7 @@
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 using System.Diagnostics.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 using PolyType.Roslyn.Helpers;
 
 namespace Nerdbank.MessagePack.Analyzers;
@@ -225,7 +226,7 @@ internal static class OpenGenericDerivedTypeResolver
 			foreach (ITypeSymbol constraintType in parameter.ConstraintTypes)
 			{
 				ITypeSymbol substituted = SubstituteTypeParameters(compilation, constraintType, substitution);
-				if (!compilation.HasImplicitConversion(argument, substituted))
+				if (!SatisfiesTypeConstraint(compilation, argument, substituted))
 				{
 					return false;
 				}
@@ -233,6 +234,27 @@ internal static class OpenGenericDerivedTypeResolver
 		}
 
 		return true;
+	}
+
+	/// <summary>
+	/// Returns whether <paramref name="argument"/> satisfies a type constraint the way C# generic constraints do.
+	/// </summary>
+	/// <param name="compilation">The compilation used to classify conversions.</param>
+	/// <param name="argument">The type argument being checked.</param>
+	/// <param name="constraint">The substituted constraint type.</param>
+	/// <returns><see langword="true"/> when the argument is the constraint type, or converts by implicit reference or boxing.</returns>
+	/// <remarks>
+	/// Numeric and user-defined conversions are implicit in C# but do not satisfy generic constraints.
+	/// </remarks>
+	private static bool SatisfiesTypeConstraint(Compilation compilation, ITypeSymbol argument, ITypeSymbol constraint)
+	{
+		if (SymbolEqualityComparer.Default.Equals(argument, constraint))
+		{
+			return true;
+		}
+
+		Conversion conversion = compilation.ClassifyConversion(argument, constraint);
+		return conversion.IsImplicit && (conversion.IsReference || conversion.IsBoxing);
 	}
 
 	private static bool SatisfiesNewConstraint(ITypeSymbol argument)

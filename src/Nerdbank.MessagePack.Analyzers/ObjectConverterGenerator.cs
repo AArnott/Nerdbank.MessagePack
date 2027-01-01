@@ -2245,6 +2245,122 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 	}
 
 	/// <summary>
+	/// Returns whether an explicit map, array, or both encoding was requested for a shared factory.
+	/// </summary>
+	/// <param name="factoryHost">The type that hosts the nested factory.</param>
+	/// <param name="closedTypes">The closed instantiations that share the factory.</param>
+	/// <param name="assemblyEncodings">The assembly-level encoding request, or <see cref="FactoryEncodings.Default"/>.</param>
+	/// <param name="explicitWitnessTypes">Types whose witnesses declared an explicit encoding attribute.</param>
+	/// <returns><see langword="true"/> when an explicit encoding request should be preserved.</returns>
+	private static bool HasExplicitEncodingRequest(
+		INamedTypeSymbol factoryHost,
+		IReadOnlyList<INamedTypeSymbol> closedTypes,
+		FactoryEncodings assemblyEncodings,
+		HashSet<INamedTypeSymbol> explicitWitnessTypes)
+	{
+		if (assemblyEncodings != FactoryEncodings.Default)
+		{
+			return true;
+		}
+
+		if (TryReadRequestedEncodings(factoryHost, out FactoryEncodings hostEncodings) && hostEncodings != FactoryEncodings.Default)
+		{
+			return true;
+		}
+
+		if (explicitWitnessTypes.Contains(factoryHost))
+		{
+			return true;
+		}
+
+		foreach (INamedTypeSymbol closedType in closedTypes)
+		{
+			if ((TryReadRequestedEncodings(closedType, out FactoryEncodings closedEncodings) && closedEncodings != FactoryEncodings.Default) ||
+				explicitWitnessTypes.Contains(closedType))
+			{
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/// <summary>
+	/// Returns whether a keyed getter-only member of an open generic host is included only for some type arguments.
+	/// </summary>
+	/// <param name="factoryHost">The open generic type that hosts the shared factory.</param>
+	/// <param name="referenceSymbols">Known serialization attributes.</param>
+	/// <returns><see langword="true"/> when member inclusion, and therefore the natural encoding, depends on the type arguments.</returns>
+	/// <remarks>
+	/// A getter-only member whose type is a type parameter is excluded for non-collection arguments such as <see cref="int"/>
+	/// and included for collection arguments such as <see cref="List{T}"/>. A factory compiled from only one of those
+	/// instantiations would otherwise reject the other encoding at run time.
+	/// </remarks>
+	private static bool OpenHostMemberInclusionDependsOnTypeArguments(INamedTypeSymbol factoryHost, ReferenceSymbols referenceSymbols)
+	{
+		for (INamedTypeSymbol? current = factoryHost; current is not null && current.SpecialType != SpecialType.System_Object; current = current.BaseType)
+		{
+			foreach (ISymbol member in current.GetMembers())
+			{
+				if (member is not IPropertySymbol property ||
+					property.IsStatic ||
+					property.GetMethod is null ||
+					property.SetMethod is not null ||
+					property.Type.TypeKind != TypeKind.TypeParameter)
+				{
+					continue;
+				}
+
+				if (!HasKeyAttribute(property, referenceSymbols) &&
+					(property.OverriddenProperty is null || !HasKeyAttribute(property.OverriddenProperty, referenceSymbols)))
+				{
+					continue;
+				}
+
+				if (ConstructorInitializesOpenProperty(factoryHost, property))
+				{
+					continue;
+				}
+
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/// <summary>
+	/// Returns whether a constructor of <paramref name="factoryHost"/> initializes <paramref name="property"/>.
+	/// </summary>
+	/// <param name="factoryHost">The type that declares the constructors.</param>
+	/// <param name="property">The getter-only property to match.</param>
+	/// <returns><see langword="true"/> when a constructor parameter maps to the property.</returns>
+	private static bool ConstructorInitializesOpenProperty(INamedTypeSymbol factoryHost, IPropertySymbol property)
+	{
+		string propertyName = ConstructorParameterMapper.GetMemberShapeName(property);
+		foreach (IMethodSymbol constructor in factoryHost.InstanceConstructors)
+		{
+			if (constructor.DeclaredAccessibility != Accessibility.Public || constructor.Parameters.Length == 0)
+			{
+				continue;
+			}
+
+			foreach (IParameterSymbol parameter in constructor.Parameters)
+			{
+				string parameterName = ConstructorParameterMapper.GetShapeName(parameter);
+				if (string.Equals(parameterName, propertyName, StringComparison.OrdinalIgnoreCase) ||
+					string.Equals(parameter.Name, property.Name, StringComparison.OrdinalIgnoreCase) ||
+					string.Equals(parameter.Name, propertyName, StringComparison.OrdinalIgnoreCase))
+				{
+					return true;
+				}
+			}
+		}
+
+		return false;
+	}
+
+	/// <summary>
 	/// Unions the encodings compiled for every closed instantiation of a shared generic factory.
 	/// </summary>
 	/// <param name="closedTypes">The closed instantiations that share the factory.</param>
@@ -2768,6 +2884,13 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 			{
 				hostEncodings = factoryHost.ContainsGenericParameters() ? FactoryEncodings.Both : FactoryEncodings.Map;
 			}
+		}
+
+		if (factoryHost.ContainsGenericParameters() &&
+			!HasExplicitEncodingRequest(factoryHost, closedTypes, assemblyEncodings, explicitWitnessTypes) &&
+			OpenHostMemberInclusionDependsOnTypeArguments(factoryHost, referenceSymbols))
+		{
+			hostEncodings = FactoryEncodings.Both;
 		}
 
 		context.AddSource(
