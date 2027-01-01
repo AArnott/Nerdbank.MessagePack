@@ -2068,8 +2068,24 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 	{
 		string contextType = qualified ? "global::Nerdbank.MessagePack.IGeneratedObjectConverterContext" : "IGeneratedObjectConverterContext";
 		string shapeType = qualified ? $"global::PolyType.Abstractions.IObjectTypeShape<{typeName}>" : $"IObjectTypeShape<{typeName}>";
-		string mapBuilder = unionDiscriminator ? "BuildMapUnionDiscriminatorObjectConverter" : "BuildMapObjectConverter";
-		string arrayBuilder = unionDiscriminator ? "BuildArrayUnionDiscriminatorObjectConverter" : "BuildArrayObjectConverter";
+		string discriminatorType = qualified ? "global::Nerdbank.MessagePack.GeneratedUnionDiscriminatorConverters" : "GeneratedUnionDiscriminatorConverters";
+		if (unionDiscriminator)
+		{
+			if (encodings == FactoryEncodings.Both)
+			{
+				source.AppendLine($"{indent}{contextType} context = ({contextType})visitor;");
+				source.AppendLine($"{indent}{shapeType} shape = ({shapeType})objectShape;");
+				source.AppendLine($"{indent}return context.UseArrayEncoding(shape) ? {discriminatorType}.BuildArray(visitor, shape) : {discriminatorType}.BuildMap(visitor, shape);");
+				return;
+			}
+
+			string discriminatorBuilder = encodings == FactoryEncodings.Array ? "BuildArray" : "BuildMap";
+			source.AppendLine($"{indent}return {discriminatorType}.{discriminatorBuilder}<{typeName}>(visitor, ({shapeType})objectShape);");
+			return;
+		}
+
+		string mapBuilder = "BuildMapObjectConverter";
+		string arrayBuilder = "BuildArrayObjectConverter";
 		if (encodings == FactoryEncodings.Both)
 		{
 			source.AppendLine($"{indent}{contextType} context = ({contextType})visitor;");

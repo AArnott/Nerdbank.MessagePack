@@ -10,8 +10,13 @@ namespace Nerdbank.MessagePack;
 /// </content>
 internal partial class StandardVisitor
 {
-	/// <inheritdoc/>
-	public object? BuildMapUnionDiscriminatorObjectConverter<T>(IObjectTypeShape<T> objectShape)
+	/// <summary>
+	/// Builds a map converter that writes and checks the union discriminator declared by <typeparamref name="T"/>.
+	/// </summary>
+	/// <typeparam name="T">The object type.</typeparam>
+	/// <param name="objectShape">The object shape.</param>
+	/// <returns>The converter creation result.</returns>
+	internal object? BuildMapUnionDiscriminatorObjectConverter<T>(IObjectTypeShape<T> objectShape)
 	{
 		if (UnionDiscriminatorBinding.Create(objectShape, this.owner, this.GetMemberConverterOrThrow) is not UnionDiscriminatorBinding discriminator)
 		{
@@ -60,8 +65,13 @@ internal partial class StandardVisitor
 			mapDiscriminator));
 	}
 
-	/// <inheritdoc/>
-	public object? BuildArrayUnionDiscriminatorObjectConverter<T>(IObjectTypeShape<T> objectShape)
+	/// <summary>
+	/// Builds an array converter that writes and checks the union discriminator declared by <typeparamref name="T"/>.
+	/// </summary>
+	/// <typeparam name="T">The object type.</typeparam>
+	/// <param name="objectShape">The object shape.</param>
+	/// <returns>The converter creation result.</returns>
+	internal object? BuildArrayUnionDiscriminatorObjectConverter<T>(IObjectTypeShape<T> objectShape)
 	{
 		if (UnionDiscriminatorBinding.Create(objectShape, this.owner, this.GetMemberConverterOrThrow) is not UnionDiscriminatorBinding discriminator)
 		{
