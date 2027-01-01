@@ -115,7 +115,7 @@ internal partial class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc, IGene
 				converter = union switch
 				{
 					IDerivedTypeMapping mapping => this.CreateSubTypes(objectShape.Type, (MessagePackConverter<T>)converter.Value, mapping).MapResult(st => new UnionConverter<T>((MessagePackConverter<T>)converter.Value, st, owner.UseDiscriminatorObjects)),
-					DerivedTypeDuckTyping duckTyping => this.CreateDuckTypingUnionConverter<T>(duckTyping, (MessagePackConverter<T>)converter.Value),
+					DerivedTypeDuckTyping => union.CreateDuckTypingConverter(this, (MessagePackConverter<T>)converter.Value),
 					_ => ConverterResult.Err(new NotSupportedException($"Unrecognized union type: {union.GetType().Name}")),
 				};
 			}
@@ -141,10 +141,16 @@ internal partial class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc, IGene
 
 		if (baseTypeConverter.Value is UnionConverter<TUnion>)
 		{
-			// A runtime mapping *and* attributes are defined for the same base type.
-			// The runtime mapping has already been applied and that trumps attributes.
-			// Just return the union converter we created for the runtime mapping to avoid
-			// double-nesting.
+			// VisitObject already applied a runtime union for this base type.
+			// That mapping replaces attributes. Returning the converter avoids wrapping it again.
+			return baseTypeConverter;
+		}
+
+		if (unionShape.BaseType is IObjectTypeShape<TUnion> { Type: Type duckTypingBase } &&
+			this.owner.TryGetDynamicUnion(duckTypingBase, out DerivedTypeUnion? duckTypingUnion) &&
+			duckTypingUnion.IsDuckTypingConverter(baseTypeConverter.Value))
+		{
+			// VisitObject already applied a duck-typing union.
 			return baseTypeConverter;
 		}
 
@@ -157,7 +163,7 @@ internal partial class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc, IGene
 			{
 				{ Disabled: true } => baseTypeConverter,
 				IDerivedTypeMapping mapping => this.CreateSubTypes(baseType, (MessagePackConverter<TUnion>)baseTypeConverter.Value, mapping).MapResult(st => new UnionConverter<TUnion>((MessagePackConverter<TUnion>)baseTypeConverter.Value, st, defaultUseDiscriminatorObjects)),
-				DerivedTypeDuckTyping duckTyping => this.CreateDuckTypingUnionConverter(duckTyping, (MessagePackConverter<TUnion>)baseTypeConverter.Value),
+				DerivedTypeDuckTyping => union.CreateDuckTypingConverter(this, (MessagePackConverter<TUnion>)baseTypeConverter.Value),
 				_ => ConverterResult.Err(new NotSupportedException($"Unrecognized union type: {union.GetType().Name}")),
 			};
 		}
@@ -844,6 +850,19 @@ internal partial class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc, IGene
 		=> ConverterResult.Err("Delegate types cannot be serialized.");
 
 	/// <summary>
+	/// Builds the converter for a duck-typing union.
+	/// </summary>
+	/// <typeparam name="TBase">The union base type.</typeparam>
+	/// <param name="duckTyping">The duck-typing union.</param>
+	/// <param name="baseTypeConverter">The converter for the base type.</param>
+	/// <returns>The union converter, or a failure.</returns>
+	/// <remarks>
+	/// Called from <see cref="DerivedTypeDuckTyping"/> so NativeAOT keeps this builder only when that mapping is constructed.
+	/// </remarks>
+	internal ConverterResult BuildDuckTypingUnionConverter<TBase>(DerivedTypeDuckTyping duckTyping, MessagePackConverter<TBase> baseTypeConverter)
+		=> this.CreateDuckTypingUnionConverter(duckTyping, baseTypeConverter);
+
+	/// <summary>
 	/// Gets or creates a converter for the given type shape.
 	/// </summary>
 	/// <param name="shape">The type shape.</param>
@@ -1093,8 +1112,18 @@ internal partial class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc, IGene
 	/// <returns>A dictionary of <see cref="MessagePackConverter{T}"/> objects, keyed by the alias by which they will be identified in the data stream.</returns>
 	private ConverterResult CreateDuckTypingUnionConverter<TBase>(DerivedTypeDuckTyping duckTyping, MessagePackConverter<TBase> baseTypeConverter)
 	{
-		// Create converters for each member type
-		Dictionary<Type, MessagePackConverter> convertersByType = new(duckTyping.DerivedShapes.Length);
+		if (this.owner.PerfOverSchemaStability)
+		{
+			return ConverterResult.Err(new NotSupportedException("Duck typing requires name-keyed maps, but PerfOverSchemaStability serializes objects as arrays."));
+		}
+
+		// The concrete base uses the object converter already built for this visit. Accepting the base shape again would re-enter the union.
+		Dictionary<Type, MessagePackConverter> convertersByType = new(duckTyping.DerivedShapes.Length + 1);
+		if (duckTyping.BaseType is { IsAbstract: false, IsInterface: false })
+		{
+			convertersByType.Add(duckTyping.BaseType, baseTypeConverter);
+		}
+
 		foreach (ITypeShape shape in duckTyping.DerivedShapes.Span)
 		{
 			if (!typeof(TBase).IsAssignableFrom(shape.Type))
@@ -1102,16 +1131,110 @@ internal partial class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc, IGene
 				throw new ArgumentException($"Type '{shape.Type}' is not assignable to base type '{typeof(TBase)}'.", nameof(duckTyping));
 			}
 
-			ConverterResult converter = this.GetConverterByAccept(shape);
+			// A derived case that declares its own hierarchy must serialize as that type's object, not as a tagged union.
+			ConverterResult converter = this.GetConverterByAccept(DuckTypingRequiredMembers.ObjectView(shape));
 			if (converter.TryPrepareFailPath(shape, out ConverterResult? failureResult))
 			{
 				return failureResult;
 			}
 
-			convertersByType[shape.Type] = converter.Value;
+			convertersByType.Add(shape.Type, converter.Value);
 		}
 
-		return ConverterResult.Ok(new ShapeBasedUnionConverter<TBase>(baseTypeConverter, duckTyping, convertersByType));
+		foreach (KeyValuePair<Type, MessagePackConverter> pair in convertersByType)
+		{
+			ITypeShape caseShape = duckTyping.BaseShape;
+			if (pair.Key != duckTyping.BaseType)
+			{
+				caseShape = duckTyping.DerivedShapes.Span[0];
+				bool found = false;
+				foreach (ITypeShape derivedShape in duckTyping.DerivedShapes.Span)
+				{
+					if (derivedShape.Type == pair.Key)
+					{
+						caseShape = derivedShape;
+						found = true;
+						break;
+					}
+				}
+
+				if (!found)
+				{
+					throw new InvalidOperationException($"Duck typing case '{pair.Key.FullName}' is not one of the registered shapes.");
+				}
+			}
+
+			if (this.TryGetDuckTypingWriteFailure(caseShape, out Exception? writeFailure))
+			{
+				return ConverterResult.Err(writeFailure);
+			}
+		}
+
+		try
+		{
+			return ConverterResult.Ok(new ShapeBasedUnionConverter<TBase>(duckTyping, convertersByType, this.owner));
+		}
+		catch (Exception ex) when (ex is NotSupportedException or MessagePackSerializationException)
+		{
+			return ConverterResult.Err(ex);
+		}
+	}
+
+	/// <summary>
+	/// Checks that the object converter for a duck-typing case writes every required serialized name.
+	/// </summary>
+	/// <param name="caseShape">The case shape.</param>
+	/// <param name="failure">The rejection, when a required name is not written.</param>
+	/// <returns><see langword="true"/> when a required name is not written.</returns>
+	/// <remarks>
+	/// The check uses the same serializable-property rule as the object converter.
+	/// It runs only while a duck-typing union is built, so applications that never construct <see cref="DerivedTypeDuckTyping"/> do not pay for an interface on every map converter.
+	/// </remarks>
+	private bool TryGetDuckTypingWriteFailure(ITypeShape caseShape, [NotNullWhen(true)] out Exception? failure)
+	{
+		failure = null;
+		ITypeShape objectView = DuckTypingRequiredMembers.ObjectView(caseShape);
+		if (objectView is not IObjectTypeShape objectShape)
+		{
+			return false;
+		}
+
+		ConstructorParameterMapping? mapping = objectShape.Constructor is { } constructor
+			? new ConstructorParameterMapping(constructor, property => this.owner.GetSerializedPropertyName(property.Name, property.AttributeProvider))
+			: null;
+		string[] names = DuckTypingRequiredMembers.GetRequiredNames(
+			caseShape,
+			property => this.owner.GetSerializedPropertyName(property.Name, property.AttributeProvider));
+		foreach (string name in names)
+		{
+			bool written = false;
+			foreach (IPropertyShape property in objectShape.Properties)
+			{
+				if (property.PropertyType.Type == typeof(UnusedDataPacket))
+				{
+					continue;
+				}
+
+				if (!string.Equals(this.owner.GetSerializedPropertyName(property.Name, property.AttributeProvider), name, StringComparison.Ordinal))
+				{
+					continue;
+				}
+
+				if (this.IsSerializableObjectProperty(property, mapping))
+				{
+					written = true;
+					break;
+				}
+			}
+
+			if (!written)
+			{
+				failure = new NotSupportedException($"Duck typing case '{caseShape.Type.FullName}' requires '{name}', but the object converter does not write that property. The payload can be read as a different case.");
+				return true;
+			}
+		}
+
+		return false;
 	}
 
 #if NET

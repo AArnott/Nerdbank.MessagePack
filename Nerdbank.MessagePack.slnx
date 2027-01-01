@@ -57,6 +57,7 @@
     <Project Path="test/LazyLoading.Consumer/LazyLoading.Consumer.csproj" />
     <Project Path="test/LazyLoading.Models/LazyLoading.Models.csproj" />
     <Project Path="test/LazyLoading.Unrelated/LazyLoading.Unrelated.csproj" />
+    <Project Path="test/FSharpUnions/FSharpUnions.fsproj" />
     <Project Path="test/Nerdbank.MessagePack.TUnit/Nerdbank.MessagePack.TUnit.csproj" />
     <Project Path="test/ObjectEncoding.ArrayWitness/ObjectEncoding.ArrayWitness.csproj" />
     <Project Path="test/ObjectEncoding.MapWitness/ObjectEncoding.MapWitness.csproj" />
