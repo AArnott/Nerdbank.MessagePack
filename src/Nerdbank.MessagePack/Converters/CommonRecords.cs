@@ -291,7 +291,7 @@ internal class ArrayConstructorVisitorInputs<TDeclaringType>(
 	int IArrayConstructorVisitorInputs.Count => this.Properties.Count;
 
 	/// <inheritdoc/>
-	public string? GetPropertyNameByIndex(int index) => this.Properties[index]?.Accessors.Shape.Name;
+	public string? GetPropertyNameByIndex(int index) => this.Properties[index] is { Accessors: { } accessors } ? accessors.Shape.Name : null;
 
 	/// <summary>
 	/// Constructs an array of just the property accessors (without property names).

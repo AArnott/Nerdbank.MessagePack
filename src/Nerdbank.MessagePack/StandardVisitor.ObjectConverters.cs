@@ -369,7 +369,8 @@ internal partial class StandardVisitor
 	private bool TryGatherObjectMembers<T>(
 		IObjectTypeShape<T> objectShape,
 		out GatheredObjectMembers<T> gathered,
-		out ConverterResult? failure)
+		out ConverterResult? failure,
+		IPropertyShape? skipProperty = null)
 	{
 		failure = null;
 		IConstructorShape? ctorShape = objectShape.Constructor;
@@ -399,6 +400,11 @@ internal partial class StandardVisitor
 			}
 
 			propertyIndex++;
+			if (skipProperty is not null && ReferenceEquals(property, skipProperty))
+			{
+				continue;
+			}
+
 			string propertyName = this.owner.GetSerializedPropertyName(property.Name, property.AttributeProvider);
 			IParameterShape? matchingConstructorParameter = parameterMapping?.GetParameter(property);
 

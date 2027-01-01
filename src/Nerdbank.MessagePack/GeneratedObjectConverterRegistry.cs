@@ -69,6 +69,30 @@ public interface IGeneratedObjectConverterContext
 	/// <param name="objectShape">The object shape.</param>
 	/// <returns><see langword="true"/> when the converter should use array encoding.</returns>
 	bool UseArrayEncoding<T>(IObjectTypeShape<T> objectShape);
+
+	/// <summary>
+	/// Builds a map-encoding converter that honors <see cref="UnionDiscriminatorAttribute"/> for <typeparamref name="T"/>.
+	/// </summary>
+	/// <typeparam name="T">The object type.</typeparam>
+	/// <param name="objectShape">The object shape.</param>
+	/// <returns>The converter creation result.</returns>
+	/// <remarks>
+	/// Generated factories call this method only for types the generator classified as declaring a union discriminator.
+	/// Plain factories call <see cref="BuildMapObjectConverter{T}"/> so NativeAOT does not instantiate discriminator converters for those types.
+	/// </remarks>
+	object? BuildMapUnionDiscriminatorObjectConverter<T>(IObjectTypeShape<T> objectShape);
+
+	/// <summary>
+	/// Builds an array-encoding converter that honors <see cref="UnionDiscriminatorAttribute"/> for <typeparamref name="T"/>.
+	/// </summary>
+	/// <typeparam name="T">The object type.</typeparam>
+	/// <param name="objectShape">The object shape.</param>
+	/// <returns>The converter creation result.</returns>
+	/// <remarks>
+	/// Generated factories call this method only for types the generator classified as declaring a union discriminator.
+	/// Plain factories call <see cref="BuildArrayObjectConverter{T}"/> so NativeAOT does not instantiate discriminator converters for those types.
+	/// </remarks>
+	object? BuildArrayUnionDiscriminatorObjectConverter<T>(IObjectTypeShape<T> objectShape);
 }
 
 /// <summary>

@@ -37,3 +37,8 @@ NBMsgPack106 | Migration | Info | Use ConstructorShapeAttribute
 NBMsgPack110 | Usage | Warning | Add DefaultValueAttribute when using non-default initializers
 NBMsgPack120 | Usage | Error | IMessagePackSerializationCallbacks is only supported on reference types
 NBMsgPack130 | Usage | Warning | Object encoding setting requires MessagePackObjectEncoding
+NBMsgPack140 | Usage | Warning | Union discriminator must be a matching constant
+NBMsgPack141 | Usage | Error | Union discriminator must be one get-only member
+NBMsgPack142 | Usage | Error | Union discriminator value type is not supported
+NBMsgPack143 | Usage | Error | Union cases must share a discriminator name and distinct values
+NBMsgPack144 | Usage | Warning | Key the union discriminator at 0
