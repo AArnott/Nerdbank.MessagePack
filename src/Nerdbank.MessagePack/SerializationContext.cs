@@ -413,9 +413,25 @@ public record struct SerializationContext
 	/// Returns the converter that can run with this context.
 	/// </summary>
 	/// <param name="converter">The cached converter, which may preserve references.</param>
-	/// <returns>The unwrapped converter when this context has no reference tracker. Otherwise the reference-preserving converter.</returns>
+	/// <returns>The converter that matches this context's reference-preservation state.</returns>
+	/// <remarks>
+	/// A serialization operation with reference preservation has a tracker, and the cached converter is already wrapped.
+	/// Converter construction has no tracker. When the cache stores wrapped converters, construction unwraps them so a nested lookup can write the value.
+	/// An operation with preservation off returns the cached converter unchanged.
+	/// </remarks>
 	private MessagePackConverter SelectForContext(MessagePackConverter converter)
-		=> this.ReferenceEqualityTracker is null
-			? ((IMessagePackConverterInternal)converter).UnwrapReferencePreservation()
-			: ((IMessagePackConverterInternal)converter).WrapWithReferencePreservation();
+	{
+		if (this.ReferenceEqualityTracker is not null)
+		{
+			return ((IMessagePackConverterInternal)converter).WrapWithReferencePreservation();
+		}
+
+		// Construction runs with a cache and no tracker. The cache wraps converters when preservation is on.
+		if (this.Cache is { PreserveReferences: not ReferencePreservationMode.Off })
+		{
+			return ((IMessagePackConverterInternal)converter).UnwrapReferencePreservation();
+		}
+
+		return converter;
+	}
 }
