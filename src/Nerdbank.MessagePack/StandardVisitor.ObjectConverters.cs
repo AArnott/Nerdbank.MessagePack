@@ -325,14 +325,21 @@ internal partial class StandardVisitor
 			return true;
 		}
 
-		bool hasSerializableMembers = false;
+		bool hasSerializableMembers = objectShape.AttributeProvider.GetCustomAttribute<UnionDiscriminatorAttribute>() is not null;
 		bool hasKey = false;
 		ConstructorParameterMapping? parameterMapping = objectShape.Constructor is not null
 			? new(objectShape.Constructor, property => this.owner.GetSerializedPropertyName(property.Name, property.AttributeProvider))
 			: null;
 		foreach (IPropertyShape property in objectShape.Properties)
 		{
-			if (property.PropertyType.Type == typeof(UnusedDataPacket) || !this.IsSerializableObjectProperty(property, parameterMapping))
+			if (property.PropertyType.Type == typeof(UnusedDataPacket))
+			{
+				continue;
+			}
+
+			// A discriminator member is written even when it is a get-only scalar, and a keyed discriminator selects the array layout.
+			bool discriminator = property.AttributeProvider.GetCustomAttribute<UnionDiscriminatorAttribute>() is not null;
+			if (!discriminator && !this.IsSerializableObjectProperty(property, parameterMapping))
 			{
 				continue;
 			}

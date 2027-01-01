@@ -8,7 +8,7 @@ namespace Nerdbank.MessagePack.Converters;
 
 /// <summary>
 /// An <see cref="ObjectMapDiscriminatorConverter{T}"/> for types whose constructor takes arguments.
-/// NativeAOT references this type only when union discriminators are enabled.
+/// NativeAOT references this type only from factories of types that declare a union discriminator.
 /// </summary>
 /// <typeparam name="TDeclaringType">The type of objects that can be serialized or deserialized with this converter.</typeparam>
 /// <typeparam name="TArgumentState">The state object that stores individual member values until the constructor delegate can be invoked.</typeparam>

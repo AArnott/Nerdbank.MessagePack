@@ -1580,7 +1580,9 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 		bool runtimeDependentArray = false;
 		foreach (PropertyDataModel property in objectModel.Properties)
 		{
-			if (!IsSerializableObjectMember(property, objectModel, modelsByType, referenceSymbols))
+			bool discriminator = HasUnionDiscriminatorAttribute(property.PropertySymbol, referenceSymbols) ||
+				(property.BaseSymbol is not null && HasUnionDiscriminatorAttribute(property.BaseSymbol, referenceSymbols));
+			if (!discriminator && !IsSerializableObjectMember(property, objectModel, modelsByType, referenceSymbols))
 			{
 				continue;
 			}
@@ -2218,9 +2220,38 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 			return false;
 		}
 
+		if (HasUnionDiscriminatorAttribute(objectModel.Type, referenceSymbols))
+		{
+			return true;
+		}
+
 		foreach (PropertyDataModel property in objectModel.Properties)
 		{
-			if (IsSerializableObjectMember(property, objectModel, modelsByType, referenceSymbols))
+			if (IsSerializableObjectMember(property, objectModel, modelsByType, referenceSymbols) ||
+				HasUnionDiscriminatorAttribute(property.PropertySymbol, referenceSymbols) ||
+				(property.BaseSymbol is not null && HasUnionDiscriminatorAttribute(property.BaseSymbol, referenceSymbols)))
+			{
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/// <summary>
+	/// Returns whether <paramref name="symbol"/> declares <c>UnionDiscriminatorAttribute</c>.
+	/// </summary>
+	/// <param name="symbol">The type or member to inspect.</param>
+	/// <param name="referenceSymbols">Known serialization attributes.</param>
+	/// <returns><see langword="true"/> when the symbol declares a union discriminator.</returns>
+	/// <remarks>
+	/// A discriminator member is written even when it is a get-only scalar, so it participates in encoding selection.
+	/// </remarks>
+	private static bool HasUnionDiscriminatorAttribute(ISymbol symbol, ReferenceSymbols referenceSymbols)
+	{
+		foreach (AttributeData attribute in symbol.GetAttributes())
+		{
+			if (SymbolEqualityComparer.Default.Equals(attribute.AttributeClass, referenceSymbols.UnionDiscriminatorAttribute))
 			{
 				return true;
 			}

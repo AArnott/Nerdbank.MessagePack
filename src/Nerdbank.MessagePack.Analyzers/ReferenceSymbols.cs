@@ -14,6 +14,7 @@ public record ReferenceSymbols(
 	INamedTypeSymbol MessagePackStreamingReader,
 	INamedTypeSymbol MessagePackWriter,
 	INamedTypeSymbol KeyAttribute,
+	INamedTypeSymbol UnionDiscriminatorAttribute,
 	INamedTypeSymbol UnusedDataPacket,
 	INamedTypeSymbol DerivedTypeShapeAttribute,
 	INamedTypeSymbol GenerateShapeAttribute,
@@ -100,6 +101,13 @@ public record ReferenceSymbols(
 			return false;
 		}
 
+		INamedTypeSymbol? unionDiscriminatorAttribute = libraryAssembly.GetTypeByMetadataName("Nerdbank.MessagePack.UnionDiscriminatorAttribute");
+		if (unionDiscriminatorAttribute is null)
+		{
+			referenceSymbols = null;
+			return false;
+		}
+
 		INamedTypeSymbol? unusedDataPacket = libraryAssembly.GetTypeByMetadataName("Nerdbank.MessagePack.UnusedDataPacket");
 		if (unusedDataPacket is null)
 		{
@@ -179,6 +187,7 @@ public record ReferenceSymbols(
 			messagePackStreamingReader,
 			messagePackWriter,
 			keyAttribute,
+			unionDiscriminatorAttribute,
 			unusedDataPacket,
 			derivedTypeShapeAttribute,
 			generateShapeAttribute,

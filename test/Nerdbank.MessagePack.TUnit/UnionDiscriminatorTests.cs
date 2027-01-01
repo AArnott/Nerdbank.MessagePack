@@ -128,6 +128,21 @@ public partial class UnionDiscriminatorTests : MessagePackSerializerTestBase
 	}
 
 	[Test]
+	public void KeyedDiscriminator_SelectsArrayLayoutWhenItIsTheOnlyMember()
+	{
+		KeyedOnly? value = this.Roundtrip(new KeyedOnly());
+		Assert.Equal("create", value!.Kind);
+		Assert.Equal("""["create"]""", this.Json());
+
+		JsonObject schema = ObjectSchema(this.Serializer.GetJsonSchema(this.Shape<KeyedOnly>()));
+		Assert.Equal("\"create\"", schema["prefixItems"]![0]!["const"]!.ToJsonString());
+
+		MessagePackSerializationException mapOnly = Assert.Throws<MessagePackSerializationException>(() => this.Serializer.Serialize(new MapOnlyKeyed(), this.Shape<MapOnlyKeyed>()));
+		NotSupportedException mapOnlyInner = Assert.IsType<NotSupportedException>(mapOnly.GetBaseException());
+		Assert.Contains("ObjectEncoding.Array", mapOnlyInner.Message);
+	}
+
+	[Test]
 	public void KeyedLayout_WritesAndChecksTheIndex()
 	{
 		KeyedCreate? value = this.Roundtrip(new KeyedCreate { Uri = "file:///a.cs" });
@@ -909,6 +924,21 @@ public partial class UnionDiscriminatorTests : MessagePackSerializerTestBase
 		public string Kind => "create";
 
 		public string? Uri { get; set; }
+	}
+
+	[GenerateShape]
+	public partial record KeyedOnly
+	{
+		[Key(0), UnionDiscriminator("create")]
+		public string Kind => "create";
+	}
+
+	[GenerateShape]
+	[MessagePackObjectEncoding(Nerdbank.MessagePack.ObjectEncoding.Map)]
+	public partial record MapOnlyKeyed
+	{
+		[Key(0), UnionDiscriminator("create")]
+		public string Kind => "create";
 	}
 
 	[GenerateShape]

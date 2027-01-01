@@ -15,7 +15,7 @@ namespace Nerdbank.MessagePack.Converters;
 
 /// <summary>
 /// An <see cref="ObjectArrayConverter{T}"/> that also reads and writes a keyed union discriminator.
-/// NativeAOT references this type only from the union-discriminator feature switch, so trimmed apps keep the base converter.
+/// NativeAOT references this type only from factories of types that declare a union discriminator, so other apps keep the base converter.
 /// </summary>
 /// <typeparam name="T">The type of objects that can be serialized or deserialized with this converter.</typeparam>
 /// <param name="properties">The properties to be serialized.</param>
