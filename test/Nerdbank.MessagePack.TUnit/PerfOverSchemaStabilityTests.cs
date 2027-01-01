@@ -45,7 +45,7 @@ public partial class PerfOverSchemaStabilityTests : MessagePackSerializerTestBas
 	[DerivedTypeShape(typeof(Dog))]
 	internal partial record Animal(string Name);
 
-	internal record Horse(string Name, int Speed) : Animal(Name);
+	internal partial record Horse(string Name, int Speed) : Animal(Name);
 
-	internal record Dog(string Name, string Color) : Animal(Name);
+	internal partial record Dog(string Name, string Color) : Animal(Name);
 }

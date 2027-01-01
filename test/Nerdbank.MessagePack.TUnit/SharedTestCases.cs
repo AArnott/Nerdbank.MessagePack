@@ -189,5 +189,5 @@ public partial class SharedTestCases : MessagePackSerializerTestBase
 	/// A marker exception used to signal from <see cref="RoundtripValueCore{T}(ITestCase)"/> (invoked via reflection)
 	/// that the calling <see cref="Roundtrip_Value(ITestCase)"/> test should be reported as skipped rather than failed or passed.
 	/// </summary>
-	private sealed class SkipRequestedException(string message) : Exception(message);
+	private sealed partial class SkipRequestedException(string message) : Exception(message);
 }

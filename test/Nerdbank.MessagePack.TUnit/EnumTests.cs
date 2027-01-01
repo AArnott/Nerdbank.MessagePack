@@ -120,7 +120,7 @@ public abstract partial class EnumTests : MessagePackSerializerTestBase
 	}
 
 	[InheritsTests]
-	public class EnumAsStringTests : EnumTests
+	public partial class EnumAsStringTests : EnumTests
 	{
 		public EnumAsStringTests()
 		{
@@ -159,7 +159,7 @@ public abstract partial class EnumTests : MessagePackSerializerTestBase
 	}
 
 	[InheritsTests]
-	public class EnumAsOrdinalTests : EnumTests
+	public partial class EnumAsOrdinalTests : EnumTests
 	{
 		public EnumAsOrdinalTests()
 		{

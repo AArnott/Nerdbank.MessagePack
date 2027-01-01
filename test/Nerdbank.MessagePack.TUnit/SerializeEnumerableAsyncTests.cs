@@ -591,7 +591,7 @@ public partial class SerializeEnumerableAsyncTests : MessagePackSerializerTestBa
 	[MessagePackConverter(typeof(BufferProbeConverter))]
 	public partial class BufferProbe;
 
-	public sealed class BufferProbeConverter : MessagePackConverter<BufferProbe>
+	public sealed partial class BufferProbeConverter : MessagePackConverter<BufferProbe>
 	{
 		public override bool PreferAsyncSerialization => true;
 
@@ -625,7 +625,7 @@ public partial class SerializeEnumerableAsyncTests : MessagePackSerializerTestBa
 	[MessagePackConverter(typeof(MultiSegmentBufferProbeConverter))]
 	public partial class MultiSegmentBufferProbe;
 
-	public sealed class MultiSegmentBufferProbeConverter : MessagePackConverter<MultiSegmentBufferProbe>
+	public sealed partial class MultiSegmentBufferProbeConverter : MessagePackConverter<MultiSegmentBufferProbe>
 	{
 		// Longer than the largest ArrayPool bucket, so the staging sequence needs more than one segment.
 		public const int PayloadLength = (1024 * 1024) + 4096;
@@ -665,7 +665,7 @@ public partial class SerializeEnumerableAsyncTests : MessagePackSerializerTestBa
 	/// <summary>
 	/// A pipe writer that keeps copied bytes and then fails <see cref="FlushAsync(CancellationToken)"/>.
 	/// </summary>
-	private sealed class FlushFailingWriter(FlushFailure failure) : PipeWriter
+	private sealed partial class FlushFailingWriter(FlushFailure failure) : PipeWriter
 	{
 		private readonly Sequence<byte> buffer = new();
 
@@ -703,7 +703,7 @@ public partial class SerializeEnumerableAsyncTests : MessagePackSerializerTestBa
 	/// <summary>
 	/// A pipe writer that hides its unflushed byte count and publishes bytes only from <see cref="FlushAsync(CancellationToken)"/>.
 	/// </summary>
-	private sealed class OpaqueBufferedWriter(PipeWriter inner) : PipeWriter
+	private sealed partial class OpaqueBufferedWriter(PipeWriter inner) : PipeWriter
 	{
 		private readonly Sequence<byte> buffer = new();
 
@@ -736,7 +736,7 @@ public partial class SerializeEnumerableAsyncTests : MessagePackSerializerTestBa
 		}
 	}
 
-	private sealed class WriteTrackingStream : Stream
+	private sealed partial class WriteTrackingStream : Stream
 	{
 		public long BytesWritten { get; private set; }
 

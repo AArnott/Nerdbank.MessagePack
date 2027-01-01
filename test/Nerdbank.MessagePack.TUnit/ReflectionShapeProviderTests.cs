@@ -3,7 +3,7 @@
 
 using System.Diagnostics.CodeAnalysis;
 
-public class ReflectionShapeProviderTests : MessagePackSerializerTestBase
+public partial class ReflectionShapeProviderTests : MessagePackSerializerTestBase
 {
 	[Test]
 #if NET
@@ -26,5 +26,5 @@ public class ReflectionShapeProviderTests : MessagePackSerializerTestBase
 		Assert.Equal(person, deserialized);
 	}
 
-	public record Person(string FirstName, string LastName);
+	public partial record Person(string FirstName, string LastName);
 }

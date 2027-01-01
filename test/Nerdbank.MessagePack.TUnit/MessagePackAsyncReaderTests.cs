@@ -152,7 +152,7 @@ public partial class MessagePackAsyncReaderTests
 		}
 	}
 
-	private sealed class RelocatingPipeReader(byte[] payload, int readSize, bool asynchronousReads = false) : PipeReader
+	private sealed partial class RelocatingPipeReader(byte[] payload, int readSize, bool asynchronousReads = false) : PipeReader
 	{
 		private ReadOnlySequence<byte> buffer;
 		private byte[] memory = [];

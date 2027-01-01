@@ -254,7 +254,7 @@ public abstract partial class StructuralEqualityComparerTests
 	}
 
 	[InheritsTests]
-	public class DefaultStructural : StructuralEqualityComparerTests
+	public partial class DefaultStructural : StructuralEqualityComparerTests
 	{
 		[Test]
 		public override void CustomHash()
@@ -268,7 +268,7 @@ public abstract partial class StructuralEqualityComparerTests
 	}
 
 	[InheritsTests]
-	public class HashCollisionResistant : StructuralEqualityComparerTests
+	public partial class HashCollisionResistant : StructuralEqualityComparerTests
 	{
 		[Test]
 		public void Dictionary()
@@ -418,22 +418,22 @@ public abstract partial class StructuralEqualityComparerTests
 	[DerivedTypeShape(typeof(Derived4))]
 	internal abstract partial record SomeBaseType
 	{
-		internal record Derived1(int Value) : SomeBaseType;
+		internal partial record Derived1(int Value) : SomeBaseType;
 
-		internal record Derived2(int Value) : SomeBaseType;
+		internal partial record Derived2(int Value) : SomeBaseType;
 
-		internal record Derived3 : SomeBaseType;
+		internal partial record Derived3 : SomeBaseType;
 
 		[TypeShape(Marshaler = typeof(Marshaler))]
-		internal record Derived4 : SomeBaseType
+		internal partial record Derived4 : SomeBaseType
 		{
-			internal class Marshaler : IMarshaler<Derived4, Marshaler.Surrogate?>
+			internal partial class Marshaler : IMarshaler<Derived4, Marshaler.Surrogate?>
 			{
 				public Surrogate? Marshal(Derived4? value) => value is null ? null : default(Surrogate);
 
 				public Derived4? Unmarshal(Surrogate? value) => value is null ? null : new Derived4();
 
-				internal struct Surrogate;
+				internal partial struct Surrogate;
 			}
 		}
 	}

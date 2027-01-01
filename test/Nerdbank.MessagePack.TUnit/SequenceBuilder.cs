@@ -6,7 +6,7 @@ using Microsoft;
 /// <summary>
 /// Helper class for constructing artificial <see cref="ReadOnlySequence{T}"/> instances for testing purposes.
 /// </summary>
-internal static class SequenceBuilder
+internal static partial class SequenceBuilder
 {
 	/// <summary>
 	/// Creates a <see cref="ReadOnlySequence{T}"/> from the provided segments.
@@ -89,7 +89,7 @@ internal static class SequenceBuilder
 		void Append(ReadOnlyMemory<T> buffer) => last = last is null ? (first = new(buffer)) : last.Append(buffer);
 	}
 
-	private sealed class BufferSegment<T> : ReadOnlySequenceSegment<T>
+	private sealed partial class BufferSegment<T> : ReadOnlySequenceSegment<T>
 	{
 		internal BufferSegment(ReadOnlyMemory<T> memory)
 		{

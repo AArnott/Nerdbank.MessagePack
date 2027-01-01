@@ -7,7 +7,7 @@ using Nerdbank.MessagePack;
 
 namespace AotNativeConsole.Models.Animals;
 
-public class SnowLeopard : Animal
+public partial class SnowLeopard : Animal
 {
 	public SnowLeopard(Guid id, Vector2 position, float depth, Guid? parentId)
 		: base(id, position, depth, AnimalTypes.SnowLeopard)

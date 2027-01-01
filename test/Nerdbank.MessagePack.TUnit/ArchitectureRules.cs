@@ -3,7 +3,7 @@
 
 using NetArchTest.Rules;
 
-public class ArchitectureRules
+public partial class ArchitectureRules
 {
 	/// <summary>
 	/// Verifies that all optional converters are exposed via <see cref="OptionalConverters"/> rather than being public in the Converters namespace.

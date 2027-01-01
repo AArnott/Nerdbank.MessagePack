@@ -42,7 +42,10 @@ public class DerivedShapeMapping<TBase> : DerivedTypeUnion, IDerivedTypeMapping,
 	/// <exception cref="ArgumentException">Thrown when <paramref name="alias"/> or the <see cref="Type"/> described by <paramref name="typeShape"/> have already been added to this mapping.</exception>
 	public void Add<TDerived>(DerivedTypeIdentifier alias, ITypeShape<TDerived> typeShape)
 		where TDerived : TBase
-		=> this.Add(alias, (ITypeShape)typeShape);
+	{
+		GeneratedObjectConverterFacts.PreserveObjectFactory<TDerived>();
+		this.Add(alias, (ITypeShape)typeShape);
+	}
 
 	/// <summary>
 	/// Adds a known sub-type to the mapping.
@@ -56,13 +59,18 @@ public class DerivedShapeMapping<TBase> : DerivedTypeUnion, IDerivedTypeMapping,
 		where TDerived : TBase
 	{
 		Requires.NotNull(provider);
+		GeneratedObjectConverterFacts.PreserveObjectFactory<TDerived>();
 		this.Add(alias, provider.GetTypeShapeOrThrow<TDerived>());
 	}
 
 #if NET
 	/// <inheritdoc cref="Add{TDerived}(DerivedTypeIdentifier, ITypeShape{TDerived})" />
 	public void Add<TDerived>(DerivedTypeIdentifier alias)
-		where TDerived : TBase, IShapeable<TDerived> => this.Add(alias, TDerived.GetTypeShape());
+		where TDerived : TBase, IShapeable<TDerived>
+	{
+		GeneratedObjectConverterFacts.PreserveObjectFactory<TDerived>();
+		this.Add(alias, TDerived.GetTypeShape());
+	}
 
 	/// <inheritdoc cref="Add{TDerived}(DerivedTypeIdentifier, ITypeShape{TDerived})" path="/summary" />
 	/// <inheritdoc cref="Add{TDerived}(DerivedTypeIdentifier, ITypeShape{TDerived})" path="/exception" />
@@ -72,7 +80,10 @@ public class DerivedShapeMapping<TBase> : DerivedTypeUnion, IDerivedTypeMapping,
 	public void Add<TDerived, TProvider>(DerivedTypeIdentifier alias)
 		where TDerived : TBase
 		where TProvider : IShapeable<TDerived>
-		=> this.Add(alias, TProvider.GetTypeShape());
+	{
+		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();
+		this.Add(alias, TProvider.GetTypeShape());
+	}
 #endif
 
 	/// <inheritdoc cref="Add{TDerived}(DerivedTypeIdentifier, ITypeShape{TDerived})" />
@@ -87,7 +98,11 @@ public class DerivedShapeMapping<TBase> : DerivedTypeUnion, IDerivedTypeMapping,
 	[EditorBrowsable(EditorBrowsableState.Never)]
 #endif
 	public void AddSourceGenerated<TDerived>(DerivedTypeIdentifier alias)
-		where TDerived : TBase => this.Add(alias, TypeShapeResolver.ResolveDynamicOrThrow<TDerived>());
+		where TDerived : TBase
+	{
+		GeneratedObjectConverterFacts.PreserveObjectFactory<TDerived>();
+		this.Add(alias, TypeShapeResolver.ResolveDynamicOrThrow<TDerived>());
+	}
 
 	/// <inheritdoc cref="Add{TDerived}(DerivedTypeIdentifier, ITypeShape{TDerived})" path="/summary" />
 	/// <inheritdoc cref="Add{TDerived}(DerivedTypeIdentifier, ITypeShape{TDerived})" path="/exception" />
@@ -105,7 +120,10 @@ public class DerivedShapeMapping<TBase> : DerivedTypeUnion, IDerivedTypeMapping,
 #endif
 	public void AddSourceGenerated<TDerived, TProvider>(DerivedTypeIdentifier alias)
 		where TDerived : TBase
-		=> this.Add(alias, TypeShapeResolver.ResolveDynamicOrThrow<TDerived, TProvider>());
+	{
+		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();
+		this.Add(alias, TypeShapeResolver.ResolveDynamicOrThrow<TDerived, TProvider>());
+	}
 
 	/// <inheritdoc/>
 	public IEnumerator<KeyValuePair<DerivedTypeIdentifier, ITypeShape>> GetEnumerator() => this.map.GetEnumerator();

@@ -2,6 +2,7 @@
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
 using Microsoft;
 
@@ -50,6 +51,7 @@ public struct ConverterContext
 		where T : IShapeable<T>
 	{
 		Verify.Operation(this.Cache is not null, "No serialization operation is in progress.");
+		GeneratedObjectConverterFacts.PreserveObjectFactory<T>();
 		MessagePackConverter result = this.Cache.GetOrAddConverter(T.GetTypeShape()).ValueOrThrow;
 		return (MessagePackConverter<T>)(this.preserveReferences ? ((IMessagePackConverterInternal)result).WrapWithReferencePreservation() : result);
 	}
@@ -64,6 +66,7 @@ public struct ConverterContext
 		where TProvider : IShapeable<T>
 	{
 		Verify.Operation(this.Cache is not null, "No serialization operation is in progress.");
+		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();
 		MessagePackConverter result = this.Cache.GetOrAddConverter(TProvider.GetTypeShape()).ValueOrThrow;
 		return (MessagePackConverter<T>)(this.preserveReferences ? ((IMessagePackConverterInternal)result).WrapWithReferencePreservation() : result);
 	}
@@ -87,6 +90,7 @@ public struct ConverterContext
 	public MessagePackConverter<T> GetConverter<T>(ITypeShapeProvider? provider)
 	{
 		Verify.Operation(this.Cache is not null, "No serialization operation is in progress.");
+		GeneratedObjectConverterFacts.PreserveObjectFactory<T>();
 		MessagePackConverter result = this.Cache.GetOrAddConverter<T>(provider ?? this.TypeShapeProvider ?? throw new UnreachableException()).ValueOrThrow;
 		return (MessagePackConverter<T>)(this.preserveReferences ? ((IMessagePackConverterInternal)result).WrapWithReferencePreservation() : result);
 	}
@@ -122,6 +126,7 @@ public struct ConverterContext
 	{
 		Requires.NotNull(typeShape);
 		Verify.Operation(this.Cache is not null, "No serialization operation is in progress.");
+		GeneratedObjectConverterFacts.PreserveObjectFactory<T>();
 		MessagePackConverter result = this.Cache.GetOrAddConverter(typeShape).ValueOrThrow;
 		return (MessagePackConverter<T>)(this.preserveReferences ? ((IMessagePackConverterInternal)result).WrapWithReferencePreservation() : result);
 	}

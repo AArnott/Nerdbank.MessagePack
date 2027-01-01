@@ -35,7 +35,9 @@ public static class StructuralEqualityComparerExtensions
 		[Obsolete("Use the StructuralEqualityComparer.GetDefault<T>() method instead. Check that T actually has a [GenerateShape] attribute or otherwise implements IShapeable<T> to avoid a runtime failure.", error: true)]
 #endif
 		public static IEqualityComparer<T> GetDefault<T>()
-			=> (IEqualityComparer<T>)StructuralEqualityComparer.DefaultEqualityComparerCache.GetOrAdd(TypeShapeResolver.ResolveDynamicOrThrow<T>())!;
+		{
+			return (IEqualityComparer<T>)StructuralEqualityComparer.DefaultEqualityComparerCache.GetOrAdd(TypeShapeResolver.ResolveDynamicOrThrow<T>())!;
+		}
 
 		/// <summary>
 		/// Gets a deep by-value equality comparer for the type <typeparamref name="T"/>, with hash collision resistance.
@@ -58,7 +60,9 @@ public static class StructuralEqualityComparerExtensions
 		[Obsolete("Use the StructuralEqualityComparer.GetHashCollisionResistant<T>() method instead. Check that T actually has a [GenerateShape] attribute or otherwise implements IShapeable<T> to avoid a runtime failure.", error: true)]
 #endif
 		public static IEqualityComparer<T> GetHashCollisionResistant<T>()
-			=> (IEqualityComparer<T>)StructuralEqualityComparer.HashCollisionResistantEqualityComparerCache.GetOrAdd(TypeShapeResolver.ResolveDynamicOrThrow<T>())!;
+		{
+			return (IEqualityComparer<T>)StructuralEqualityComparer.HashCollisionResistantEqualityComparerCache.GetOrAdd(TypeShapeResolver.ResolveDynamicOrThrow<T>())!;
+		}
 
 		/// <summary>
 		/// Gets a deep by-value equality comparer for the type <typeparamref name="T"/>, without hash collision resistance.
@@ -81,7 +85,9 @@ public static class StructuralEqualityComparerExtensions
 		[Obsolete("Use the StructuralEqualityComparer.GetDefault<T, TProvider>() method instead. Check that TProvider actually has a [GenerateShapeFor<T>] attribute or otherwise implements IShapeable<T> to avoid a runtime failure.", error: true)]
 #endif
 		public static IEqualityComparer<T> GetDefault<T, TProvider>()
-			=> (IEqualityComparer<T>)StructuralEqualityComparer.DefaultEqualityComparerCache.GetOrAdd(TypeShapeResolver.ResolveDynamicOrThrow<T, TProvider>())!;
+		{
+			return (IEqualityComparer<T>)StructuralEqualityComparer.DefaultEqualityComparerCache.GetOrAdd(TypeShapeResolver.ResolveDynamicOrThrow<T, TProvider>())!;
+		}
 
 		/// <summary>
 		/// Gets a deep by-value equality comparer for the type <typeparamref name="T"/>, with hash collision resistance.
@@ -104,7 +110,9 @@ public static class StructuralEqualityComparerExtensions
 		[Obsolete("Use the StructuralEqualityComparer.GetHashCollisionResistant<T, TProvider>() method instead. Check that TProvider actually has a [GenerateShapeFor<T>] attribute or otherwise implements IShapeable<T> to avoid a runtime failure.", error: true)]
 #endif
 		public static IEqualityComparer<T> GetHashCollisionResistant<T, TProvider>()
-			=> (IEqualityComparer<T>)StructuralEqualityComparer.HashCollisionResistantEqualityComparerCache.GetOrAdd(TypeShapeResolver.ResolveDynamicOrThrow<T, TProvider>())!;
+		{
+			return (IEqualityComparer<T>)StructuralEqualityComparer.HashCollisionResistantEqualityComparerCache.GetOrAdd(TypeShapeResolver.ResolveDynamicOrThrow<T, TProvider>())!;
+		}
 	}
 }
 

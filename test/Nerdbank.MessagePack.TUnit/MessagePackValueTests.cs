@@ -4,7 +4,7 @@
 using System.Collections.Frozen;
 using System.Runtime.CompilerServices;
 
-public class MessagePackValueTests
+public partial class MessagePackValueTests
 {
 	[Test]
 	public void StructSize()

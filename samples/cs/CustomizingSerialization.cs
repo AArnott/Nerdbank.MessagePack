@@ -156,3 +156,27 @@ namespace CustomComparerOnParameter
         [UseComparer(typeof(StringComparer), nameof(StringComparer.OrdinalIgnoreCase))] Dictionary<string, Person> ChildrenByName);
     #endregion
 }
+
+namespace GeneratedObjectEncoding
+{
+    #region GeneratedObjectEncoding
+    [GenerateShape]
+    [MessagePackObjectEncoding(ObjectEncoding.Both)]
+    public partial class Person
+    {
+        public string? Name { get; set; }
+    }
+
+    class SerializeEitherEncoding
+    {
+        void Run()
+        {
+            Person person = new() { Name = "Pat" };
+            MessagePackSerializer map = new();
+            MessagePackSerializer array = new() { PerfOverSchemaStability = true };
+            _ = map.Serialize(person);
+            _ = array.Serialize(person);
+        }
+    }
+    #endregion
+}

@@ -42,6 +42,7 @@
     <Project Path="src/Nerdbank.MessagePack.AspNetCoreMvcFormatter/Nerdbank.MessagePack.AspNetCoreMvcFormatter.csproj" Id="b1fb3f7e-01df-48c3-b606-2083a6ae3607" />
     <Project Path="src/Nerdbank.MessagePack.Godot/Nerdbank.MessagePack.Godot.csproj" />
     <Project Path="src/Nerdbank.MessagePack.SignalR/Nerdbank.MessagePack.SignalR.csproj" />
+    <Project Path="src/Nerdbank.MessagePack.FactoryStubs/Nerdbank.MessagePack.FactoryStubs.csproj" />
     <Project Path="src/Nerdbank.MessagePack/Nerdbank.MessagePack.csproj" />
   </Folder>
   <Folder Name="/test/">
@@ -52,6 +53,15 @@
     <Project Path="test/Nerdbank.MessagePack.AspNetCoreMvcFormatter.Tests/Nerdbank.MessagePack.AspNetCoreMvcFormatter.Tests.csproj" Id="0b1a3684-c54e-40ba-8648-88cd8c6d6093" />
     <Project Path="test/Nerdbank.MessagePack.Godot.Tests/Nerdbank.MessagePack.Godot.Tests.csproj" />
     <Project Path="test/Nerdbank.MessagePack.SignalR.Tests/Nerdbank.MessagePack.SignalR.Tests.csproj" />
+    <Project Path="test/Il2091GenericWrapper/Il2091GenericWrapper.csproj" />
+    <Project Path="test/LazyLoading.Consumer/LazyLoading.Consumer.csproj" />
+    <Project Path="test/LazyLoading.Models/LazyLoading.Models.csproj" />
+    <Project Path="test/LazyLoading.Unrelated/LazyLoading.Unrelated.csproj" />
     <Project Path="test/Nerdbank.MessagePack.TUnit/Nerdbank.MessagePack.TUnit.csproj" />
+    <Project Path="test/ObjectEncoding.ArrayWitness/ObjectEncoding.ArrayWitness.csproj" />
+    <Project Path="test/ObjectEncoding.MapWitness/ObjectEncoding.MapWitness.csproj" />
+    <Project Path="test/ObjectEncoding.Models/ObjectEncoding.Models.csproj" />
+    <Project Path="test/ObjectEncoding.SameAssemblyWitness/ObjectEncoding.SameAssemblyWitness.csproj" />
+    <Project Path="test/ObjectEncoding.V1Models/ObjectEncoding.V1Models.csproj" />
   </Folder>
 </Solution>

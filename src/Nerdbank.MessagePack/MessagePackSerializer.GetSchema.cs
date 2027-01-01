@@ -1,6 +1,7 @@
 ﻿// Copyright (c) Andrew Arnott. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
+using System.Diagnostics.CodeAnalysis;
 using System.Text.Json.Nodes;
 using Microsoft;
 
@@ -14,11 +15,19 @@ public partial record MessagePackSerializer
 #if NET
 	/// <inheritdoc cref="MessagePackSerializerExtensions.GetJsonSchema{T}(MessagePackSerializer)"/>
 	public JsonObject GetJsonSchema<T>()
-		where T : IShapeable<T> => this.GetJsonSchema(T.GetTypeShape());
+		where T : IShapeable<T>
+	{
+		GeneratedObjectConverterFacts.PreserveObjectFactory<T>();
+		return this.GetJsonSchema(T.GetTypeShape());
+	}
 
 	/// <inheritdoc cref="MessagePackSerializerExtensions.GetJsonSchema{T, TProvider}(MessagePackSerializer)"/>
 	public JsonObject GetJsonSchema<T, TProvider>()
-		where TProvider : IShapeable<T> => this.GetJsonSchema(TProvider.GetTypeShape());
+		where TProvider : IShapeable<T>
+	{
+		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();
+		return this.GetJsonSchema(TProvider.GetTypeShape());
+	}
 
 	/// <summary>
 	/// Creates a JSON Schema using the specified options.
@@ -27,7 +36,11 @@ public partial record MessagePackSerializer
 	/// <param name="options">The schema generation options.</param>
 	/// <returns>The JSON Schema document.</returns>
 	public JsonObject GetJsonSchema<T>(JsonSchemaOptions options)
-		where T : IShapeable<T> => this.GetJsonSchema(T.GetTypeShape(), options);
+		where T : IShapeable<T>
+	{
+		GeneratedObjectConverterFacts.PreserveObjectFactory<T>();
+		return this.GetJsonSchema(T.GetTypeShape(), options);
+	}
 
 	/// <summary>
 	/// Creates a JSON Schema using the specified options.
@@ -37,7 +50,11 @@ public partial record MessagePackSerializer
 	/// <param name="options">The schema generation options.</param>
 	/// <returns>The JSON Schema document.</returns>
 	public JsonObject GetJsonSchema<T, TProvider>(JsonSchemaOptions options)
-		where TProvider : IShapeable<T> => this.GetJsonSchema(TProvider.GetTypeShape(), options);
+		where TProvider : IShapeable<T>
+	{
+		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();
+		return this.GetJsonSchema(TProvider.GetTypeShape(), options);
+	}
 #endif
 
 	/// <summary>
@@ -61,6 +78,7 @@ public partial record MessagePackSerializer
 	{
 		Requires.NotNull(provider);
 		Requires.NotNull(options);
+		GeneratedObjectConverterFacts.PreserveObjectFactory<T>();
 		return this.GetJsonSchema(provider.GetTypeShape(typeof(T)) ?? throw new ArgumentException($"This provider had no type shape for {typeof(T)}.", nameof(provider)), options);
 	}
 

@@ -331,7 +331,7 @@ public partial class ConstructorAcronymReproTests : MessagePackSerializerTestBas
 		public int Value { get; }
 	}
 
-	private class ConstantNamingPolicy : MessagePackNamingPolicy
+	private partial class ConstantNamingPolicy : MessagePackNamingPolicy
 	{
 		public override string ConvertName(string name) => "wire";
 	}

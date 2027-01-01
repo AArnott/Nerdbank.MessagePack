@@ -19,262 +19,416 @@ public partial record MessagePackSerializer
 	/// <inheritdoc cref="Serialize{T}(ref MessagePackWriter, in T, ITypeShape{T}, CancellationToken)" />
 	[ExcludeFromCodeCoverage]
 	public void Serialize<T>(ref MessagePackWriter writer, in T? value, CancellationToken cancellationToken = default)
-		where T : IShapeable<T> => this.Serialize(ref writer, value, T.GetTypeShape(), cancellationToken);
+		where T : IShapeable<T>
+	{
+		this.Serialize(ref writer, value, T.GetTypeShape(), cancellationToken);
+	}
 
 	/// <inheritdoc cref="Serialize{T}(in T, ITypeShape{T}, CancellationToken)" />
 	[ExcludeFromCodeCoverage]
 	public byte[] Serialize<T>(in T? value, CancellationToken cancellationToken = default)
-		where T : IShapeable<T> => this.Serialize(value, T.GetTypeShape(), cancellationToken);
+		where T : IShapeable<T>
+	{
+		return this.Serialize(value, T.GetTypeShape(), cancellationToken);
+	}
 
 	/// <inheritdoc cref="Serialize{T}(IBufferWriter{byte}, in T, ITypeShape{T}, CancellationToken)" />
 	[ExcludeFromCodeCoverage]
 	public void Serialize<T>(IBufferWriter<byte> writer, in T? value, CancellationToken cancellationToken = default)
-		where T : IShapeable<T> => this.Serialize(writer, value, T.GetTypeShape(), cancellationToken);
+		where T : IShapeable<T>
+	{
+		this.Serialize(writer, value, T.GetTypeShape(), cancellationToken);
+	}
 
 	/// <inheritdoc cref="Serialize{T}(Stream, in T, ITypeShape{T}, CancellationToken)" />
 	[ExcludeFromCodeCoverage]
 	public void Serialize<T>(Stream stream, in T? value, CancellationToken cancellationToken = default)
-		where T : IShapeable<T> => this.Serialize(stream, value, T.GetTypeShape(), cancellationToken);
+		where T : IShapeable<T>
+	{
+		this.Serialize(stream, value, T.GetTypeShape(), cancellationToken);
+	}
 
 	/// <inheritdoc cref="Deserialize{T}(ref MessagePackReader, ITypeShape{T}, CancellationToken)" />
 	[ExcludeFromCodeCoverage]
 	public T? Deserialize<T>(ref MessagePackReader reader, CancellationToken cancellationToken = default)
-		where T : IShapeable<T> => this.Deserialize(ref reader, T.GetTypeShape(), cancellationToken);
+		where T : IShapeable<T>
+	{
+		return this.Deserialize(ref reader, T.GetTypeShape(), cancellationToken);
+	}
 
 	/// <inheritdoc cref="Deserialize{T}(ReadOnlyMemory{byte}, ITypeShape{T}, CancellationToken)" />
 	[ExcludeFromCodeCoverage]
 	public T? Deserialize<T>(ReadOnlyMemory<byte> bytes, CancellationToken cancellationToken = default)
-		where T : IShapeable<T> => this.Deserialize(bytes, T.GetTypeShape(), cancellationToken);
+		where T : IShapeable<T>
+	{
+		return this.Deserialize(bytes, T.GetTypeShape(), cancellationToken);
+	}
 
 	/// <inheritdoc cref="Deserialize{T}(in ReadOnlySequence{byte}, ITypeShape{T}, CancellationToken)" />
 	[ExcludeFromCodeCoverage]
 	public T? Deserialize<T>(scoped in ReadOnlySequence<byte> bytes, CancellationToken cancellationToken = default)
-		where T : IShapeable<T> => this.Deserialize(bytes, T.GetTypeShape(), cancellationToken);
+		where T : IShapeable<T>
+	{
+		return this.Deserialize(bytes, T.GetTypeShape(), cancellationToken);
+	}
 
 	/// <inheritdoc cref="Deserialize{T}(Stream, ITypeShape{T}, CancellationToken)" />
 	[ExcludeFromCodeCoverage]
 	public T? Deserialize<T>(Stream stream, CancellationToken cancellationToken = default)
-		where T : IShapeable<T> => this.Deserialize(stream, T.GetTypeShape(), cancellationToken);
+		where T : IShapeable<T>
+	{
+		return this.Deserialize(stream, T.GetTypeShape(), cancellationToken);
+	}
 
 	/// <inheritdoc cref="DeserializeAsync{T}(PipeReader, ITypeShape{T}, CancellationToken)" />
 #pragma warning disable RS0027 // optional parameter on a method with overloads
 	[ExcludeFromCodeCoverage]
 	public ValueTask<T?> DeserializeAsync<T>(PipeReader reader, CancellationToken cancellationToken = default)
 #pragma warning restore RS0027 // optional parameter on a method with overloads
-		where T : IShapeable<T> => this.DeserializeAsync(reader, T.GetTypeShape(), cancellationToken);
+		where T : IShapeable<T>
+	{
+		return this.DeserializeAsync(reader, T.GetTypeShape(), cancellationToken);
+	}
 
 	/// <inheritdoc cref="DeserializeEnumerableAsync{T}(PipeReader, ITypeShape{T}, CancellationToken)" />
 #pragma warning disable RS0027 // optional parameter on a method with overloads
 	[ExcludeFromCodeCoverage]
 	public IAsyncEnumerable<T?> DeserializeEnumerableAsync<T>(PipeReader reader, CancellationToken cancellationToken = default)
 #pragma warning restore RS0027 // optional parameter on a method with overloads
-		where T : IShapeable<T> => this.DeserializeEnumerableAsync(reader, T.GetTypeShape(), cancellationToken);
+		where T : IShapeable<T>
+	{
+		return this.DeserializeEnumerableAsync(reader, T.GetTypeShape(), cancellationToken);
+	}
 
 	/// <inheritdoc cref="DeserializePathEnumerableAsync{T, TElement}(PipeReader, ITypeShape{T}, StreamingEnumerationOptions{T, TElement}, CancellationToken)" />
 #pragma warning disable RS0027 // optional parameter on a method with overloads
 	[ExcludeFromCodeCoverage]
 	public IAsyncEnumerable<TElement?> DeserializePathEnumerableAsync<T, TElement>(PipeReader reader, StreamingEnumerationOptions<T, TElement> options, CancellationToken cancellationToken = default)
 #pragma warning restore RS0027 // optional parameter on a method with overloads
-		where T : IShapeable<T> => this.DeserializePathEnumerableAsync(reader, T.GetTypeShape(), options, cancellationToken);
+		where T : IShapeable<T>
+	{
+		return this.DeserializePathEnumerableAsync(reader, T.GetTypeShape(), options, cancellationToken);
+	}
 
 	/// <inheritdoc cref="DeserializeAsync{T}(Stream, ITypeShape{T}, CancellationToken)" />
 #pragma warning disable RS0027 // optional parameter on a method with overloads
 	[ExcludeFromCodeCoverage]
 	public ValueTask<T?> DeserializeAsync<T>(Stream stream, CancellationToken cancellationToken = default)
 #pragma warning restore RS0027 // optional parameter on a method with overloads
-		where T : IShapeable<T> => this.DeserializeAsync(stream, T.GetTypeShape(), cancellationToken);
+		where T : IShapeable<T>
+	{
+		return this.DeserializeAsync(stream, T.GetTypeShape(), cancellationToken);
+	}
 
 	/// <inheritdoc cref="DeserializeEnumerableAsync{T}(Stream, ITypeShape{T}, CancellationToken)" />
 #pragma warning disable RS0027 // optional parameter on a method with overloads
 	[ExcludeFromCodeCoverage]
 	public IAsyncEnumerable<T?> DeserializeEnumerableAsync<T>(Stream stream, CancellationToken cancellationToken = default)
 #pragma warning restore RS0027 // optional parameter on a method with overloads
-		where T : IShapeable<T> => this.DeserializeEnumerableAsync(stream, T.GetTypeShape(), cancellationToken);
+		where T : IShapeable<T>
+	{
+		return this.DeserializeEnumerableAsync(stream, T.GetTypeShape(), cancellationToken);
+	}
 
 	/// <inheritdoc cref="DeserializePathEnumerableAsync{T, TElement}(Stream, ITypeShape{T}, StreamingEnumerationOptions{T, TElement}, CancellationToken)" />
 #pragma warning disable RS0027 // optional parameter on a method with overloads
 	[ExcludeFromCodeCoverage]
 	public IAsyncEnumerable<TElement?> DeserializePathEnumerableAsync<T, TElement>(Stream stream, StreamingEnumerationOptions<T, TElement> options, CancellationToken cancellationToken = default)
 #pragma warning restore RS0027 // optional parameter on a method with overloads
-		where T : IShapeable<T> => this.DeserializePathEnumerableAsync(stream, T.GetTypeShape(), options, cancellationToken);
+		where T : IShapeable<T>
+	{
+		return this.DeserializePathEnumerableAsync(stream, T.GetTypeShape(), options, cancellationToken);
+	}
 
 	/// <inheritdoc cref="DeserializePath{T, TElement}(ref MessagePackReader, ITypeShape{T}, in DeserializePathOptions{T, TElement}, CancellationToken)" />
 	[ExcludeFromCodeCoverage]
 	public TElement? DeserializePath<T, TElement>(ref MessagePackReader reader, in DeserializePathOptions<T, TElement> options, CancellationToken cancellationToken = default)
-		where T : IShapeable<T> => this.DeserializePath(ref reader, T.GetTypeShape(), options, cancellationToken);
+		where T : IShapeable<T>
+	{
+		return this.DeserializePath(ref reader, T.GetTypeShape(), options, cancellationToken);
+	}
 
 	/// <inheritdoc cref="DeserializePath{T, TElement}(ReadOnlyMemory{byte}, ITypeShape{T}, in DeserializePathOptions{T, TElement}, CancellationToken)" />
 	[ExcludeFromCodeCoverage]
 	public TElement? DeserializePath<T, TElement>(ReadOnlyMemory<byte> bytes, in DeserializePathOptions<T, TElement> options, CancellationToken cancellationToken = default)
-		where T : IShapeable<T> => this.DeserializePath(bytes, T.GetTypeShape(), options, cancellationToken);
+		where T : IShapeable<T>
+	{
+		return this.DeserializePath(bytes, T.GetTypeShape(), options, cancellationToken);
+	}
 
 	/// <inheritdoc cref="DeserializePath{T, TElement}(in ReadOnlySequence{byte}, ITypeShape{T}, in DeserializePathOptions{T, TElement}, CancellationToken)" />
 	[ExcludeFromCodeCoverage]
 	public TElement? DeserializePath<T, TElement>(scoped in ReadOnlySequence<byte> bytes, in DeserializePathOptions<T, TElement> options, CancellationToken cancellationToken = default)
-		where T : IShapeable<T> => this.DeserializePath(bytes, T.GetTypeShape(), options, cancellationToken);
+		where T : IShapeable<T>
+	{
+		return this.DeserializePath(bytes, T.GetTypeShape(), options, cancellationToken);
+	}
 
 	/// <inheritdoc cref="DeserializePath{T, TElement}(Stream, ITypeShape{T}, in DeserializePathOptions{T, TElement}, CancellationToken)" />
 	[ExcludeFromCodeCoverage]
 	public TElement? DeserializePath<T, TElement>(Stream stream, in DeserializePathOptions<T, TElement> options, CancellationToken cancellationToken = default)
-		where T : IShapeable<T> => this.DeserializePath(stream, T.GetTypeShape(), options, cancellationToken);
+		where T : IShapeable<T>
+	{
+		return this.DeserializePath(stream, T.GetTypeShape(), options, cancellationToken);
+	}
 
 	/// <inheritdoc cref="SerializeAsync{T}(PipeWriter, T, ITypeShape{T}, CancellationToken)" />
 #pragma warning disable RS0027 // optional parameter on a method with overloads
 	[ExcludeFromCodeCoverage]
 	public ValueTask SerializeAsync<T>(PipeWriter writer, in T? value, CancellationToken cancellationToken = default)
 #pragma warning restore RS0027 // optional parameter on a method with overloads
-		where T : IShapeable<T> => this.SerializeAsync(writer, value, T.GetTypeShape(), cancellationToken);
+		where T : IShapeable<T>
+	{
+		return this.SerializeAsync(writer, value, T.GetTypeShape(), cancellationToken);
+	}
 
 	/// <inheritdoc cref="SerializeAsync{T}(Stream, T, ITypeShape{T}, CancellationToken)" />
 #pragma warning disable RS0027 // optional parameter on a method with overloads
 	[ExcludeFromCodeCoverage]
 	public ValueTask SerializeAsync<T>(Stream stream, in T? value, CancellationToken cancellationToken = default)
 #pragma warning restore RS0027 // optional parameter on a method with overloads
-		where T : IShapeable<T> => this.SerializeAsync(stream, value, T.GetTypeShape(), cancellationToken);
+		where T : IShapeable<T>
+	{
+		return this.SerializeAsync(stream, value, T.GetTypeShape(), cancellationToken);
+	}
 
 	/// <inheritdoc cref="SerializeEnumerableAsync{T}(PipeWriter, IAsyncEnumerable{T}, ITypeShape{T}, CancellationToken)" />
 #pragma warning disable RS0027 // optional parameter on a method with overloads
 	[ExcludeFromCodeCoverage]
 	public ValueTask SerializeEnumerableAsync<T>(PipeWriter writer, IAsyncEnumerable<T?> values, CancellationToken cancellationToken = default)
 #pragma warning restore RS0027 // optional parameter on a method with overloads
-		where T : IShapeable<T> => this.SerializeEnumerableAsync(writer, values, T.GetTypeShape(), cancellationToken);
+		where T : IShapeable<T>
+	{
+		return this.SerializeEnumerableAsync(writer, values, T.GetTypeShape(), cancellationToken);
+	}
 
 	/// <inheritdoc cref="SerializeEnumerableAsync{T}(Stream, IAsyncEnumerable{T}, ITypeShape{T}, CancellationToken)" />
 #pragma warning disable RS0027 // optional parameter on a method with overloads
 	[ExcludeFromCodeCoverage]
 	public ValueTask SerializeEnumerableAsync<T>(Stream stream, IAsyncEnumerable<T?> values, CancellationToken cancellationToken = default)
 #pragma warning restore RS0027 // optional parameter on a method with overloads
-		where T : IShapeable<T> => this.SerializeEnumerableAsync(stream, values, T.GetTypeShape(), cancellationToken);
+		where T : IShapeable<T>
+	{
+		return this.SerializeEnumerableAsync(stream, values, T.GetTypeShape(), cancellationToken);
+	}
 
 	/// <inheritdoc cref="Serialize{T}(ref MessagePackWriter, in T, ITypeShape{T}, CancellationToken)" />
 	[ExcludeFromCodeCoverage]
 	public void Serialize<T, TProvider>(ref MessagePackWriter writer, in T? value, CancellationToken cancellationToken = default)
-		where TProvider : IShapeable<T> => this.Serialize(ref writer, value, TProvider.GetTypeShape(), cancellationToken);
+		where TProvider : IShapeable<T>
+	{
+		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();
+		this.Serialize(ref writer, value, TProvider.GetTypeShape(), cancellationToken);
+	}
 
 	/// <inheritdoc cref="Serialize{T}(in T, ITypeShape{T}, CancellationToken)" />
 	[ExcludeFromCodeCoverage]
 	public byte[] Serialize<T, TProvider>(in T? value, CancellationToken cancellationToken = default)
-		where TProvider : IShapeable<T> => this.Serialize(value, TProvider.GetTypeShape(), cancellationToken);
+		where TProvider : IShapeable<T>
+	{
+		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();
+		return this.Serialize(value, TProvider.GetTypeShape(), cancellationToken);
+	}
 
 	/// <inheritdoc cref="Serialize{T}(IBufferWriter{byte}, in T, ITypeShape{T}, CancellationToken)" />
 	[ExcludeFromCodeCoverage]
 	public void Serialize<T, TProvider>(IBufferWriter<byte> writer, in T? value, CancellationToken cancellationToken = default)
-		where TProvider : IShapeable<T> => this.Serialize(writer, value, TProvider.GetTypeShape(), cancellationToken);
+		where TProvider : IShapeable<T>
+	{
+		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();
+		this.Serialize(writer, value, TProvider.GetTypeShape(), cancellationToken);
+	}
 
 	/// <inheritdoc cref="Serialize{T}(Stream, in T, ITypeShape{T}, CancellationToken)" />
 	[ExcludeFromCodeCoverage]
 	public void Serialize<T, TProvider>(Stream stream, in T? value, CancellationToken cancellationToken = default)
-		where TProvider : IShapeable<T> => this.Serialize(stream, value, TProvider.GetTypeShape(), cancellationToken);
+		where TProvider : IShapeable<T>
+	{
+		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();
+		this.Serialize(stream, value, TProvider.GetTypeShape(), cancellationToken);
+	}
 
 	/// <inheritdoc cref="Deserialize{T}(ref MessagePackReader, ITypeShape{T}, CancellationToken)" />
 	[ExcludeFromCodeCoverage]
 	public T? Deserialize<T, TProvider>(ref MessagePackReader reader, CancellationToken cancellationToken = default)
-		where TProvider : IShapeable<T> => this.Deserialize(ref reader, TProvider.GetTypeShape(), cancellationToken);
+		where TProvider : IShapeable<T>
+	{
+		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();
+		return this.Deserialize(ref reader, TProvider.GetTypeShape(), cancellationToken);
+	}
 
 	/// <inheritdoc cref="Deserialize{T}(ReadOnlyMemory{byte}, ITypeShape{T}, CancellationToken)" />
 	[ExcludeFromCodeCoverage]
 	public T? Deserialize<T, TProvider>(ReadOnlyMemory<byte> bytes, CancellationToken cancellationToken = default)
-		where TProvider : IShapeable<T> => this.Deserialize(bytes, TProvider.GetTypeShape(), cancellationToken);
+		where TProvider : IShapeable<T>
+	{
+		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();
+		return this.Deserialize(bytes, TProvider.GetTypeShape(), cancellationToken);
+	}
 
 	/// <inheritdoc cref="Deserialize{T}(in ReadOnlySequence{byte}, ITypeShape{T}, CancellationToken)" />
 	[ExcludeFromCodeCoverage]
 	public T? Deserialize<T, TProvider>(scoped in ReadOnlySequence<byte> bytes, CancellationToken cancellationToken = default)
-		where TProvider : IShapeable<T> => this.Deserialize(bytes, TProvider.GetTypeShape(), cancellationToken);
+		where TProvider : IShapeable<T>
+	{
+		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();
+		return this.Deserialize(bytes, TProvider.GetTypeShape(), cancellationToken);
+	}
 
 	/// <inheritdoc cref="Deserialize{T}(Stream, ITypeShape{T}, CancellationToken)" />
 	[ExcludeFromCodeCoverage]
 	public T? Deserialize<T, TProvider>(Stream stream, CancellationToken cancellationToken = default)
-		where TProvider : IShapeable<T> => this.Deserialize(stream, TProvider.GetTypeShape(), cancellationToken);
+		where TProvider : IShapeable<T>
+	{
+		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();
+		return this.Deserialize(stream, TProvider.GetTypeShape(), cancellationToken);
+	}
 
 	/// <inheritdoc cref="DeserializeAsync{T}(PipeReader, ITypeShape{T}, CancellationToken)" />
 #pragma warning disable RS0027 // optional parameter on a method with overloads
 	[ExcludeFromCodeCoverage]
 	public ValueTask<T?> DeserializeAsync<T, TProvider>(PipeReader reader, CancellationToken cancellationToken = default)
 #pragma warning restore RS0027 // optional parameter on a method with overloads
-		where TProvider : IShapeable<T> => this.DeserializeAsync(reader, TProvider.GetTypeShape(), cancellationToken);
+		where TProvider : IShapeable<T>
+	{
+		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();
+		return this.DeserializeAsync(reader, TProvider.GetTypeShape(), cancellationToken);
+	}
 
 	/// <inheritdoc cref="DeserializeEnumerableAsync{T}(PipeReader, ITypeShape{T}, CancellationToken)" />
 #pragma warning disable RS0027 // optional parameter on a method with overloads
 	[ExcludeFromCodeCoverage]
 	public IAsyncEnumerable<T?> DeserializeEnumerableAsync<T, TProvider>(PipeReader reader, CancellationToken cancellationToken = default)
 #pragma warning restore RS0027 // optional parameter on a method with overloads
-		where TProvider : IShapeable<T> => this.DeserializeEnumerableAsync(reader, TProvider.GetTypeShape(), cancellationToken);
+		where TProvider : IShapeable<T>
+	{
+		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();
+		return this.DeserializeEnumerableAsync(reader, TProvider.GetTypeShape(), cancellationToken);
+	}
 
 	/// <inheritdoc cref="DeserializePathEnumerableAsync{T, TElement}(PipeReader, ITypeShape{T}, StreamingEnumerationOptions{T, TElement}, CancellationToken)" />
 #pragma warning disable RS0027 // optional parameter on a method with overloads
 	[ExcludeFromCodeCoverage]
 	public IAsyncEnumerable<TElement?> DeserializePathEnumerableAsync<T, TElement, TProvider>(PipeReader reader, StreamingEnumerationOptions<T, TElement> options, CancellationToken cancellationToken = default)
 #pragma warning restore RS0027 // optional parameter on a method with overloads
-		where TProvider : IShapeable<T> => this.DeserializePathEnumerableAsync(reader, TProvider.GetTypeShape(), options, cancellationToken);
+		where TProvider : IShapeable<T>
+	{
+		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();
+		return this.DeserializePathEnumerableAsync(reader, TProvider.GetTypeShape(), options, cancellationToken);
+	}
 
 	/// <inheritdoc cref="DeserializeAsync{T}(Stream, ITypeShape{T}, CancellationToken)" />
 #pragma warning disable RS0027 // optional parameter on a method with overloads
 	[ExcludeFromCodeCoverage]
 	public ValueTask<T?> DeserializeAsync<T, TProvider>(Stream stream, CancellationToken cancellationToken = default)
 #pragma warning restore RS0027 // optional parameter on a method with overloads
-		where TProvider : IShapeable<T> => this.DeserializeAsync(stream, TProvider.GetTypeShape(), cancellationToken);
+		where TProvider : IShapeable<T>
+	{
+		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();
+		return this.DeserializeAsync(stream, TProvider.GetTypeShape(), cancellationToken);
+	}
 
 	/// <inheritdoc cref="DeserializeEnumerableAsync{T}(Stream, ITypeShape{T}, CancellationToken)" />
 #pragma warning disable RS0027 // optional parameter on a method with overloads
 	[ExcludeFromCodeCoverage]
 	public IAsyncEnumerable<T?> DeserializeEnumerableAsync<T, TProvider>(Stream stream, CancellationToken cancellationToken = default)
 #pragma warning restore RS0027 // optional parameter on a method with overloads
-		where TProvider : IShapeable<T> => this.DeserializeEnumerableAsync(stream, TProvider.GetTypeShape(), cancellationToken);
+		where TProvider : IShapeable<T>
+	{
+		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();
+		return this.DeserializeEnumerableAsync(stream, TProvider.GetTypeShape(), cancellationToken);
+	}
 
 	/// <inheritdoc cref="DeserializePathEnumerableAsync{T, TElement}(Stream, ITypeShape{T}, StreamingEnumerationOptions{T, TElement}, CancellationToken)" />
 #pragma warning disable RS0027 // optional parameter on a method with overloads
 	[ExcludeFromCodeCoverage]
 	public IAsyncEnumerable<TElement?> DeserializePathEnumerableAsync<T, TElement, TProvider>(Stream stream, StreamingEnumerationOptions<T, TElement> options, CancellationToken cancellationToken = default)
 #pragma warning restore RS0027 // optional parameter on a method with overloads
-		where TProvider : IShapeable<T> => this.DeserializePathEnumerableAsync(stream, TProvider.GetTypeShape(), options, cancellationToken);
+		where TProvider : IShapeable<T>
+	{
+		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();
+		return this.DeserializePathEnumerableAsync(stream, TProvider.GetTypeShape(), options, cancellationToken);
+	}
 
 	/// <inheritdoc cref="DeserializePath{T, TElement}(ref MessagePackReader, ITypeShape{T}, in DeserializePathOptions{T, TElement}, CancellationToken)" />
 	[ExcludeFromCodeCoverage]
 	public TElement? DeserializePath<T, TElement, TProvider>(ref MessagePackReader reader, in DeserializePathOptions<T, TElement> options, CancellationToken cancellationToken = default)
-		where TProvider : IShapeable<T> => this.DeserializePath(ref reader, TProvider.GetTypeShape(), options, cancellationToken);
+		where TProvider : IShapeable<T>
+	{
+		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();
+		return this.DeserializePath(ref reader, TProvider.GetTypeShape(), options, cancellationToken);
+	}
 
 	/// <inheritdoc cref="DeserializePath{T, TElement}(ReadOnlyMemory{byte}, ITypeShape{T}, in DeserializePathOptions{T, TElement}, CancellationToken)" />
 	[ExcludeFromCodeCoverage]
 	public TElement? DeserializePath<T, TElement, TProvider>(ReadOnlyMemory<byte> bytes, in DeserializePathOptions<T, TElement> options, CancellationToken cancellationToken = default)
-		where TProvider : IShapeable<T> => this.DeserializePath(bytes, TProvider.GetTypeShape(), options, cancellationToken);
+		where TProvider : IShapeable<T>
+	{
+		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();
+		return this.DeserializePath(bytes, TProvider.GetTypeShape(), options, cancellationToken);
+	}
 
 	/// <inheritdoc cref="DeserializePath{T, TElement}(in ReadOnlySequence{byte}, ITypeShape{T}, in DeserializePathOptions{T, TElement}, CancellationToken)" />
 	[ExcludeFromCodeCoverage]
 	public TElement? DeserializePath<T, TElement, TProvider>(scoped in ReadOnlySequence<byte> bytes, in DeserializePathOptions<T, TElement> options, CancellationToken cancellationToken = default)
-		where TProvider : IShapeable<T> => this.DeserializePath(bytes, TProvider.GetTypeShape(), options, cancellationToken);
+		where TProvider : IShapeable<T>
+	{
+		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();
+		return this.DeserializePath(bytes, TProvider.GetTypeShape(), options, cancellationToken);
+	}
 
 	/// <inheritdoc cref="DeserializePath{T, TElement}(Stream, ITypeShape{T}, in DeserializePathOptions{T, TElement}, CancellationToken)" />
 	[ExcludeFromCodeCoverage]
 	public TElement? DeserializePath<T, TElement, TProvider>(Stream stream, in DeserializePathOptions<T, TElement> options, CancellationToken cancellationToken = default)
-		where TProvider : IShapeable<T> => this.DeserializePath(stream, TProvider.GetTypeShape(), options, cancellationToken);
+		where TProvider : IShapeable<T>
+	{
+		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();
+		return this.DeserializePath(stream, TProvider.GetTypeShape(), options, cancellationToken);
+	}
 
 	/// <inheritdoc cref="SerializeAsync{T}(PipeWriter, T, ITypeShape{T}, CancellationToken)" />
 #pragma warning disable RS0027 // optional parameter on a method with overloads
 	[ExcludeFromCodeCoverage]
 	public ValueTask SerializeAsync<T, TProvider>(PipeWriter writer, in T? value, CancellationToken cancellationToken = default)
 #pragma warning restore RS0027 // optional parameter on a method with overloads
-		where TProvider : IShapeable<T> => this.SerializeAsync(writer, value, TProvider.GetTypeShape(), cancellationToken);
+		where TProvider : IShapeable<T>
+	{
+		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();
+		return this.SerializeAsync(writer, value, TProvider.GetTypeShape(), cancellationToken);
+	}
 
 	/// <inheritdoc cref="SerializeAsync{T}(Stream, T, ITypeShape{T}, CancellationToken)" />
 #pragma warning disable RS0027 // optional parameter on a method with overloads
 	[ExcludeFromCodeCoverage]
 	public ValueTask SerializeAsync<T, TProvider>(Stream stream, in T? value, CancellationToken cancellationToken = default)
 #pragma warning restore RS0027 // optional parameter on a method with overloads
-		where TProvider : IShapeable<T> => this.SerializeAsync(stream, value, TProvider.GetTypeShape(), cancellationToken);
+		where TProvider : IShapeable<T>
+	{
+		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();
+		return this.SerializeAsync(stream, value, TProvider.GetTypeShape(), cancellationToken);
+	}
 
 	/// <inheritdoc cref="SerializeEnumerableAsync{T}(PipeWriter, IAsyncEnumerable{T}, ITypeShape{T}, CancellationToken)" />
 #pragma warning disable RS0027 // optional parameter on a method with overloads
 	[ExcludeFromCodeCoverage]
 	public ValueTask SerializeEnumerableAsync<T, TProvider>(PipeWriter writer, IAsyncEnumerable<T?> values, CancellationToken cancellationToken = default)
 #pragma warning restore RS0027 // optional parameter on a method with overloads
-		where TProvider : IShapeable<T> => this.SerializeEnumerableAsync(writer, values, TProvider.GetTypeShape(), cancellationToken);
+		where TProvider : IShapeable<T>
+	{
+		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();
+		return this.SerializeEnumerableAsync(writer, values, TProvider.GetTypeShape(), cancellationToken);
+	}
 
 	/// <inheritdoc cref="SerializeEnumerableAsync{T}(Stream, IAsyncEnumerable{T}, ITypeShape{T}, CancellationToken)" />
 #pragma warning disable RS0027 // optional parameter on a method with overloads
 	[ExcludeFromCodeCoverage]
 	public ValueTask SerializeEnumerableAsync<T, TProvider>(Stream stream, IAsyncEnumerable<T?> values, CancellationToken cancellationToken = default)
 #pragma warning restore RS0027 // optional parameter on a method with overloads
-		where TProvider : IShapeable<T> => this.SerializeEnumerableAsync(stream, values, TProvider.GetTypeShape(), cancellationToken);
+		where TProvider : IShapeable<T>
+	{
+		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();
+		return this.SerializeEnumerableAsync(stream, values, TProvider.GetTypeShape(), cancellationToken);
+	}
 }
 
 #endif
@@ -294,7 +448,9 @@ public static partial class MessagePackSerializerExtensions
 	[EditorBrowsable(EditorBrowsableState.Never)]
 #endif
 	public static void Serialize<T>(this MessagePackSerializer self, ref MessagePackWriter writer, in T? value, CancellationToken cancellationToken = default)
-		=> Requires.NotNull(self).Serialize(ref writer, value, ResolveTypeShapeOrThrow<T>(self.ConverterCache), cancellationToken);
+	{
+		Requires.NotNull(self).Serialize(ref writer, value, ResolveTypeShapeOrThrow<T>(self.ConverterCache), cancellationToken);
+	}
 
 	/// <inheritdoc cref="MessagePackSerializer.Serialize{T}(in T, ITypeShape{T}, CancellationToken)" />
 	/// <exception cref="NotSupportedException">Thrown if <typeparamref name="T"/> has no type shape created via the <see cref="GenerateShapeAttribute"/> source generator.</exception>
@@ -309,7 +465,9 @@ public static partial class MessagePackSerializerExtensions
 	[EditorBrowsable(EditorBrowsableState.Never)]
 #endif
 	public static byte[] Serialize<T>(this MessagePackSerializer self, in T? value, CancellationToken cancellationToken = default)
-		=> Requires.NotNull(self).Serialize(value, ResolveTypeShapeOrThrow<T>(self.ConverterCache), cancellationToken);
+	{
+		return Requires.NotNull(self).Serialize(value, ResolveTypeShapeOrThrow<T>(self.ConverterCache), cancellationToken);
+	}
 
 	/// <inheritdoc cref="MessagePackSerializer.Serialize{T}(IBufferWriter{byte}, in T, ITypeShape{T}, CancellationToken)" />
 	/// <exception cref="NotSupportedException">Thrown if <typeparamref name="T"/> has no type shape created via the <see cref="GenerateShapeAttribute"/> source generator.</exception>
@@ -324,7 +482,9 @@ public static partial class MessagePackSerializerExtensions
 	[EditorBrowsable(EditorBrowsableState.Never)]
 #endif
 	public static void Serialize<T>(this MessagePackSerializer self, IBufferWriter<byte> writer, in T? value, CancellationToken cancellationToken = default)
-		=> Requires.NotNull(self).Serialize(writer, value, ResolveTypeShapeOrThrow<T>(self.ConverterCache), cancellationToken);
+	{
+		Requires.NotNull(self).Serialize(writer, value, ResolveTypeShapeOrThrow<T>(self.ConverterCache), cancellationToken);
+	}
 
 	/// <inheritdoc cref="MessagePackSerializer.Serialize{T}(Stream, in T, ITypeShape{T}, CancellationToken)" />
 	/// <exception cref="NotSupportedException">Thrown if <typeparamref name="T"/> has no type shape created via the <see cref="GenerateShapeAttribute"/> source generator.</exception>
@@ -339,7 +499,9 @@ public static partial class MessagePackSerializerExtensions
 	[EditorBrowsable(EditorBrowsableState.Never)]
 #endif
 	public static void Serialize<T>(this MessagePackSerializer self, Stream stream, in T? value, CancellationToken cancellationToken = default)
-		=> Requires.NotNull(self).Serialize(stream, value, ResolveTypeShapeOrThrow<T>(self.ConverterCache), cancellationToken);
+	{
+		Requires.NotNull(self).Serialize(stream, value, ResolveTypeShapeOrThrow<T>(self.ConverterCache), cancellationToken);
+	}
 
 	/// <inheritdoc cref="MessagePackSerializer.Deserialize{T}(ref MessagePackReader, ITypeShape{T}, CancellationToken)" />
 	/// <exception cref="NotSupportedException">Thrown if <typeparamref name="T"/> has no type shape created via the <see cref="GenerateShapeAttribute"/> source generator.</exception>
@@ -354,7 +516,9 @@ public static partial class MessagePackSerializerExtensions
 	[EditorBrowsable(EditorBrowsableState.Never)]
 #endif
 	public static T? Deserialize<T>(this MessagePackSerializer self, ref MessagePackReader reader, CancellationToken cancellationToken = default)
-		=> Requires.NotNull(self).Deserialize(ref reader, ResolveTypeShapeOrThrow<T>(self.ConverterCache), cancellationToken);
+	{
+		return Requires.NotNull(self).Deserialize(ref reader, ResolveTypeShapeOrThrow<T>(self.ConverterCache), cancellationToken);
+	}
 
 	/// <inheritdoc cref="MessagePackSerializer.Deserialize{T}(ReadOnlyMemory{byte}, ITypeShape{T}, CancellationToken)" />
 	/// <exception cref="NotSupportedException">Thrown if <typeparamref name="T"/> has no type shape created via the <see cref="GenerateShapeAttribute"/> source generator.</exception>
@@ -369,7 +533,9 @@ public static partial class MessagePackSerializerExtensions
 	[EditorBrowsable(EditorBrowsableState.Never)]
 #endif
 	public static T? Deserialize<T>(this MessagePackSerializer self, ReadOnlyMemory<byte> bytes, CancellationToken cancellationToken = default)
-		=> Requires.NotNull(self).Deserialize(bytes, ResolveTypeShapeOrThrow<T>(self.ConverterCache), cancellationToken);
+	{
+		return Requires.NotNull(self).Deserialize(bytes, ResolveTypeShapeOrThrow<T>(self.ConverterCache), cancellationToken);
+	}
 
 	/// <inheritdoc cref="MessagePackSerializer.Deserialize{T}(in ReadOnlySequence{byte}, ITypeShape{T}, CancellationToken)" />
 	/// <exception cref="NotSupportedException">Thrown if <typeparamref name="T"/> has no type shape created via the <see cref="GenerateShapeAttribute"/> source generator.</exception>
@@ -384,7 +550,9 @@ public static partial class MessagePackSerializerExtensions
 	[EditorBrowsable(EditorBrowsableState.Never)]
 #endif
 	public static T? Deserialize<T>(this MessagePackSerializer self, scoped in ReadOnlySequence<byte> bytes, CancellationToken cancellationToken = default)
-		=> Requires.NotNull(self).Deserialize(bytes, ResolveTypeShapeOrThrow<T>(self.ConverterCache), cancellationToken);
+	{
+		return Requires.NotNull(self).Deserialize(bytes, ResolveTypeShapeOrThrow<T>(self.ConverterCache), cancellationToken);
+	}
 
 	/// <inheritdoc cref="MessagePackSerializer.Deserialize{T}(Stream, ITypeShape{T}, CancellationToken)" />
 	/// <exception cref="NotSupportedException">Thrown if <typeparamref name="T"/> has no type shape created via the <see cref="GenerateShapeAttribute"/> source generator.</exception>
@@ -399,7 +567,9 @@ public static partial class MessagePackSerializerExtensions
 	[EditorBrowsable(EditorBrowsableState.Never)]
 #endif
 	public static T? Deserialize<T>(this MessagePackSerializer self, Stream stream, CancellationToken cancellationToken = default)
-		=> Requires.NotNull(self).Deserialize(stream, ResolveTypeShapeOrThrow<T>(self.ConverterCache), cancellationToken);
+	{
+		return Requires.NotNull(self).Deserialize(stream, ResolveTypeShapeOrThrow<T>(self.ConverterCache), cancellationToken);
+	}
 
 	/// <inheritdoc cref="MessagePackSerializer.DeserializeAsync{T}(PipeReader, ITypeShape{T}, CancellationToken)" />
 	/// <exception cref="NotSupportedException">Thrown if <typeparamref name="T"/> has no type shape created via the <see cref="GenerateShapeAttribute"/> source generator.</exception>
@@ -416,7 +586,9 @@ public static partial class MessagePackSerializerExtensions
 #endif
 	public static ValueTask<T?> DeserializeAsync<T>(this MessagePackSerializer self, PipeReader reader, CancellationToken cancellationToken = default)
 #pragma warning restore RS0027 // optional parameter on a method with overloads
-		=> Requires.NotNull(self).DeserializeAsync(reader, ResolveTypeShapeOrThrow<T>(self.ConverterCache), cancellationToken);
+	{
+		return Requires.NotNull(self).DeserializeAsync(reader, ResolveTypeShapeOrThrow<T>(self.ConverterCache), cancellationToken);
+	}
 
 	/// <inheritdoc cref="MessagePackSerializer.DeserializeEnumerableAsync{T}(PipeReader, ITypeShape{T}, CancellationToken)" />
 	/// <exception cref="NotSupportedException">Thrown if <typeparamref name="T"/> has no type shape created via the <see cref="GenerateShapeAttribute"/> source generator.</exception>
@@ -433,7 +605,9 @@ public static partial class MessagePackSerializerExtensions
 #endif
 	public static IAsyncEnumerable<T?> DeserializeEnumerableAsync<T>(this MessagePackSerializer self, PipeReader reader, CancellationToken cancellationToken = default)
 #pragma warning restore RS0027 // optional parameter on a method with overloads
-		=> Requires.NotNull(self).DeserializeEnumerableAsync(reader, ResolveTypeShapeOrThrow<T>(self.ConverterCache), cancellationToken);
+	{
+		return Requires.NotNull(self).DeserializeEnumerableAsync(reader, ResolveTypeShapeOrThrow<T>(self.ConverterCache), cancellationToken);
+	}
 
 	/// <inheritdoc cref="MessagePackSerializer.DeserializePathEnumerableAsync{T, TElement}(PipeReader, ITypeShape{T}, MessagePackSerializer.StreamingEnumerationOptions{T, TElement}, CancellationToken)" />
 	/// <exception cref="NotSupportedException">Thrown if <typeparamref name="T"/> has no type shape created via the <see cref="GenerateShapeAttribute"/> source generator.</exception>
@@ -450,7 +624,9 @@ public static partial class MessagePackSerializerExtensions
 #endif
 	public static IAsyncEnumerable<TElement?> DeserializePathEnumerableAsync<T, TElement>(this MessagePackSerializer self, PipeReader reader, MessagePackSerializer.StreamingEnumerationOptions<T, TElement> options, CancellationToken cancellationToken = default)
 #pragma warning restore RS0027 // optional parameter on a method with overloads
-		=> Requires.NotNull(self).DeserializePathEnumerableAsync(reader, ResolveTypeShapeOrThrow<T>(self.ConverterCache), options, cancellationToken);
+	{
+		return Requires.NotNull(self).DeserializePathEnumerableAsync(reader, ResolveTypeShapeOrThrow<T>(self.ConverterCache), options, cancellationToken);
+	}
 
 	/// <inheritdoc cref="MessagePackSerializer.DeserializeAsync{T}(Stream, ITypeShape{T}, CancellationToken)" />
 	/// <exception cref="NotSupportedException">Thrown if <typeparamref name="T"/> has no type shape created via the <see cref="GenerateShapeAttribute"/> source generator.</exception>
@@ -467,7 +643,9 @@ public static partial class MessagePackSerializerExtensions
 #endif
 	public static ValueTask<T?> DeserializeAsync<T>(this MessagePackSerializer self, Stream stream, CancellationToken cancellationToken = default)
 #pragma warning restore RS0027 // optional parameter on a method with overloads
-		=> Requires.NotNull(self).DeserializeAsync(stream, ResolveTypeShapeOrThrow<T>(self.ConverterCache), cancellationToken);
+	{
+		return Requires.NotNull(self).DeserializeAsync(stream, ResolveTypeShapeOrThrow<T>(self.ConverterCache), cancellationToken);
+	}
 
 	/// <inheritdoc cref="MessagePackSerializer.DeserializeEnumerableAsync{T}(Stream, ITypeShape{T}, CancellationToken)" />
 	/// <exception cref="NotSupportedException">Thrown if <typeparamref name="T"/> has no type shape created via the <see cref="GenerateShapeAttribute"/> source generator.</exception>
@@ -484,7 +662,9 @@ public static partial class MessagePackSerializerExtensions
 #endif
 	public static IAsyncEnumerable<T?> DeserializeEnumerableAsync<T>(this MessagePackSerializer self, Stream stream, CancellationToken cancellationToken = default)
 #pragma warning restore RS0027 // optional parameter on a method with overloads
-		=> Requires.NotNull(self).DeserializeEnumerableAsync(stream, ResolveTypeShapeOrThrow<T>(self.ConverterCache), cancellationToken);
+	{
+		return Requires.NotNull(self).DeserializeEnumerableAsync(stream, ResolveTypeShapeOrThrow<T>(self.ConverterCache), cancellationToken);
+	}
 
 	/// <inheritdoc cref="MessagePackSerializer.DeserializePathEnumerableAsync{T, TElement}(Stream, ITypeShape{T}, MessagePackSerializer.StreamingEnumerationOptions{T, TElement}, CancellationToken)" />
 	/// <exception cref="NotSupportedException">Thrown if <typeparamref name="T"/> has no type shape created via the <see cref="GenerateShapeAttribute"/> source generator.</exception>
@@ -501,7 +681,9 @@ public static partial class MessagePackSerializerExtensions
 #endif
 	public static IAsyncEnumerable<TElement?> DeserializePathEnumerableAsync<T, TElement>(this MessagePackSerializer self, Stream stream, MessagePackSerializer.StreamingEnumerationOptions<T, TElement> options, CancellationToken cancellationToken = default)
 #pragma warning restore RS0027 // optional parameter on a method with overloads
-		=> Requires.NotNull(self).DeserializePathEnumerableAsync(stream, ResolveTypeShapeOrThrow<T>(self.ConverterCache), options, cancellationToken);
+	{
+		return Requires.NotNull(self).DeserializePathEnumerableAsync(stream, ResolveTypeShapeOrThrow<T>(self.ConverterCache), options, cancellationToken);
+	}
 
 	/// <inheritdoc cref="MessagePackSerializer.DeserializePath{T, TElement}(ref MessagePackReader, ITypeShape{T}, in MessagePackSerializer.DeserializePathOptions{T, TElement}, CancellationToken)" />
 	/// <exception cref="NotSupportedException">Thrown if <typeparamref name="T"/> has no type shape created via the <see cref="GenerateShapeAttribute"/> source generator.</exception>
@@ -516,7 +698,9 @@ public static partial class MessagePackSerializerExtensions
 	[EditorBrowsable(EditorBrowsableState.Never)]
 #endif
 	public static TElement? DeserializePath<T, TElement>(this MessagePackSerializer self, ref MessagePackReader reader, in MessagePackSerializer.DeserializePathOptions<T, TElement> options, CancellationToken cancellationToken = default)
-		=> Requires.NotNull(self).DeserializePath(ref reader, ResolveTypeShapeOrThrow<T>(self.ConverterCache), options, cancellationToken);
+	{
+		return Requires.NotNull(self).DeserializePath(ref reader, ResolveTypeShapeOrThrow<T>(self.ConverterCache), options, cancellationToken);
+	}
 
 	/// <inheritdoc cref="MessagePackSerializer.DeserializePath{T, TElement}(ReadOnlyMemory{byte}, ITypeShape{T}, in MessagePackSerializer.DeserializePathOptions{T, TElement}, CancellationToken)" />
 	/// <exception cref="NotSupportedException">Thrown if <typeparamref name="T"/> has no type shape created via the <see cref="GenerateShapeAttribute"/> source generator.</exception>
@@ -531,7 +715,9 @@ public static partial class MessagePackSerializerExtensions
 	[EditorBrowsable(EditorBrowsableState.Never)]
 #endif
 	public static TElement? DeserializePath<T, TElement>(this MessagePackSerializer self, ReadOnlyMemory<byte> bytes, in MessagePackSerializer.DeserializePathOptions<T, TElement> options, CancellationToken cancellationToken = default)
-		=> Requires.NotNull(self).DeserializePath(bytes, ResolveTypeShapeOrThrow<T>(self.ConverterCache), options, cancellationToken);
+	{
+		return Requires.NotNull(self).DeserializePath(bytes, ResolveTypeShapeOrThrow<T>(self.ConverterCache), options, cancellationToken);
+	}
 
 	/// <inheritdoc cref="MessagePackSerializer.DeserializePath{T, TElement}(in ReadOnlySequence{byte}, ITypeShape{T}, in MessagePackSerializer.DeserializePathOptions{T, TElement}, CancellationToken)" />
 	/// <exception cref="NotSupportedException">Thrown if <typeparamref name="T"/> has no type shape created via the <see cref="GenerateShapeAttribute"/> source generator.</exception>
@@ -546,7 +732,9 @@ public static partial class MessagePackSerializerExtensions
 	[EditorBrowsable(EditorBrowsableState.Never)]
 #endif
 	public static TElement? DeserializePath<T, TElement>(this MessagePackSerializer self, scoped in ReadOnlySequence<byte> bytes, in MessagePackSerializer.DeserializePathOptions<T, TElement> options, CancellationToken cancellationToken = default)
-		=> Requires.NotNull(self).DeserializePath(bytes, ResolveTypeShapeOrThrow<T>(self.ConverterCache), options, cancellationToken);
+	{
+		return Requires.NotNull(self).DeserializePath(bytes, ResolveTypeShapeOrThrow<T>(self.ConverterCache), options, cancellationToken);
+	}
 
 	/// <inheritdoc cref="MessagePackSerializer.DeserializePath{T, TElement}(Stream, ITypeShape{T}, in MessagePackSerializer.DeserializePathOptions{T, TElement}, CancellationToken)" />
 	/// <exception cref="NotSupportedException">Thrown if <typeparamref name="T"/> has no type shape created via the <see cref="GenerateShapeAttribute"/> source generator.</exception>
@@ -561,7 +749,9 @@ public static partial class MessagePackSerializerExtensions
 	[EditorBrowsable(EditorBrowsableState.Never)]
 #endif
 	public static TElement? DeserializePath<T, TElement>(this MessagePackSerializer self, Stream stream, in MessagePackSerializer.DeserializePathOptions<T, TElement> options, CancellationToken cancellationToken = default)
-		=> Requires.NotNull(self).DeserializePath(stream, ResolveTypeShapeOrThrow<T>(self.ConverterCache), options, cancellationToken);
+	{
+		return Requires.NotNull(self).DeserializePath(stream, ResolveTypeShapeOrThrow<T>(self.ConverterCache), options, cancellationToken);
+	}
 
 	/// <inheritdoc cref="MessagePackSerializer.SerializeAsync{T}(PipeWriter, T, ITypeShape{T}, CancellationToken)" />
 	/// <exception cref="NotSupportedException">Thrown if <typeparamref name="T"/> has no type shape created via the <see cref="GenerateShapeAttribute"/> source generator.</exception>
@@ -578,7 +768,9 @@ public static partial class MessagePackSerializerExtensions
 #endif
 	public static ValueTask SerializeAsync<T>(this MessagePackSerializer self, PipeWriter writer, in T? value, CancellationToken cancellationToken = default)
 #pragma warning restore RS0027 // optional parameter on a method with overloads
-		=> Requires.NotNull(self).SerializeAsync(writer, value, ResolveTypeShapeOrThrow<T>(self.ConverterCache), cancellationToken);
+	{
+		return Requires.NotNull(self).SerializeAsync(writer, value, ResolveTypeShapeOrThrow<T>(self.ConverterCache), cancellationToken);
+	}
 
 	/// <inheritdoc cref="MessagePackSerializer.SerializeAsync{T}(Stream, T, ITypeShape{T}, CancellationToken)" />
 	/// <exception cref="NotSupportedException">Thrown if <typeparamref name="T"/> has no type shape created via the <see cref="GenerateShapeAttribute"/> source generator.</exception>
@@ -595,7 +787,9 @@ public static partial class MessagePackSerializerExtensions
 #endif
 	public static ValueTask SerializeAsync<T>(this MessagePackSerializer self, Stream stream, in T? value, CancellationToken cancellationToken = default)
 #pragma warning restore RS0027 // optional parameter on a method with overloads
-		=> Requires.NotNull(self).SerializeAsync(stream, value, ResolveTypeShapeOrThrow<T>(self.ConverterCache), cancellationToken);
+	{
+		return Requires.NotNull(self).SerializeAsync(stream, value, ResolveTypeShapeOrThrow<T>(self.ConverterCache), cancellationToken);
+	}
 
 	/// <inheritdoc cref="MessagePackSerializer.SerializeEnumerableAsync{T}(PipeWriter, IAsyncEnumerable{T}, ITypeShape{T}, CancellationToken)" />
 	/// <exception cref="NotSupportedException">Thrown if <typeparamref name="T"/> has no type shape created via the <see cref="GenerateShapeAttribute"/> source generator.</exception>
@@ -612,7 +806,9 @@ public static partial class MessagePackSerializerExtensions
 #endif
 	public static ValueTask SerializeEnumerableAsync<T>(this MessagePackSerializer self, PipeWriter writer, IAsyncEnumerable<T?> values, CancellationToken cancellationToken = default)
 #pragma warning restore RS0027 // optional parameter on a method with overloads
-		=> Requires.NotNull(self).SerializeEnumerableAsync(writer, values, ResolveTypeShapeOrThrow<T>(self.ConverterCache), cancellationToken);
+	{
+		return Requires.NotNull(self).SerializeEnumerableAsync(writer, values, ResolveTypeShapeOrThrow<T>(self.ConverterCache), cancellationToken);
+	}
 
 	/// <inheritdoc cref="MessagePackSerializer.SerializeEnumerableAsync{T}(Stream, IAsyncEnumerable{T}, ITypeShape{T}, CancellationToken)" />
 	/// <exception cref="NotSupportedException">Thrown if <typeparamref name="T"/> has no type shape created via the <see cref="GenerateShapeAttribute"/> source generator.</exception>
@@ -629,7 +825,9 @@ public static partial class MessagePackSerializerExtensions
 #endif
 	public static ValueTask SerializeEnumerableAsync<T>(this MessagePackSerializer self, Stream stream, IAsyncEnumerable<T?> values, CancellationToken cancellationToken = default)
 #pragma warning restore RS0027 // optional parameter on a method with overloads
-		=> Requires.NotNull(self).SerializeEnumerableAsync(stream, values, ResolveTypeShapeOrThrow<T>(self.ConverterCache), cancellationToken);
+	{
+		return Requires.NotNull(self).SerializeEnumerableAsync(stream, values, ResolveTypeShapeOrThrow<T>(self.ConverterCache), cancellationToken);
+	}
 
 	/// <inheritdoc cref="MessagePackSerializer.Serialize{T}(ref MessagePackWriter, in T, ITypeShape{T}, CancellationToken)" />
 	/// <exception cref="NotSupportedException">Thrown if <typeparamref name="TProvider"/> has no <see cref="GenerateShapeForAttribute{T}"/> source generator attribute for <typeparamref name="T"/>.</exception>
@@ -643,7 +841,10 @@ public static partial class MessagePackSerializerExtensions
 	[EditorBrowsable(EditorBrowsableState.Never)]
 #endif
 	public static void Serialize<T, TProvider>(this MessagePackSerializer self, ref MessagePackWriter writer, in T? value, CancellationToken cancellationToken = default)
-		=> Requires.NotNull(self).Serialize(ref writer, value, ResolveTypeShapeOrThrow<T, TProvider>(self.ConverterCache), cancellationToken);
+	{
+		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();
+		Requires.NotNull(self).Serialize(ref writer, value, ResolveTypeShapeOrThrow<T, TProvider>(self.ConverterCache), cancellationToken);
+	}
 
 	/// <inheritdoc cref="MessagePackSerializer.Serialize{T}(in T, ITypeShape{T}, CancellationToken)" />
 	/// <exception cref="NotSupportedException">Thrown if <typeparamref name="TProvider"/> has no <see cref="GenerateShapeForAttribute{T}"/> source generator attribute for <typeparamref name="T"/>.</exception>
@@ -657,7 +858,10 @@ public static partial class MessagePackSerializerExtensions
 	[EditorBrowsable(EditorBrowsableState.Never)]
 #endif
 	public static byte[] Serialize<T, TProvider>(this MessagePackSerializer self, in T? value, CancellationToken cancellationToken = default)
-		=> Requires.NotNull(self).Serialize(value, ResolveTypeShapeOrThrow<T, TProvider>(self.ConverterCache), cancellationToken);
+	{
+		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();
+		return Requires.NotNull(self).Serialize(value, ResolveTypeShapeOrThrow<T, TProvider>(self.ConverterCache), cancellationToken);
+	}
 
 	/// <inheritdoc cref="MessagePackSerializer.Serialize{T}(IBufferWriter{byte}, in T, ITypeShape{T}, CancellationToken)" />
 	/// <exception cref="NotSupportedException">Thrown if <typeparamref name="TProvider"/> has no <see cref="GenerateShapeForAttribute{T}"/> source generator attribute for <typeparamref name="T"/>.</exception>
@@ -671,7 +875,10 @@ public static partial class MessagePackSerializerExtensions
 	[EditorBrowsable(EditorBrowsableState.Never)]
 #endif
 	public static void Serialize<T, TProvider>(this MessagePackSerializer self, IBufferWriter<byte> writer, in T? value, CancellationToken cancellationToken = default)
-		=> Requires.NotNull(self).Serialize(writer, value, ResolveTypeShapeOrThrow<T, TProvider>(self.ConverterCache), cancellationToken);
+	{
+		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();
+		Requires.NotNull(self).Serialize(writer, value, ResolveTypeShapeOrThrow<T, TProvider>(self.ConverterCache), cancellationToken);
+	}
 
 	/// <inheritdoc cref="MessagePackSerializer.Serialize{T}(Stream, in T, ITypeShape{T}, CancellationToken)" />
 	/// <exception cref="NotSupportedException">Thrown if <typeparamref name="TProvider"/> has no <see cref="GenerateShapeForAttribute{T}"/> source generator attribute for <typeparamref name="T"/>.</exception>
@@ -685,7 +892,10 @@ public static partial class MessagePackSerializerExtensions
 	[EditorBrowsable(EditorBrowsableState.Never)]
 #endif
 	public static void Serialize<T, TProvider>(this MessagePackSerializer self, Stream stream, in T? value, CancellationToken cancellationToken = default)
-		=> Requires.NotNull(self).Serialize(stream, value, ResolveTypeShapeOrThrow<T, TProvider>(self.ConverterCache), cancellationToken);
+	{
+		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();
+		Requires.NotNull(self).Serialize(stream, value, ResolveTypeShapeOrThrow<T, TProvider>(self.ConverterCache), cancellationToken);
+	}
 
 	/// <inheritdoc cref="MessagePackSerializer.Deserialize{T}(ref MessagePackReader, ITypeShape{T}, CancellationToken)" />
 	/// <exception cref="NotSupportedException">Thrown if <typeparamref name="TProvider"/> has no <see cref="GenerateShapeForAttribute{T}"/> source generator attribute for <typeparamref name="T"/>.</exception>
@@ -699,7 +909,10 @@ public static partial class MessagePackSerializerExtensions
 	[EditorBrowsable(EditorBrowsableState.Never)]
 #endif
 	public static T? Deserialize<T, TProvider>(this MessagePackSerializer self, ref MessagePackReader reader, CancellationToken cancellationToken = default)
-		=> Requires.NotNull(self).Deserialize(ref reader, ResolveTypeShapeOrThrow<T, TProvider>(self.ConverterCache), cancellationToken);
+	{
+		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();
+		return Requires.NotNull(self).Deserialize(ref reader, ResolveTypeShapeOrThrow<T, TProvider>(self.ConverterCache), cancellationToken);
+	}
 
 	/// <inheritdoc cref="MessagePackSerializer.Deserialize{T}(ReadOnlyMemory{byte}, ITypeShape{T}, CancellationToken)" />
 	/// <exception cref="NotSupportedException">Thrown if <typeparamref name="TProvider"/> has no <see cref="GenerateShapeForAttribute{T}"/> source generator attribute for <typeparamref name="T"/>.</exception>
@@ -713,7 +926,10 @@ public static partial class MessagePackSerializerExtensions
 	[EditorBrowsable(EditorBrowsableState.Never)]
 #endif
 	public static T? Deserialize<T, TProvider>(this MessagePackSerializer self, ReadOnlyMemory<byte> bytes, CancellationToken cancellationToken = default)
-		=> Requires.NotNull(self).Deserialize(bytes, ResolveTypeShapeOrThrow<T, TProvider>(self.ConverterCache), cancellationToken);
+	{
+		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();
+		return Requires.NotNull(self).Deserialize(bytes, ResolveTypeShapeOrThrow<T, TProvider>(self.ConverterCache), cancellationToken);
+	}
 
 	/// <inheritdoc cref="MessagePackSerializer.Deserialize{T}(in ReadOnlySequence{byte}, ITypeShape{T}, CancellationToken)" />
 	/// <exception cref="NotSupportedException">Thrown if <typeparamref name="TProvider"/> has no <see cref="GenerateShapeForAttribute{T}"/> source generator attribute for <typeparamref name="T"/>.</exception>
@@ -727,7 +943,10 @@ public static partial class MessagePackSerializerExtensions
 	[EditorBrowsable(EditorBrowsableState.Never)]
 #endif
 	public static T? Deserialize<T, TProvider>(this MessagePackSerializer self, scoped in ReadOnlySequence<byte> bytes, CancellationToken cancellationToken = default)
-		=> Requires.NotNull(self).Deserialize(bytes, ResolveTypeShapeOrThrow<T, TProvider>(self.ConverterCache), cancellationToken);
+	{
+		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();
+		return Requires.NotNull(self).Deserialize(bytes, ResolveTypeShapeOrThrow<T, TProvider>(self.ConverterCache), cancellationToken);
+	}
 
 	/// <inheritdoc cref="MessagePackSerializer.Deserialize{T}(Stream, ITypeShape{T}, CancellationToken)" />
 	/// <exception cref="NotSupportedException">Thrown if <typeparamref name="TProvider"/> has no <see cref="GenerateShapeForAttribute{T}"/> source generator attribute for <typeparamref name="T"/>.</exception>
@@ -741,7 +960,10 @@ public static partial class MessagePackSerializerExtensions
 	[EditorBrowsable(EditorBrowsableState.Never)]
 #endif
 	public static T? Deserialize<T, TProvider>(this MessagePackSerializer self, Stream stream, CancellationToken cancellationToken = default)
-		=> Requires.NotNull(self).Deserialize(stream, ResolveTypeShapeOrThrow<T, TProvider>(self.ConverterCache), cancellationToken);
+	{
+		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();
+		return Requires.NotNull(self).Deserialize(stream, ResolveTypeShapeOrThrow<T, TProvider>(self.ConverterCache), cancellationToken);
+	}
 
 	/// <inheritdoc cref="MessagePackSerializer.DeserializeAsync{T}(PipeReader, ITypeShape{T}, CancellationToken)" />
 	/// <exception cref="NotSupportedException">Thrown if <typeparamref name="TProvider"/> has no <see cref="GenerateShapeForAttribute{T}"/> source generator attribute for <typeparamref name="T"/>.</exception>
@@ -757,7 +979,10 @@ public static partial class MessagePackSerializerExtensions
 #endif
 	public static ValueTask<T?> DeserializeAsync<T, TProvider>(this MessagePackSerializer self, PipeReader reader, CancellationToken cancellationToken = default)
 #pragma warning restore RS0027 // optional parameter on a method with overloads
-		=> Requires.NotNull(self).DeserializeAsync(reader, ResolveTypeShapeOrThrow<T, TProvider>(self.ConverterCache), cancellationToken);
+	{
+		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();
+		return Requires.NotNull(self).DeserializeAsync(reader, ResolveTypeShapeOrThrow<T, TProvider>(self.ConverterCache), cancellationToken);
+	}
 
 	/// <inheritdoc cref="MessagePackSerializer.DeserializeEnumerableAsync{T}(PipeReader, ITypeShape{T}, CancellationToken)" />
 	/// <exception cref="NotSupportedException">Thrown if <typeparamref name="TProvider"/> has no <see cref="GenerateShapeForAttribute{T}"/> source generator attribute for <typeparamref name="T"/>.</exception>
@@ -773,7 +998,10 @@ public static partial class MessagePackSerializerExtensions
 #endif
 	public static IAsyncEnumerable<T?> DeserializeEnumerableAsync<T, TProvider>(this MessagePackSerializer self, PipeReader reader, CancellationToken cancellationToken = default)
 #pragma warning restore RS0027 // optional parameter on a method with overloads
-		=> Requires.NotNull(self).DeserializeEnumerableAsync(reader, ResolveTypeShapeOrThrow<T, TProvider>(self.ConverterCache), cancellationToken);
+	{
+		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();
+		return Requires.NotNull(self).DeserializeEnumerableAsync(reader, ResolveTypeShapeOrThrow<T, TProvider>(self.ConverterCache), cancellationToken);
+	}
 
 	/// <inheritdoc cref="MessagePackSerializer.DeserializePathEnumerableAsync{T, TElement}(PipeReader, ITypeShape{T}, MessagePackSerializer.StreamingEnumerationOptions{T, TElement}, CancellationToken)" />
 	/// <exception cref="NotSupportedException">Thrown if <typeparamref name="TProvider"/> has no <see cref="GenerateShapeForAttribute{T}"/> source generator attribute for <typeparamref name="T"/>.</exception>
@@ -789,7 +1017,10 @@ public static partial class MessagePackSerializerExtensions
 #endif
 	public static IAsyncEnumerable<TElement?> DeserializePathEnumerableAsync<T, TElement, TProvider>(this MessagePackSerializer self, PipeReader reader, MessagePackSerializer.StreamingEnumerationOptions<T, TElement> options, CancellationToken cancellationToken = default)
 #pragma warning restore RS0027 // optional parameter on a method with overloads
-		=> Requires.NotNull(self).DeserializePathEnumerableAsync(reader, ResolveTypeShapeOrThrow<T, TProvider>(self.ConverterCache), options, cancellationToken);
+	{
+		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();
+		return Requires.NotNull(self).DeserializePathEnumerableAsync(reader, ResolveTypeShapeOrThrow<T, TProvider>(self.ConverterCache), options, cancellationToken);
+	}
 
 	/// <inheritdoc cref="MessagePackSerializer.DeserializeAsync{T}(Stream, ITypeShape{T}, CancellationToken)" />
 	/// <exception cref="NotSupportedException">Thrown if <typeparamref name="TProvider"/> has no <see cref="GenerateShapeForAttribute{T}"/> source generator attribute for <typeparamref name="T"/>.</exception>
@@ -805,7 +1036,10 @@ public static partial class MessagePackSerializerExtensions
 #endif
 	public static ValueTask<T?> DeserializeAsync<T, TProvider>(this MessagePackSerializer self, Stream stream, CancellationToken cancellationToken = default)
 #pragma warning restore RS0027 // optional parameter on a method with overloads
-		=> Requires.NotNull(self).DeserializeAsync(stream, ResolveTypeShapeOrThrow<T, TProvider>(self.ConverterCache), cancellationToken);
+	{
+		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();
+		return Requires.NotNull(self).DeserializeAsync(stream, ResolveTypeShapeOrThrow<T, TProvider>(self.ConverterCache), cancellationToken);
+	}
 
 	/// <inheritdoc cref="MessagePackSerializer.DeserializeEnumerableAsync{T}(Stream, ITypeShape{T}, CancellationToken)" />
 	/// <exception cref="NotSupportedException">Thrown if <typeparamref name="TProvider"/> has no <see cref="GenerateShapeForAttribute{T}"/> source generator attribute for <typeparamref name="T"/>.</exception>
@@ -821,7 +1055,10 @@ public static partial class MessagePackSerializerExtensions
 #endif
 	public static IAsyncEnumerable<T?> DeserializeEnumerableAsync<T, TProvider>(this MessagePackSerializer self, Stream stream, CancellationToken cancellationToken = default)
 #pragma warning restore RS0027 // optional parameter on a method with overloads
-		=> Requires.NotNull(self).DeserializeEnumerableAsync(stream, ResolveTypeShapeOrThrow<T, TProvider>(self.ConverterCache), cancellationToken);
+	{
+		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();
+		return Requires.NotNull(self).DeserializeEnumerableAsync(stream, ResolveTypeShapeOrThrow<T, TProvider>(self.ConverterCache), cancellationToken);
+	}
 
 	/// <inheritdoc cref="MessagePackSerializer.DeserializePathEnumerableAsync{T, TElement}(Stream, ITypeShape{T}, MessagePackSerializer.StreamingEnumerationOptions{T, TElement}, CancellationToken)" />
 	/// <exception cref="NotSupportedException">Thrown if <typeparamref name="TProvider"/> has no <see cref="GenerateShapeForAttribute{T}"/> source generator attribute for <typeparamref name="T"/>.</exception>
@@ -837,7 +1074,10 @@ public static partial class MessagePackSerializerExtensions
 #endif
 	public static IAsyncEnumerable<TElement?> DeserializePathEnumerableAsync<T, TElement, TProvider>(this MessagePackSerializer self, Stream stream, MessagePackSerializer.StreamingEnumerationOptions<T, TElement> options, CancellationToken cancellationToken = default)
 #pragma warning restore RS0027 // optional parameter on a method with overloads
-		=> Requires.NotNull(self).DeserializePathEnumerableAsync(stream, ResolveTypeShapeOrThrow<T, TProvider>(self.ConverterCache), options, cancellationToken);
+	{
+		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();
+		return Requires.NotNull(self).DeserializePathEnumerableAsync(stream, ResolveTypeShapeOrThrow<T, TProvider>(self.ConverterCache), options, cancellationToken);
+	}
 
 	/// <inheritdoc cref="MessagePackSerializer.DeserializePath{T, TElement}(ref MessagePackReader, ITypeShape{T}, in MessagePackSerializer.DeserializePathOptions{T, TElement}, CancellationToken)" />
 	/// <exception cref="NotSupportedException">Thrown if <typeparamref name="TProvider"/> has no <see cref="GenerateShapeForAttribute{T}"/> source generator attribute for <typeparamref name="T"/>.</exception>
@@ -851,7 +1091,10 @@ public static partial class MessagePackSerializerExtensions
 	[EditorBrowsable(EditorBrowsableState.Never)]
 #endif
 	public static TElement? DeserializePath<T, TElement, TProvider>(this MessagePackSerializer self, ref MessagePackReader reader, in MessagePackSerializer.DeserializePathOptions<T, TElement> options, CancellationToken cancellationToken = default)
-		=> Requires.NotNull(self).DeserializePath(ref reader, ResolveTypeShapeOrThrow<T, TProvider>(self.ConverterCache), options, cancellationToken);
+	{
+		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();
+		return Requires.NotNull(self).DeserializePath(ref reader, ResolveTypeShapeOrThrow<T, TProvider>(self.ConverterCache), options, cancellationToken);
+	}
 
 	/// <inheritdoc cref="MessagePackSerializer.DeserializePath{T, TElement}(ReadOnlyMemory{byte}, ITypeShape{T}, in MessagePackSerializer.DeserializePathOptions{T, TElement}, CancellationToken)" />
 	/// <exception cref="NotSupportedException">Thrown if <typeparamref name="TProvider"/> has no <see cref="GenerateShapeForAttribute{T}"/> source generator attribute for <typeparamref name="T"/>.</exception>
@@ -865,7 +1108,10 @@ public static partial class MessagePackSerializerExtensions
 	[EditorBrowsable(EditorBrowsableState.Never)]
 #endif
 	public static TElement? DeserializePath<T, TElement, TProvider>(this MessagePackSerializer self, ReadOnlyMemory<byte> bytes, in MessagePackSerializer.DeserializePathOptions<T, TElement> options, CancellationToken cancellationToken = default)
-		=> Requires.NotNull(self).DeserializePath(bytes, ResolveTypeShapeOrThrow<T, TProvider>(self.ConverterCache), options, cancellationToken);
+	{
+		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();
+		return Requires.NotNull(self).DeserializePath(bytes, ResolveTypeShapeOrThrow<T, TProvider>(self.ConverterCache), options, cancellationToken);
+	}
 
 	/// <inheritdoc cref="MessagePackSerializer.DeserializePath{T, TElement}(in ReadOnlySequence{byte}, ITypeShape{T}, in MessagePackSerializer.DeserializePathOptions{T, TElement}, CancellationToken)" />
 	/// <exception cref="NotSupportedException">Thrown if <typeparamref name="TProvider"/> has no <see cref="GenerateShapeForAttribute{T}"/> source generator attribute for <typeparamref name="T"/>.</exception>
@@ -879,7 +1125,10 @@ public static partial class MessagePackSerializerExtensions
 	[EditorBrowsable(EditorBrowsableState.Never)]
 #endif
 	public static TElement? DeserializePath<T, TElement, TProvider>(this MessagePackSerializer self, scoped in ReadOnlySequence<byte> bytes, in MessagePackSerializer.DeserializePathOptions<T, TElement> options, CancellationToken cancellationToken = default)
-		=> Requires.NotNull(self).DeserializePath(bytes, ResolveTypeShapeOrThrow<T, TProvider>(self.ConverterCache), options, cancellationToken);
+	{
+		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();
+		return Requires.NotNull(self).DeserializePath(bytes, ResolveTypeShapeOrThrow<T, TProvider>(self.ConverterCache), options, cancellationToken);
+	}
 
 	/// <inheritdoc cref="MessagePackSerializer.DeserializePath{T, TElement}(Stream, ITypeShape{T}, in MessagePackSerializer.DeserializePathOptions{T, TElement}, CancellationToken)" />
 	/// <exception cref="NotSupportedException">Thrown if <typeparamref name="TProvider"/> has no <see cref="GenerateShapeForAttribute{T}"/> source generator attribute for <typeparamref name="T"/>.</exception>
@@ -893,7 +1142,10 @@ public static partial class MessagePackSerializerExtensions
 	[EditorBrowsable(EditorBrowsableState.Never)]
 #endif
 	public static TElement? DeserializePath<T, TElement, TProvider>(this MessagePackSerializer self, Stream stream, in MessagePackSerializer.DeserializePathOptions<T, TElement> options, CancellationToken cancellationToken = default)
-		=> Requires.NotNull(self).DeserializePath(stream, ResolveTypeShapeOrThrow<T, TProvider>(self.ConverterCache), options, cancellationToken);
+	{
+		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();
+		return Requires.NotNull(self).DeserializePath(stream, ResolveTypeShapeOrThrow<T, TProvider>(self.ConverterCache), options, cancellationToken);
+	}
 
 	/// <inheritdoc cref="MessagePackSerializer.SerializeAsync{T}(PipeWriter, T, ITypeShape{T}, CancellationToken)" />
 	/// <exception cref="NotSupportedException">Thrown if <typeparamref name="TProvider"/> has no <see cref="GenerateShapeForAttribute{T}"/> source generator attribute for <typeparamref name="T"/>.</exception>
@@ -909,7 +1161,10 @@ public static partial class MessagePackSerializerExtensions
 #endif
 	public static ValueTask SerializeAsync<T, TProvider>(this MessagePackSerializer self, PipeWriter writer, in T? value, CancellationToken cancellationToken = default)
 #pragma warning restore RS0027 // optional parameter on a method with overloads
-		=> Requires.NotNull(self).SerializeAsync(writer, value, ResolveTypeShapeOrThrow<T, TProvider>(self.ConverterCache), cancellationToken);
+	{
+		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();
+		return Requires.NotNull(self).SerializeAsync(writer, value, ResolveTypeShapeOrThrow<T, TProvider>(self.ConverterCache), cancellationToken);
+	}
 
 	/// <inheritdoc cref="MessagePackSerializer.SerializeAsync{T}(Stream, T, ITypeShape{T}, CancellationToken)" />
 	/// <exception cref="NotSupportedException">Thrown if <typeparamref name="TProvider"/> has no <see cref="GenerateShapeForAttribute{T}"/> source generator attribute for <typeparamref name="T"/>.</exception>
@@ -925,7 +1180,10 @@ public static partial class MessagePackSerializerExtensions
 #endif
 	public static ValueTask SerializeAsync<T, TProvider>(this MessagePackSerializer self, Stream stream, in T? value, CancellationToken cancellationToken = default)
 #pragma warning restore RS0027 // optional parameter on a method with overloads
-		=> Requires.NotNull(self).SerializeAsync(stream, value, ResolveTypeShapeOrThrow<T, TProvider>(self.ConverterCache), cancellationToken);
+	{
+		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();
+		return Requires.NotNull(self).SerializeAsync(stream, value, ResolveTypeShapeOrThrow<T, TProvider>(self.ConverterCache), cancellationToken);
+	}
 
 	/// <inheritdoc cref="MessagePackSerializer.SerializeEnumerableAsync{T}(PipeWriter, IAsyncEnumerable{T}, ITypeShape{T}, CancellationToken)" />
 	/// <exception cref="NotSupportedException">Thrown if <typeparamref name="TProvider"/> has no <see cref="GenerateShapeForAttribute{T}"/> source generator attribute for <typeparamref name="T"/>.</exception>
@@ -941,7 +1199,10 @@ public static partial class MessagePackSerializerExtensions
 #endif
 	public static ValueTask SerializeEnumerableAsync<T, TProvider>(this MessagePackSerializer self, PipeWriter writer, IAsyncEnumerable<T?> values, CancellationToken cancellationToken = default)
 #pragma warning restore RS0027 // optional parameter on a method with overloads
-		=> Requires.NotNull(self).SerializeEnumerableAsync(writer, values, ResolveTypeShapeOrThrow<T, TProvider>(self.ConverterCache), cancellationToken);
+	{
+		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();
+		return Requires.NotNull(self).SerializeEnumerableAsync(writer, values, ResolveTypeShapeOrThrow<T, TProvider>(self.ConverterCache), cancellationToken);
+	}
 
 	/// <inheritdoc cref="MessagePackSerializer.SerializeEnumerableAsync{T}(Stream, IAsyncEnumerable{T}, ITypeShape{T}, CancellationToken)" />
 	/// <exception cref="NotSupportedException">Thrown if <typeparamref name="TProvider"/> has no <see cref="GenerateShapeForAttribute{T}"/> source generator attribute for <typeparamref name="T"/>.</exception>
@@ -957,5 +1218,8 @@ public static partial class MessagePackSerializerExtensions
 #endif
 	public static ValueTask SerializeEnumerableAsync<T, TProvider>(this MessagePackSerializer self, Stream stream, IAsyncEnumerable<T?> values, CancellationToken cancellationToken = default)
 #pragma warning restore RS0027 // optional parameter on a method with overloads
-		=> Requires.NotNull(self).SerializeEnumerableAsync(stream, values, ResolveTypeShapeOrThrow<T, TProvider>(self.ConverterCache), cancellationToken);
+	{
+		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();
+		return Requires.NotNull(self).SerializeEnumerableAsync(stream, values, ResolveTypeShapeOrThrow<T, TProvider>(self.ConverterCache), cancellationToken);
+	}
 }

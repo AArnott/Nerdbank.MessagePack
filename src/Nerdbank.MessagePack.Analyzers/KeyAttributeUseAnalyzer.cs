@@ -70,7 +70,7 @@ public class KeyAttributeUseAnalyzer : DiagnosticAnalyzer
 	/// </summary>
 	/// <param name="type">The type to check.</param>
 	/// <returns>True if the type is likely to support IDeserializeInto{T}; otherwise, false.</returns>
-	private static bool IsLikelyMutableCollectionType(ITypeSymbol type)
+	internal static bool IsLikelyMutableCollectionType(ITypeSymbol type)
 	{
 		if (type is not INamedTypeSymbol namedType)
 		{
@@ -126,7 +126,7 @@ public class KeyAttributeUseAnalyzer : DiagnosticAnalyzer
 	{
 		ITypeSymbol typeSymbol = (ITypeSymbol)context.Symbol;
 		IMethodSymbol? deserializingConstructor = this.GetDeserializingConstructor(typeSymbol as INamedTypeSymbol, referenceSymbols);
-		ImmutableHashSet<string> ctorParameterNames = deserializingConstructor?.Parameters.Select(p => p.Name).ToImmutableHashSet(StringComparer.OrdinalIgnoreCase) ?? ImmutableHashSet<string>.Empty;
+		ImmutableHashSet<ISymbol> initializedMembers = this.GetConstructorInitializedMembers(deserializingConstructor, typeSymbol as INamedTypeSymbol, referenceSymbols);
 
 		bool? keyAttributeApplied = null;
 		Dictionary<int, ISymbol>? keysAssigned = null;
@@ -145,7 +145,7 @@ public class KeyAttributeUseAnalyzer : DiagnosticAnalyzer
 					}
 
 					AttributeData? keyAttribute = memberSymbol.FindAttributes(referenceSymbols.KeyAttribute).FirstOrDefault();
-					if (!this.IsMemberSerialized(memberSymbol, ctorParameterNames, referenceSymbols, declaringTypeHasDataContract))
+					if (!this.IsMemberSerialized(memberSymbol, initializedMembers, referenceSymbols, declaringTypeHasDataContract))
 					{
 						if (keyAttribute is not null)
 						{
@@ -210,9 +210,9 @@ public class KeyAttributeUseAnalyzer : DiagnosticAnalyzer
 		}
 	}
 
-	private bool IsMemberSerialized(ISymbol member, ImmutableHashSet<string> ctorParameterNames, ReferenceSymbols referenceSymbols, bool containingTypeHasDataContract)
+	private bool IsMemberSerialized(ISymbol member, ImmutableHashSet<ISymbol> initializedMembers, ReferenceSymbols referenceSymbols, bool containingTypeHasDataContract)
 	{
-		bool isReadOnly = !ctorParameterNames.Contains(member.Name) && member switch
+		bool isReadOnly = !this.ConstructorInitializesMember(member, initializedMembers) && member switch
 		{
 			IPropertySymbol p => p.IsReadOnly,
 			IFieldSymbol f => f.IsReadOnly,
@@ -229,7 +229,17 @@ public class KeyAttributeUseAnalyzer : DiagnosticAnalyzer
 				_ => null,
 			};
 
-			if (memberType is not null)
+			INamedTypeSymbol? converterType = this.TryGetCustomConverterType(member, referenceSymbols);
+			if (converterType is null && memberType is not null)
+			{
+				converterType = this.TryGetCustomConverterType(memberType, referenceSymbols);
+			}
+
+			if (converterType is not null)
+			{
+				isReadOnly = !this.ConverterImplementsDeserializeInto(converterType, referenceSymbols);
+			}
+			else if (memberType is not null)
 			{
 				isReadOnly = !IsLikelyMutableCollectionType(memberType);
 			}
@@ -267,5 +277,104 @@ public class KeyAttributeUseAnalyzer : DiagnosticAnalyzer
 
 		// There is not exactly one chosen constructor, so bail out.
 		return null;
+	}
+
+	/// <summary>
+	/// Collects the members initialized by constructor parameters, using runtime name precedence.
+	/// </summary>
+	/// <param name="constructor">The deserializing constructor, if any.</param>
+	/// <param name="typeSymbol">The declaring type.</param>
+	/// <param name="referenceSymbols">Known serialization attributes.</param>
+	/// <returns>The members initialized by the constructor.</returns>
+	private ImmutableHashSet<ISymbol> GetConstructorInitializedMembers(IMethodSymbol? constructor, INamedTypeSymbol? typeSymbol, ReferenceSymbols referenceSymbols)
+	{
+		if (constructor is null || typeSymbol is null)
+		{
+			return ImmutableHashSet<ISymbol>.Empty;
+		}
+
+		List<(ISymbol Member, string ShapeName)> members = [];
+		HashSet<string> seenNames = new(StringComparer.Ordinal);
+		for (INamedTypeSymbol? current = typeSymbol; current is not null && current.SpecialType != SpecialType.System_Object; current = current.BaseType)
+		{
+			bool containingTypeHasDataContract = AnalyzerUtilities.HasDataContract(current);
+			foreach (ISymbol member in current.GetMembers())
+			{
+				if (member is not (IPropertySymbol or IFieldSymbol) || member.IsStatic || !seenNames.Add(member.Name))
+				{
+					continue;
+				}
+
+				if (AnalyzerUtilities.HasPropertyShape(member, referenceSymbols, containingTypeHasDataContract))
+				{
+					members.Add((member, ConstructorParameterMapper.GetMemberShapeName(member)));
+				}
+			}
+		}
+
+		ImmutableHashSet<ISymbol>.Builder initialized = ImmutableHashSet.CreateBuilder<ISymbol>(SymbolEqualityComparer.Default);
+		foreach (IParameterSymbol parameter in constructor.Parameters)
+		{
+			if (ConstructorParameterMapper.FindProperty(constructor, parameter, members) is { } matched)
+			{
+				initialized.Add(matched);
+			}
+		}
+
+		return initialized.ToImmutable();
+	}
+
+	/// <summary>
+	/// Returns whether a constructor parameter initializes <paramref name="member"/>.
+	/// </summary>
+	/// <param name="member">The member to inspect.</param>
+	/// <param name="initializedMembers">The members uniquely mapped from constructor parameters.</param>
+	/// <returns><see langword="true"/> when a constructor argument maps to the member.</returns>
+	private bool ConstructorInitializesMember(ISymbol member, ImmutableHashSet<ISymbol> initializedMembers) =>
+		initializedMembers.Contains(member);
+
+	/// <summary>
+	/// Gets the custom converter type declared on <paramref name="symbol"/>, if any.
+	/// </summary>
+	/// <param name="symbol">The type or member to inspect.</param>
+	/// <param name="referenceSymbols">Known serialization attributes.</param>
+	/// <returns>The converter type, or <see langword="null"/>.</returns>
+	private INamedTypeSymbol? TryGetCustomConverterType(ISymbol symbol, ReferenceSymbols referenceSymbols)
+	{
+		foreach (AttributeData attribute in symbol.GetAttributes())
+		{
+			if (SymbolEqualityComparer.Default.Equals(attribute.AttributeClass, referenceSymbols.MessagePackConverterAttribute) &&
+				attribute.ConstructorArguments is [{ Kind: TypedConstantKind.Type, Value: INamedTypeSymbol converterType }])
+			{
+				return converterType;
+			}
+		}
+
+		return null;
+	}
+
+	/// <summary>
+	/// Returns whether <paramref name="converterType"/> implements <c>IDeserializeInto&lt;T&gt;</c>.
+	/// </summary>
+	/// <param name="converterType">The custom converter type.</param>
+	/// <param name="referenceSymbols">Known serialization symbols.</param>
+	/// <returns><see langword="true"/> when the converter can deserialize into an existing instance.</returns>
+	private bool ConverterImplementsDeserializeInto(INamedTypeSymbol converterType, ReferenceSymbols referenceSymbols)
+	{
+		INamedTypeSymbol? deserializeInto = referenceSymbols.MessagePackSerializer.ContainingAssembly.GetTypeByMetadataName("Nerdbank.MessagePack.IDeserializeInto`1");
+		foreach (INamedTypeSymbol iface in converterType.AllInterfaces)
+		{
+			if (deserializeInto is not null && SymbolEqualityComparer.Default.Equals(iface.OriginalDefinition, deserializeInto))
+			{
+				return true;
+			}
+
+			if (iface.Name == "IDeserializeInto" && iface.TypeArguments.Length == 1)
+			{
+				return true;
+			}
+		}
+
+		return false;
 	}
 }

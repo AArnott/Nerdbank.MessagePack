@@ -118,7 +118,11 @@ public abstract partial class MessagePackSerializerTestBase
 
 	protected bool DataMatchesSchema<T>(ReadOnlySequence<byte> msgpack)
 #if NET
-		where T : IShapeable<T> => this.DataMatchesSchema(msgpack, T.GetTypeShape());
+		where T : IShapeable<T>
+	{
+		GeneratedObjectConverterFacts.PreserveObjectFactory<T>();
+		return this.DataMatchesSchema(msgpack, T.GetTypeShape());
+	}
 #else
 		=> this.DataMatchesSchema(msgpack, TypeShapeResolver.ResolveDynamicOrThrow<T>());
 #endif
@@ -195,7 +199,11 @@ public abstract partial class MessagePackSerializerTestBase
 
 	protected T? Roundtrip<T>(T? value)
 #if NET
-		where T : IShapeable<T> => this.Roundtrip(value, T.GetTypeShape());
+		where T : IShapeable<T>
+	{
+		GeneratedObjectConverterFacts.PreserveObjectFactory<T>();
+		return this.Roundtrip(value, T.GetTypeShape());
+	}
 #else
 		=> this.Roundtrip(value, TypeShapeResolver.ResolveDynamicOrThrow<T>());
 #endif
@@ -203,7 +211,10 @@ public abstract partial class MessagePackSerializerTestBase
 	protected T? Roundtrip<T, TProvider>(T? value)
 #if NET
 		where TProvider : IShapeable<T>
-		=> this.Roundtrip(value, TProvider.GetTypeShape());
+	{
+		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();
+		return this.Roundtrip(value, TProvider.GetTypeShape());
+	}
 #else
 		=> this.Roundtrip(value, TypeShapeResolver.ResolveDynamicOrThrow<T, TProvider>());
 #endif
@@ -220,7 +231,10 @@ public abstract partial class MessagePackSerializerTestBase
 	protected ValueTask<T?> RoundtripAsync<T>(T? value)
 #if NET
 		where T : IShapeable<T>
-		=> this.RoundtripAsync(value, T.GetTypeShape());
+	{
+		GeneratedObjectConverterFacts.PreserveObjectFactory<T>();
+		return this.RoundtripAsync(value, T.GetTypeShape());
+	}
 #else
 		=> this.RoundtripAsync(value, TypeShapeResolver.ResolveDynamicOrThrow<T>());
 #endif
@@ -228,7 +242,10 @@ public abstract partial class MessagePackSerializerTestBase
 	protected ValueTask<T?> RoundtripAsync<T, TProvider>(T? value)
 #if NET
 		where TProvider : IShapeable<T>
-		=> this.RoundtripAsync(value, TProvider.GetTypeShape());
+	{
+		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();
+		return this.RoundtripAsync(value, TProvider.GetTypeShape());
+	}
 #else
 		=> this.RoundtripAsync(value, TypeShapeResolver.ResolveDynamicOrThrow<T, TProvider>());
 #endif

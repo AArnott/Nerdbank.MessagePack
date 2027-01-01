@@ -1,0 +1,57 @@
+<Project>
+  <!--
+    PolyType only generates associated type shapes for attributes and types that exist as
+    compilation inputs. Generic nested factories are therefore stubbed before CoreCompile.
+  -->
+  <PropertyGroup>
+    <MessagePackFactoryStubTool Condition="'$(MessagePackFactoryStubTool)' == '' and '$(MessagePackFactoryStubToolPath)' != ''">$(MessagePackFactoryStubToolPath)</MessagePackFactoryStubTool>
+    <MessagePackFactoryStubTool Condition="'$(MessagePackFactoryStubTool)' == '' and Exists('$(MSBuildThisFileDirectory)../tools/net8.0/Nerdbank.MessagePack.FactoryStubs.dll')">$(MSBuildThisFileDirectory)../tools/net8.0/Nerdbank.MessagePack.FactoryStubs.dll</MessagePackFactoryStubTool>
+    <MessagePackFactoryStubHost Condition="'$(MessagePackFactoryStubHost)' == '' and '$(DOTNET_HOST_PATH)' != ''">$(DOTNET_HOST_PATH)</MessagePackFactoryStubHost>
+    <MessagePackFactoryStubHost Condition="'$(MessagePackFactoryStubHost)' == ''">dotnet</MessagePackFactoryStubHost>
+  </PropertyGroup>
+
+  <Target Name="CollectMessagePackFactoryStubInputs"
+          BeforeTargets="GenerateMessagePackFactoryStubs"
+          DependsOnTargets="ResolveReferences"
+          Condition="'$(Language)' == 'C#' and '$(DesignTimeBuild)' != 'true' and '$(MessagePackFactoryStubTool)' != '' and '@(Compile)' != ''">
+    <PropertyGroup>
+      <_MessagePackFactoryStubInputsFile>$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', 'Nerdbank.MessagePack.FactoryStubs.inputs'))</_MessagePackFactoryStubInputsFile>
+    </PropertyGroup>
+    <ItemGroup>
+      <_MessagePackFactoryStubInput Include="@(Compile);@(ReferencePath);$(MessagePackFactoryStubTool);$(MSBuildAllProjects)" />
+      <_MessagePackFactoryStubDefine Include="$(DefineConstants.Split(';'))" />
+    </ItemGroup>
+    <WriteLinesToFile File="$(_MessagePackFactoryStubInputsFile).tmp" Lines="@(_MessagePackFactoryStubInput->'%(FullPath)');@(_MessagePackFactoryStubDefine->'define:%(Identity)')" Overwrite="true" Encoding="UTF-8" />
+    <PropertyGroup>
+      <_MessagePackFactoryStubInputsUnchanged Condition="Exists('$(_MessagePackFactoryStubInputsFile)')">$([System.IO.File]::ReadAllText('$(_MessagePackFactoryStubInputsFile)').Equals($([System.IO.File]::ReadAllText('$(_MessagePackFactoryStubInputsFile).tmp'))))</_MessagePackFactoryStubInputsUnchanged>
+    </PropertyGroup>
+    <Copy SourceFiles="$(_MessagePackFactoryStubInputsFile).tmp" DestinationFiles="$(_MessagePackFactoryStubInputsFile)" Condition="'$(_MessagePackFactoryStubInputsUnchanged)' != 'True'" />
+    <Delete Files="$(_MessagePackFactoryStubInputsFile).tmp" />
+    <ItemGroup>
+      <FileWrites Include="$(_MessagePackFactoryStubInputsFile)" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="GenerateMessagePackFactoryStubs"
+          BeforeTargets="CoreCompile"
+          DependsOnTargets="CollectMessagePackFactoryStubInputs"
+          Inputs="@(Compile);@(ReferencePath);$(MessagePackFactoryStubTool);$(MSBuildAllProjects);$(DefineConstants);$(IntermediateOutputPath)Nerdbank.MessagePack.FactoryStubs.inputs"
+          Outputs="$(IntermediateOutputPath)Nerdbank.MessagePack.FactoryStubs.g.cs"
+          Condition="'$(Language)' == 'C#' and '$(DesignTimeBuild)' != 'true' and '$(MessagePackFactoryStubTool)' != '' and '@(Compile)' != ''">
+    <PropertyGroup>
+      <MessagePackFactoryStubFile>$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', 'Nerdbank.MessagePack.FactoryStubs.g.cs'))</MessagePackFactoryStubFile>
+      <_MessagePackFactoryStubResponse>$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', 'Nerdbank.MessagePack.FactoryStubs.rsp'))</_MessagePackFactoryStubResponse>
+    </PropertyGroup>
+    <ItemGroup>
+      <_MessagePackFactoryStubSource Include="@(Compile)" Condition="'%(Filename)%(Extension)' != 'Nerdbank.MessagePack.FactoryStubs.g.cs'" />
+      <_MessagePackFactoryStubReference Include="@(ReferencePath)" />
+      <_MessagePackFactoryStubDefine Include="$(DefineConstants.Split(';'))" />
+    </ItemGroup>
+    <WriteLinesToFile File="$(_MessagePackFactoryStubResponse)" Lines="@(_MessagePackFactoryStubSource->'source:%(FullPath)');@(_MessagePackFactoryStubReference->'reference:%(FullPath)');@(_MessagePackFactoryStubDefine->'define:%(Identity)')" Overwrite="true" Encoding="UTF-8" />
+    <Exec Command="&quot;$(MessagePackFactoryStubHost)&quot; exec --roll-forward LatestMajor &quot;$(MessagePackFactoryStubTool)&quot; &quot;$(MessagePackFactoryStubFile)&quot; &quot;$(_MessagePackFactoryStubResponse)&quot;" />
+    <ItemGroup>
+      <Compile Include="$(MessagePackFactoryStubFile)" />
+      <FileWrites Include="$(MessagePackFactoryStubFile);$(_MessagePackFactoryStubResponse)" />
+    </ItemGroup>
+  </Target>
+</Project>

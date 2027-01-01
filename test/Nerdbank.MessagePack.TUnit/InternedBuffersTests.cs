@@ -5,7 +5,7 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Microsoft;
 
-public class InternedBuffersTests
+public partial class InternedBuffersTests
 {
 	private readonly InternedBuffers intern = new();
 

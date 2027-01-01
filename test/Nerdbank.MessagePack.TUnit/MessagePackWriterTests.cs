@@ -4,7 +4,7 @@
 using System.Globalization;
 using System.Text;
 
-public class MessagePackWriterTests
+public partial class MessagePackWriterTests
 {
 	/// <summary>
 	/// Verifies that <see cref="MessagePackWriter.WriteRaw(ReadOnlySpan{byte})"/>
@@ -171,7 +171,7 @@ public class MessagePackWriterTests
 	/// is buggy because it can return empty arrays, which should never happen.
 	/// A sizeHint=0 means give me whatever memory is available, but should never be empty.
 	/// </summary>
-	private class BuggyBufferWriter : IBufferWriter<byte>
+	private partial class BuggyBufferWriter : IBufferWriter<byte>
 	{
 		public void Advance(int count)
 		{

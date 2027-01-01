@@ -147,7 +147,7 @@ public partial class ArraysOfPrimitivesTests : MessagePackSerializerTestBase
 		return values;
 	}
 
-	public static class GetInterestingLengthsHelper<T>
+	public static partial class GetInterestingLengthsHelper<T>
 	{
 #if NET
 		public static int[] Helper() => [-1, 0, 4, Vector<T>.Count - 1, Vector<T>.Count, Vector<T>.Count + 1, (Vector<T>.Count * 2) + 2, 10_000];

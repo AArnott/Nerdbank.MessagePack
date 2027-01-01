@@ -7,7 +7,7 @@ using Nerdbank.MessagePack;
 
 namespace AotNativeConsole.Models.Animals;
 
-public class KomodoDragon : Animal
+public partial class KomodoDragon : Animal
 {
 	public KomodoDragon(
 		Guid id,

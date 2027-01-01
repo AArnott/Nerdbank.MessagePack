@@ -53,7 +53,9 @@ public partial record MessagePackSerializer
 	/// </remarks>
 	/// <inheritdoc cref="ThrowIfPreservingReferencesDuringEnumeration" path="/exception"/>
 	public ValueTask SerializeEnumerableAsync<T>(PipeWriter writer, IAsyncEnumerable<T?> values, ITypeShape<T> shape, CancellationToken cancellationToken = default)
-		=> this.SerializeEnumerableCoreAsync(writer, values, shape, this.StartingContext, cancellationToken);
+	{
+		return this.SerializeEnumerableCoreAsync(writer, values, shape, this.StartingContext, cancellationToken);
+	}
 
 	/// <summary>
 	/// Serializes an asynchronous sequence as concatenated top-level MessagePack values, using a caller-supplied starting context.
@@ -128,6 +130,7 @@ public partial record MessagePackSerializer
 		Requires.NotNull(writer);
 		Requires.NotNull(values);
 		Requires.NotNull(shape);
+		GeneratedObjectConverterFacts.PreserveObjectFactory<T>();
 
 		// Each value is an independent top-level structure. Reference ids would not round-trip through DeserializeEnumerableAsync.
 		this.ThrowIfPreservingReferencesDuringEnumeration();

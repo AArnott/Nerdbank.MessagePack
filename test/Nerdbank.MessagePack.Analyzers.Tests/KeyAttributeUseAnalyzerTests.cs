@@ -591,4 +591,164 @@ public class KeyAttributeUseAnalyzerTests
 
 		await VerifyCS.VerifyAnalyzerAsync(source);
 	}
+
+	[Test]
+	public async Task ParameterShapeClrNameFallbackInitializesGetterOnlyKeyedMember()
+	{
+		string source = /* lang=c#-test */ """
+			using PolyType;
+			using Nerdbank.MessagePack;
+
+			[GenerateShape]
+			public partial class MyType
+			{
+				public MyType([ParameterShape(Name = "wire")] int id) => this.Id = id;
+
+				[Key(0)]
+				public int Id { get; }
+			}
+			""";
+
+		await VerifyCS.VerifyAnalyzerAsync(source);
+	}
+
+	[Test]
+	public async Task ParameterShapeNameInitializesGetterOnlyKeyedMember()
+	{
+		string source = /* lang=c#-test */ """
+			using PolyType;
+			using Nerdbank.MessagePack;
+
+			[GenerateShape]
+			public partial class MyType
+			{
+				public MyType([ParameterShape(Name = "Id")] int value) => this.Id = value;
+
+				[Key(0)]
+				public int Id { get; }
+			}
+			""";
+
+		await VerifyCS.VerifyAnalyzerAsync(source);
+	}
+
+	[Test]
+	public async Task DataMemberNameInitializesGetterOnlyKeyedMember()
+	{
+		string source = /* lang=c#-test */ """
+			using System.Runtime.Serialization;
+			using Nerdbank.MessagePack;
+
+			[DataContract]
+			public class State
+			{
+				public State(int wire) => this.Value = wire;
+
+				[DataMember(Name = "wire"), Key(0)]
+				public int Value { get; }
+			}
+			""";
+
+		await VerifyCS.VerifyAnalyzerAsync(source);
+	}
+
+	[Test]
+	public async Task GetterOnlyKeyedCollectionWithCustomConverterWithoutDeserializeInto()
+	{
+		string source = /* lang=c#-test */ """
+			#nullable enable
+			using System.Collections.Generic;
+			using PolyType;
+			using Nerdbank.MessagePack;
+
+			[GenerateShape]
+			public partial class MyType
+			{
+				public MyType() => this.Values = new List<int>();
+
+				[{|NBMsgPack002:Key(0)|}]
+				[MessagePackConverter(typeof(ListConverter))]
+				public List<int> Values { get; }
+
+				public string? Name { get; set; }
+			}
+
+			public sealed class ListConverter : MessagePackConverter<List<int>>
+			{
+				public override List<int>? Read(ref MessagePackReader reader, SerializationContext context)
+				{
+					reader.Skip(context);
+					return new List<int>();
+				}
+
+				public override void Write(ref MessagePackWriter writer, in List<int>? value, SerializationContext context)
+				{
+					if (value is null)
+					{
+						writer.WriteNil();
+						return;
+					}
+
+					writer.WriteArrayHeader(value.Count);
+					foreach (int item in value)
+					{
+						writer.Write(item);
+					}
+				}
+			}
+			""";
+
+		await VerifyCS.VerifyAnalyzerAsync(source);
+	}
+
+	[Test]
+	public async Task InheritedKeyedGetterOnlyPropertyMatchesConstructor()
+	{
+		string source = /* lang=c#-test */ """
+			using PolyType;
+			using Nerdbank.MessagePack;
+
+			public class BasePerson
+			{
+				public BasePerson(int id) => this.Id = id;
+
+				[Key(0)]
+				public int Id { get; }
+			}
+
+			[GenerateShape]
+			public partial class DerivedPerson : BasePerson
+			{
+				public DerivedPerson(int id) : base(id)
+				{
+				}
+
+				private int id;
+			}
+			""";
+
+		await VerifyCS.VerifyAnalyzerAsync(source);
+	}
+
+	[Test]
+	public async Task ParameterShapeNameDoesNotAlsoInitializeClrNamedMember()
+	{
+		string source = /* lang=c#-test */ """
+			using PolyType;
+			using Nerdbank.MessagePack;
+
+			[GenerateShape]
+			public partial class MyType
+			{
+				public MyType([ParameterShape(Name = "Other")] int id) => this.Other = id;
+
+				public int Other { get; set; }
+
+				[{|NBMsgPack002:Key(0)|}]
+				public int Id { get; }
+			}
+			""";
+
+		await VerifyCS.VerifyAnalyzerAsync(source);
+	}
 }

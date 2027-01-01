@@ -548,7 +548,7 @@ public partial class MessagePackReaderTests
 	/// <remarks>
 	/// This is a 'test' simply by being declared, since C# won't compile it if it's not valid.
 	/// </remarks>
-	private ref struct MySequenceReader
+	private ref partial struct MySequenceReader
 	{
 		private MessagePackReader reader;
 
@@ -558,7 +558,7 @@ public partial class MessagePackReaderTests
 		}
 	}
 
-	public class LargeValue
+	public partial class LargeValue
 	{
 		[Test, MatrixDataSource]
 		public void TryReadArrayHeader_Int32(bool fragmented)
@@ -696,7 +696,7 @@ public partial class MessagePackReaderTests
 		}
 	}
 
-	private class ExactArrayPool<T> : ArrayPool<T>
+	private partial class ExactArrayPool<T> : ArrayPool<T>
 	{
 		public override T[] Rent(int minimumLength) => new T[minimumLength];
 

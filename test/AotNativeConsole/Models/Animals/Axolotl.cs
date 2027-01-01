@@ -7,7 +7,7 @@ using Nerdbank.MessagePack;
 
 namespace AotNativeConsole.Models.Animals;
 
-public class Axolotl : Animal
+public partial class Axolotl : Animal
 {
 	public Axolotl(
 		Guid id,

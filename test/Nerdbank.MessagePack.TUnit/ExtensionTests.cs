@@ -1,7 +1,7 @@
 ﻿// Copyright (c) Andrew Arnott. All rights reserved.
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
-public class ExtensionTests
+public partial class ExtensionTests
 {
 	private Extension ext1a = new(1, new byte[] { 1, 2, 3 });
 	private Extension ext1b = new(1, new byte[] { 1, 2, 3 });

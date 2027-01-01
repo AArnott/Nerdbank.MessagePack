@@ -3,7 +3,7 @@
 
 using System.Text;
 
-internal static class MessagePackWriterExtensions
+internal static partial class MessagePackWriterExtensions
 {
 	internal static void WriteByte(ref this MessagePackWriter writer, byte value) => writer.WriteUInt8(value);
 

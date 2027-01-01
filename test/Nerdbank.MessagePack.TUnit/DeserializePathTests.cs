@@ -360,7 +360,7 @@ public partial class DeserializePathTests : MessagePackSerializerTestBase
 		Assert.Equal("test", result.Name);
 	}
 
-	public record struct CustomKey(int Key);
+	public partial record struct CustomKey(int Key);
 
 	[GenerateShape]
 	public partial record struct StructRecord(int Id, string Name);

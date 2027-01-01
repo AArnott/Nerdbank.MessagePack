@@ -7,7 +7,7 @@ using Nerdbank.MessagePack;
 
 namespace AotNativeConsole.Models.Animals;
 
-public class Manatee : Animal
+public partial class Manatee : Animal
 {
 	public Manatee(
 		Guid id,

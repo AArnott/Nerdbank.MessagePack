@@ -4,7 +4,7 @@
 using System.Text;
 using DecodeResult = Nerdbank.MessagePack.MessagePackPrimitives.DecodeResult;
 
-public class MessagePackStreamingReaderTests
+public partial class MessagePackStreamingReaderTests
 {
 	private static readonly ReadOnlySequence<byte> ArrayOf3Bools = CreateMsgPackArrayOf3Bools();
 

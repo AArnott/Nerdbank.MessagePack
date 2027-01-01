@@ -133,7 +133,7 @@ public partial class CustomConverterTests : MessagePackSerializerTestBase
 	[AssociatedTypeShape(typeof(TreeConverterPlus2))]
 	public partial record Tree(int FruitCount);
 
-	public class TreeConverterPlus2 : MessagePackConverter<Tree>
+	public partial class TreeConverterPlus2 : MessagePackConverter<Tree>
 	{
 		public override Tree? Read(ref MessagePackReader reader, SerializationContext context)
 		{
@@ -322,7 +322,7 @@ public partial class CustomConverterTests : MessagePackSerializerTestBase
 		}
 	}
 
-	internal class StatefulConverter : MessagePackConverter<TypeWithStatefulConverter>
+	internal partial class StatefulConverter : MessagePackConverter<TypeWithStatefulConverter>
 	{
 		public override TypeWithStatefulConverter Read(ref MessagePackReader reader, SerializationContext context)
 		{
@@ -371,7 +371,7 @@ public partial class CustomConverterTests : MessagePackSerializerTestBase
 		}
 	}
 
-	private class NoOpConverter : MessagePackConverter<CustomType>
+	private partial class NoOpConverter : MessagePackConverter<CustomType>
 	{
 		public override CustomType? Read(ref MessagePackReader reader, SerializationContext context) => throw new NotImplementedException();
 
@@ -382,7 +382,7 @@ public partial class CustomConverterTests : MessagePackSerializerTestBase
 	/// A <see cref="Tree"/> converter that may be <em>optionally</em> applied at runtime.
 	/// It should <em>not</em> be referenced from <see cref="Tree"/> via <see cref="MessagePackConverterAttribute"/>.
 	/// </summary>
-	private class TreeConverter : MessagePackConverter<Tree>
+	private partial class TreeConverter : MessagePackConverter<Tree>
 	{
 		public int InvocationCount { get; private set; }
 

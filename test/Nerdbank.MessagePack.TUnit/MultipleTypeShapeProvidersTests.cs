@@ -64,7 +64,7 @@ public partial class MultipleTypeShapeProvidersTests : MessagePackSerializerTest
 	[GenerateShape]
 	internal partial record Outer(Extension Inner);
 
-	internal record TypeWithNoSourceGeneratedShape(Extension Inner);
+	internal partial record TypeWithNoSourceGeneratedShape(Extension Inner);
 
 	[GenerateShapeFor<Extension>]
 	private partial class Witness;

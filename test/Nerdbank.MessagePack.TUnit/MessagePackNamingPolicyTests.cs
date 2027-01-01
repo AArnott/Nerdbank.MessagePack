@@ -7,7 +7,7 @@
 /// <remarks>
 /// A lot of these test cases come from <see href="https://github.com/dotnet/runtime/blob/b2974279efd059efaa17f359ed4b266b1c705721/src/libraries/System.Text.Json/tests/System.Text.Json.Tests/Serialization/NamingPolicyUnitTests.cs#L12">System.Text.Json tests</see>.
 /// </remarks>
-public class MessagePackNamingPolicyTests
+public partial class MessagePackNamingPolicyTests
 {
 	[Test]
 	[Arguments("urlValue", "URLValue")]

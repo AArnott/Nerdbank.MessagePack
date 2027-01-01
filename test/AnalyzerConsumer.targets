@@ -1,4 +1,10 @@
 <Project>
+  <PropertyGroup>
+    <MessagePackFactoryStubToolPath>$(RepoRootPath)bin\Nerdbank.MessagePack.FactoryStubs\$(Configuration)\net8.0\Nerdbank.MessagePack.FactoryStubs.dll</MessagePackFactoryStubToolPath>
+  </PropertyGroup>
+  <Import Project="$(RepoRootPath)src\Nerdbank.MessagePack\build\Nerdbank.MessagePack.FactoryStubs.targets" />
+  <Import Project="$(RepoRootPath)tools\BuildFactoryStubTool.targets" />
+  <Target Name="EnsureMessagePackFactoryStubTool" BeforeTargets="GenerateMessagePackFactoryStubs" DependsOnTargets="BuildMessagePackFactoryStubTool" />
   <ItemGroup>
     <PackageReference Include="PolyType" />
     <ProjectReference Include="$(RepoRootPath)src\Nerdbank.MessagePack\Nerdbank.MessagePack.csproj" />

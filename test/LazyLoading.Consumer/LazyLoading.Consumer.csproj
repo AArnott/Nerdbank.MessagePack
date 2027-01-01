@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
+    <OutputType>Exe</OutputType>
+    <IsTestProject>false</IsTestProject>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\LazyLoading.Models\LazyLoading.Models.csproj" />
+    <ProjectReference Include="..\LazyLoading.Unrelated\LazyLoading.Unrelated.csproj" />
+  </ItemGroup>
+  <Import Project="$(RepoRootPath)test/AnalyzerConsumer.targets" />
+</Project>
