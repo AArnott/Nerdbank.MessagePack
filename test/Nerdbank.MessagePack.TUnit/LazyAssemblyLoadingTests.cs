@@ -75,8 +75,9 @@ public partial class LazyAssemblyLoadingTests
 		};
 
 		using Process process = Process.Start(startInfo) ?? throw new InvalidOperationException("Failed to start the lazy-loading consumer process.");
+		Task<string> errorTask = process.StandardError.ReadToEndAsync();
 		string output = process.StandardOutput.ReadToEnd();
-		string error = process.StandardError.ReadToEnd();
+		string error = errorTask.GetAwaiter().GetResult();
 		process.WaitForExit();
 		if (process.ExitCode != 0)
 		{

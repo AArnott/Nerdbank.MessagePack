@@ -93,8 +93,10 @@ public class ObjectConverterGeneratorCoverageTests
 			""";
 
 		string generated = await GenerateAsync(source, "GenericNoneConsumer");
-		Assert.Contains("BuildMapObjectConverter<global::WitnessNone>", generated);
-		Assert.DoesNotContain("BuildArrayObjectConverter<global::WitnessNone>", generated);
+		Assert.Contains("BuildMapObjectConverter(shape)", generated);
+		Assert.Contains("BuildArrayObjectConverter(shape)", generated);
+		Assert.Contains("BuildMapObjectConverter<global::EmptyBox<int>>", generated);
+		Assert.DoesNotContain("BuildArrayObjectConverter<global::EmptyBox<int>>", generated);
 		Assert.Contains("EmptyBox", generated);
 	}
 
@@ -244,6 +246,175 @@ public class ObjectConverterGeneratorCoverageTests
 	}
 
 	[Test]
+	public async Task OpenGenericDerivedTypesCoverUnificationBranches()
+	{
+		const string source = """
+			using System;
+			using PolyType;
+
+			[GenerateShape]
+			[DerivedTypeShape(typeof(ClassDerived<>), Tag = 1)]
+			[DerivedTypeShape(typeof(StructDerived<>), Tag = 2)]
+			[DerivedTypeShape(typeof(UnmanagedDerived<>), Tag = 3)]
+			[DerivedTypeShape(typeof(NewDerived<>), Tag = 4)]
+			[DerivedTypeShape(typeof(ComparableDerived<>), Tag = 5)]
+			[DerivedTypeShape(typeof(Outer<>.Inner<>), Tag = 6)]
+			[DerivedTypeShape(typeof(RankDerived<>), Tag = 7)]
+			[DerivedTypeShape(typeof(AmbiguousDerived<,>), Tag = 8)]
+			[DerivedTypeShape(typeof(UnusedParamDerived<,>), Tag = 9)]
+			[DerivedTypeShape(typeof(PointerDerived<>), Tag = 10)]
+			[DerivedTypeShape(typeof(NestedConstraintDerived<>), Tag = 11)]
+			public partial class UnifyBase<T>
+			{
+				public T? Value { get; set; }
+			}
+
+			public class ClassDerived<T> : UnifyBase<T> where T : class { }
+			public class StructDerived<T> : UnifyBase<T> where T : struct { }
+			public class UnmanagedDerived<T> : UnifyBase<T> where T : unmanaged { }
+			public class NewDerived<T> : UnifyBase<T> where T : new() { }
+			public class ComparableDerived<T> : UnifyBase<T> where T : IComparable<T> { }
+			public class Outer<T>
+			{
+				public class Inner<U> : UnifyBase<U> { }
+			}
+			public class RankDerived<T> : UnifyBase<T[,]> { }
+			public class AmbiguousDerived<T, U> : UnifyBase<T>, IExtra<U> { }
+			public interface IExtra<T> { }
+			public class UnusedParamDerived<T, U> : UnifyBase<T> { }
+			public unsafe class PointerDerived<T> : UnifyBase<T> where T : unmanaged { }
+			public class NestedConstraintDerived<T> : UnifyBase<T> where T : Outer<int>.Inner<string> { }
+
+			public class NoDefaultCtor
+			{
+				public NoDefaultCtor(int value) { }
+			}
+
+			[GenerateShapeFor<UnifyBase<string>>]
+			public partial class StringWitness;
+
+			[GenerateShapeFor<UnifyBase<int>>]
+			public partial class IntWitness;
+
+			[GenerateShapeFor<UnifyBase<int[]>>]
+			public partial class ArrayWitness;
+
+			[GenerateShapeFor<UnifyBase<NoDefaultCtor>>]
+			public partial class CtorWitness;
+			""";
+
+		CSharpCompilation compilation = await CreateCompilationAsync(source, "UnifyCoverageConsumer", allowUnsafe: true);
+		string generated = await GenerateAsync(compilation);
+		Assert.Contains("ClassDerived<string>", generated);
+		Assert.Contains("StructDerived<int>", generated);
+		Assert.Contains("UnmanagedDerived<int>", generated);
+		Assert.Contains("ComparableDerived<int>", generated);
+		Assert.DoesNotContain("ClassDerived<int>", generated);
+		Assert.DoesNotContain("StructDerived<string>", generated);
+		Assert.DoesNotContain("NewDerived<NoDefaultCtor>", generated);
+		Assert.DoesNotContain("UnusedParamDerived<", generated);
+		Assert.DoesNotContain("AmbiguousDerived<", generated);
+	}
+
+	[Test]
+	public async Task ConstructorParameterMapperCoversDuplicateAndCamelCaseNames()
+	{
+		const string source = """
+			using Nerdbank.MessagePack;
+			using PolyType;
+
+			[GenerateShape]
+			public partial class DuplicateShapeNames
+			{
+				public DuplicateShapeNames([ParameterShape(Name = "wire")] int first, [ParameterShape(Name = "wire")] int second)
+				{
+					this.First = first;
+					this.Second = second;
+				}
+
+				[PropertyShape(Name = "wire")]
+				public int First { get; }
+
+				public int Second { get; }
+			}
+
+			[GenerateShape]
+			public partial class CamelCaseNames
+			{
+				public CamelCaseNames(int http_code, int xmlHttpRequest, int already_lower)
+				{
+					this.HttpCode = http_code;
+					this.XMLHttpRequest = xmlHttpRequest;
+					this.AlreadyLower = already_lower;
+				}
+
+				public int HttpCode { get; }
+				public int XMLHttpRequest { get; }
+				public int AlreadyLower { get; }
+			}
+
+			[GenerateShape]
+			public partial class UnmatchedConstructor
+			{
+				public UnmatchedConstructor(int other) => this.Value = other;
+
+				public int Value { get; set; }
+			}
+			""";
+
+		string generated = await GenerateAsync(source, "MapperCoverageConsumer");
+		Assert.Contains("DuplicateShapeNames", generated);
+		Assert.Contains("CamelCaseNames", generated);
+		Assert.Contains("UnmatchedConstructor", generated);
+	}
+
+	[Test]
+	public async Task ExplicitShapeKindsAndGenericPreserveStubsAreEmitted()
+	{
+		const string source = """
+			using System;
+			using System.Collections.Generic;
+			using PolyType;
+
+			[GenerateShape(Kind = TypeShapeKind.Enum)]
+			public enum Color { Red }
+
+			[GenerateShape(Kind = TypeShapeKind.Optional)]
+			public partial struct MaybeInt
+			{
+				public bool HasValue;
+				public int Value;
+			}
+
+			[GenerateShapeFor<List<int>>]
+			public partial class ListWitness;
+
+			[GenerateShapeFor<Dictionary<string, int>>]
+			public partial class DictionaryWitness;
+
+			[GenerateShape]
+			public union Choice(int, string);
+
+			[GenerateShape(Kind = TypeShapeKind.Delegate)]
+			public delegate int Transform(int value);
+
+			[GenerateShape]
+			public partial class GenericWitnessHost<T>
+			{
+			}
+
+			[GenerateShapeFor<GenericWitnessHost<int>[]>]
+			public partial class ArrayPreserveWitness<T>;
+			""";
+
+		CSharpCompilation compilation = await CreateCompilationAsync(source, "KindCoverageConsumer");
+		string generated = await GenerateAsync(compilation);
+		string stubs = FactoryStubEmitter.Emit(compilation);
+		Assert.Contains("ArrayPreserveWitness", generated);
+		Assert.Contains("__MessagePackPreserve", stubs);
+	}
+
+	[Test]
 	public async Task GetterOnlyDictionaryAndUnresolvedDerivedTypeAreHandled()
 	{
 		const string source = """
@@ -280,8 +451,10 @@ public class ObjectConverterGeneratorCoverageTests
 	}
 
 	private static async Task<string> GenerateAsync(string source, string assemblyName, bool includeLibrary = true, CSharpCompilation? referencedCompilation = null)
+		=> await GenerateAsync(await CreateCompilationAsync(source, assemblyName, includeLibrary, referencedCompilation));
+
+	private static async Task<string> GenerateAsync(CSharpCompilation compilation, bool includeLibrary = true)
 	{
-		CSharpCompilation compilation = await CreateCompilationAsync(source, assemblyName, includeLibrary, referencedCompilation);
 		CSharpParseOptions parseOptions = CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.Preview);
 		List<ISourceGenerator> generators = [new ObjectConverterGenerator().AsSourceGenerator()];
 		if (includeLibrary)
@@ -302,7 +475,7 @@ public class ObjectConverterGeneratorCoverageTests
 		return generated.ToString();
 	}
 
-	private static async Task<CSharpCompilation> CreateCompilationAsync(string source, string assemblyName, bool includeLibrary = true, CSharpCompilation? referencedCompilation = null)
+	private static async Task<CSharpCompilation> CreateCompilationAsync(string source, string assemblyName, bool includeLibrary = true, CSharpCompilation? referencedCompilation = null, bool allowUnsafe = false)
 	{
 		List<MetadataReference> references = [.. await ReferencesHelper.References.ResolveAsync(language: null, CancellationToken.None)];
 		references.Add(MetadataReference.CreateFromFile(typeof(GenerateShapeAttribute).Assembly.Location));
@@ -320,6 +493,6 @@ public class ObjectConverterGeneratorCoverageTests
 			assemblyName,
 			[CSharpSyntaxTree.ParseText(source, CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.Preview))],
 			references,
-			new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+			new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, allowUnsafe: allowUnsafe));
 	}
 }

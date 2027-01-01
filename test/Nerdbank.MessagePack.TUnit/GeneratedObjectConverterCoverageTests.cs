@@ -2,6 +2,7 @@
 // Licensed under the MIT license. See LICENSE file in the project root for full license information.
 
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using PolyType;
 
 public partial class GeneratedObjectConverterCoverageTests
@@ -64,6 +65,47 @@ public partial class GeneratedObjectConverterCoverageTests
 		byte[] bytes = serializer.Serialize(value);
 		UnusedDataPacketPerson? roundtrip = serializer.Deserialize<UnusedDataPacketPerson>(bytes);
 		Assert.Equal("keep", roundtrip?.Name);
+	}
+
+	[Test]
+#if NET
+	[UnconditionalSuppressMessage("AOT", "IL3050", Justification = "Test detects and skips when dynamic code isn't supported.")]
+#endif
+	public void WitnessKindNoneStillAllowsNaturalArraySerialization()
+	{
+#if NET
+		if (!System.Runtime.CompilerServices.RuntimeFeature.IsDynamicCodeCompiled)
+		{
+			Skip.Test("PolyType's reflection-based shape provider requires runtime code generation, which is not available under NativeAOT.");
+		}
+#endif
+		MessagePackSerializer serializer = new();
+		ITypeShape<WitnessKeyedPerson> shape = PolyType.ReflectionProvider.ReflectionTypeShapeProvider.Default.GetTypeShape<WitnessKeyedPerson>();
+		byte[] bytes = serializer.Serialize(new WitnessKeyedPerson { Id = 11 }, shape);
+		MessagePackReader reader = new(bytes);
+		Assert.Equal(1, reader.ReadArrayHeader());
+		Assert.Equal(11, reader.ReadInt32());
+	}
+
+	[Test]
+	public void InconsistentKeyAttributesThrowDuringArrayConstruction()
+	{
+		MessagePackSerializer serializer = new();
+		MessagePackSerializationException ex = Assert.Throws<MessagePackSerializationException>(() => serializer.Serialize(new MixedKeyPerson { Id = 1, Name = "n" }));
+		Assert.Contains("inconsistently attributed", ex.ToString());
+		Assert.Contains("Id", ex.ToString());
+		Assert.Contains("Name", ex.ToString());
+	}
+
+	[Test]
+	public void StructuralComparerExtensionsCompareGeneratedShapes()
+	{
+		CamelCasePerson left = new(3);
+		CamelCasePerson right = new(3);
+		Assert.True(StructuralEqualityComparer.GetDefault<CamelCasePerson>().Equals(left, right));
+		Assert.True(StructuralEqualityComparer.GetHashCollisionResistant<CamelCasePerson>().Equals(left, right));
+		Assert.True(StructuralEqualityComparer.GetDefault<CamelCasePerson, CoverageWitness>().Equals(left, right));
+		Assert.True(StructuralEqualityComparer.GetHashCollisionResistant<CamelCasePerson, CoverageWitness>().Equals(left, right));
 	}
 
 	[Test]
@@ -145,6 +187,26 @@ public partial class GeneratedObjectConverterCoverageTests
 		private UnusedDataPacket? UnusedData { get; set; }
 	}
 
+	public class WitnessKeyedPerson
+	{
+		[Key(0)]
+		public int Id { get; set; }
+	}
+
+	[GenerateShape]
+	public partial class MixedKeyPerson
+	{
+		[Key(0)]
+		public int Id { get; set; }
+
+#pragma warning disable NBMsgPack001
+		public string? Name { get; set; }
+#pragma warning restore NBMsgPack001
+	}
+
 	[GenerateShapeFor<CamelCasePerson>]
 	internal partial class CoverageWitness;
+
+	[GenerateShapeFor<WitnessKeyedPerson>(Kind = TypeShapeKind.None)]
+	internal partial class KindNoneWitness;
 }

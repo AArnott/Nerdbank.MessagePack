@@ -126,7 +126,7 @@ public class KeyAttributeUseAnalyzer : DiagnosticAnalyzer
 	{
 		ITypeSymbol typeSymbol = (ITypeSymbol)context.Symbol;
 		IMethodSymbol? deserializingConstructor = this.GetDeserializingConstructor(typeSymbol as INamedTypeSymbol, referenceSymbols);
-		ImmutableHashSet<ISymbol> initializedMembers = this.GetConstructorInitializedMembers(deserializingConstructor, typeSymbol as INamedTypeSymbol);
+		ImmutableHashSet<ISymbol> initializedMembers = this.GetConstructorInitializedMembers(deserializingConstructor, typeSymbol as INamedTypeSymbol, referenceSymbols);
 
 		bool? keyAttributeApplied = null;
 		Dictionary<int, ISymbol>? keysAssigned = null;
@@ -284,8 +284,9 @@ public class KeyAttributeUseAnalyzer : DiagnosticAnalyzer
 	/// </summary>
 	/// <param name="constructor">The deserializing constructor, if any.</param>
 	/// <param name="typeSymbol">The declaring type.</param>
+	/// <param name="referenceSymbols">Known serialization attributes.</param>
 	/// <returns>The members initialized by the constructor.</returns>
-	private ImmutableHashSet<ISymbol> GetConstructorInitializedMembers(IMethodSymbol? constructor, INamedTypeSymbol? typeSymbol)
+	private ImmutableHashSet<ISymbol> GetConstructorInitializedMembers(IMethodSymbol? constructor, INamedTypeSymbol? typeSymbol, ReferenceSymbols referenceSymbols)
 	{
 		if (constructor is null || typeSymbol is null)
 		{
@@ -293,11 +294,21 @@ public class KeyAttributeUseAnalyzer : DiagnosticAnalyzer
 		}
 
 		List<(ISymbol Member, string ShapeName)> members = [];
-		foreach (ISymbol member in typeSymbol.GetMembers())
+		HashSet<string> seenNames = new(StringComparer.Ordinal);
+		for (INamedTypeSymbol? current = typeSymbol; current is not null && current.SpecialType != SpecialType.System_Object; current = current.BaseType)
 		{
-			if (member is IPropertySymbol or IFieldSymbol && !member.IsStatic)
+			bool containingTypeHasDataContract = AnalyzerUtilities.HasDataContract(current);
+			foreach (ISymbol member in current.GetMembers())
 			{
-				members.Add((member, ConstructorParameterMapper.GetMemberShapeName(member)));
+				if (member is not (IPropertySymbol or IFieldSymbol) || member.IsStatic || !seenNames.Add(member.Name))
+				{
+					continue;
+				}
+
+				if (AnalyzerUtilities.HasPropertyShape(member, referenceSymbols, containingTypeHasDataContract))
+				{
+					members.Add((member, ConstructorParameterMapper.GetMemberShapeName(member)));
+				}
 			}
 		}
 

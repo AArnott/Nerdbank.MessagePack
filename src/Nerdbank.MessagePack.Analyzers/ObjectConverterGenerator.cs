@@ -82,7 +82,7 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 		foreach (IAssemblySymbol referencedAssembly in compilation.SourceModule.ReferencedAssemblySymbols)
 		{
 			CollectTypeShapeExtensionRoots(referencedAssembly, shapeRoots);
-			if (ShouldScanReferencedAssembly(referencedAssembly))
+			if (ShouldScanReferencedAssembly(referencedAssembly) && AssemblyCanDeclarePolyTypeShapes(referencedAssembly))
 			{
 				CollectShapeRootsFromNamespace(referencedAssembly.GlobalNamespace, shapeRoots, shapePatterns, referenceSymbols, shapeableInterface);
 			}
@@ -117,7 +117,76 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 		}
 
 		IncludeMarshalerSurrogates(generator, marshalerInterface, compilation);
+		return CollectAssociatedTypeStubHosts(compilation, referenceSymbols, shapeRoots, generator, marshalerInterface);
+	}
 
+	/// <summary>
+	/// Gets the partial type declaration used to extend <paramref name="type"/>, including generic parameters.
+	/// </summary>
+	/// <param name="type">The type being extended.</param>
+	/// <returns>The partial declaration text.</returns>
+	internal static string GetPartialTypeDeclaration(INamedTypeSymbol type) => CreatePartialTypeDeclaration(type);
+
+	/// <summary>
+	/// Escapes a symbol name when it is a C# keyword.
+	/// </summary>
+	/// <param name="name">The unescaped symbol name.</param>
+	/// <returns>The identifier text that can appear in generated source.</returns>
+	internal static string EscapeIdentifier(string name) => EscapeIdentifierCore(name);
+
+	/// <summary>
+	/// Returns a <c>new</c> modifier when a nested generated type hides an inherited generated type or a containing type's nested type.
+	/// </summary>
+	/// <param name="type">The type that will host the nested generated type.</param>
+	/// <param name="compilation">The current compilation.</param>
+	/// <param name="pendingStubHosts">Generic hosts that will receive stubs in the current stub emission pass.</param>
+	/// <param name="memberAccessibility">The accessibility of the generated member that may hide a base member.</param>
+	/// <returns><c>new </c> when hiding is visible to the compiler; otherwise an empty string.</returns>
+	internal static string GetNewModifier(INamedTypeSymbol type, Compilation compilation, IReadOnlyCollection<INamedTypeSymbol>? pendingStubHosts = null, Accessibility memberAccessibility = Accessibility.Public)
+	{
+		if (memberAccessibility == Accessibility.Private)
+		{
+			// Nested types can access private members of their enclosing types, so CS0108 applies there.
+			// Top-level derived types cannot access a base type's private members, so `new` would be CS0109.
+			return type.ContainingType is null ? string.Empty : GetNewModifier(type, compilation, pendingStubHosts);
+		}
+
+		for (INamedTypeSymbol? baseType = type.BaseType; baseType is not null && baseType.SpecialType != SpecialType.System_Object; baseType = baseType.BaseType)
+		{
+			if (HasAccessibleGeneratedNestedType(baseType) || HostWillReceiveGeneratedNestedType(baseType, pendingStubHosts))
+			{
+				return "new ";
+			}
+
+			for (INamedTypeSymbol? containingType = type.ContainingType; containingType is not null; containingType = containingType.ContainingType)
+			{
+				if (SymbolEqualityComparer.Default.Equals(containingType, baseType) && CanHostNestedFactory(baseType, compilation))
+				{
+					return "new ";
+				}
+			}
+		}
+
+		return string.Empty;
+	}
+
+	/// <summary>
+	/// Collects generic stub hosts from shape roots and models that a generator run has already produced.
+	/// </summary>
+	/// <param name="compilation">The current compilation.</param>
+	/// <param name="referenceSymbols">Known serialization attributes.</param>
+	/// <param name="shapeRoots">The discovered shape roots.</param>
+	/// <param name="generator">The completed shape synthesis.</param>
+	/// <param name="marshalerInterface">The marshaler interface used to discover surrogate types.</param>
+	/// <returns>The generic host types and the nested stub kinds they need.</returns>
+	private static List<(INamedTypeSymbol Host, bool Factory, bool Preserve)> CollectAssociatedTypeStubHosts(
+		Compilation compilation,
+		ReferenceSymbols referenceSymbols,
+		List<ITypeSymbol> shapeRoots,
+		PolyTypeShapeSynthesis generator,
+		INamedTypeSymbol? marshalerInterface)
+	{
+		List<(INamedTypeSymbol Host, bool Factory, bool Preserve)> hosts = [];
 		Dictionary<INamedTypeSymbol, (bool Factory, bool Preserve)> needed = new(SymbolEqualityComparer.Default);
 		foreach (ITypeSymbol shapeRoot in shapeRoots)
 		{
@@ -180,56 +249,6 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 		}
 
 		return hosts;
-	}
-
-	/// <summary>
-	/// Gets the partial type declaration used to extend <paramref name="type"/>, including generic parameters.
-	/// </summary>
-	/// <param name="type">The type being extended.</param>
-	/// <returns>The partial declaration text.</returns>
-	internal static string GetPartialTypeDeclaration(INamedTypeSymbol type) => CreatePartialTypeDeclaration(type);
-
-	/// <summary>
-	/// Escapes a symbol name when it is a C# keyword.
-	/// </summary>
-	/// <param name="name">The unescaped symbol name.</param>
-	/// <returns>The identifier text that can appear in generated source.</returns>
-	internal static string EscapeIdentifier(string name) => EscapeIdentifierCore(name);
-
-	/// <summary>
-	/// Returns a <c>new</c> modifier when a nested generated type hides an inherited generated type or a containing type's nested type.
-	/// </summary>
-	/// <param name="type">The type that will host the nested generated type.</param>
-	/// <param name="compilation">The current compilation.</param>
-	/// <param name="pendingStubHosts">Generic hosts that will receive stubs in the current stub emission pass.</param>
-	/// <param name="memberAccessibility">The accessibility of the generated member that may hide a base member.</param>
-	/// <returns><c>new </c> when hiding is visible to the compiler; otherwise an empty string.</returns>
-	internal static string GetNewModifier(INamedTypeSymbol type, Compilation compilation, IReadOnlyCollection<INamedTypeSymbol>? pendingStubHosts = null, Accessibility memberAccessibility = Accessibility.Public)
-	{
-		if (memberAccessibility == Accessibility.Private)
-		{
-			// Nested types can access private members of their enclosing types, so CS0108 applies there.
-			// Top-level derived types cannot access a base type's private members, so `new` would be CS0109.
-			return type.ContainingType is null ? string.Empty : GetNewModifier(type, compilation, pendingStubHosts);
-		}
-
-		for (INamedTypeSymbol? baseType = type.BaseType; baseType is not null && baseType.SpecialType != SpecialType.System_Object; baseType = baseType.BaseType)
-		{
-			if (HasAccessibleGeneratedNestedType(baseType) || HostWillReceiveGeneratedNestedType(baseType, pendingStubHosts))
-			{
-				return "new ";
-			}
-
-			for (INamedTypeSymbol? containingType = type.ContainingType; containingType is not null; containingType = containingType.ContainingType)
-			{
-				if (SymbolEqualityComparer.Default.Equals(containingType, baseType) && CanHostNestedFactory(baseType, compilation))
-				{
-					return "new ";
-				}
-			}
-		}
-
-		return string.Empty;
 	}
 
 	/// <summary>
@@ -317,7 +336,7 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 		foreach (IAssemblySymbol referencedAssembly in compilation.SourceModule.ReferencedAssemblySymbols)
 		{
 			CollectTypeShapeExtensionRoots(referencedAssembly, shapeRoots);
-			if (ShouldScanReferencedAssembly(referencedAssembly))
+			if (ShouldScanReferencedAssembly(referencedAssembly) && AssemblyCanDeclarePolyTypeShapes(referencedAssembly))
 			{
 				CollectShapeRootsFromNamespace(referencedAssembly.GlobalNamespace, shapeRoots, shapePatterns, referenceSymbols, shapeableInterface);
 			}
@@ -329,9 +348,11 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 		}
 
 		PolyTypeShapeSynthesis generator = new(compilation.Assembly, knownSymbols, referenceSymbols, context.CancellationToken, includeDerivedTypes: true);
+		PolyTypeShapeSynthesis naturalGenerator = new(compilation.Assembly, knownSymbols, referenceSymbols, context.CancellationToken, includeDerivedTypes: true, applyWitnessKinds: false);
 		foreach (ITypeSymbol shapeRoot in shapeRoots)
 		{
 			generator.IncludeType(shapeRoot);
+			naturalGenerator.IncludeType(shapeRoot);
 		}
 
 		foreach (string pattern in shapePatterns)
@@ -347,19 +368,27 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 					IsMatch(declaredType.ToDisplayString(QualifiedNameOnlyFormat), pattern))
 				{
 					generator.IncludeType(declaredType);
+					naturalGenerator.IncludeType(declaredType);
 				}
 			}
 		}
 
 		IncludeMarshalerSurrogates(generator, marshalerInterface, compilation);
+		IncludeMarshalerSurrogates(naturalGenerator, marshalerInterface, compilation);
 
 		List<(string TypeName, string SwitchKey, FactoryEncodings Encodings, INamedTypeSymbol? Type)> types = [];
 		Dictionary<ITypeSymbol, TypeDataModel> modelsByType = new(SymbolEqualityComparer.Default);
+		Dictionary<ITypeSymbol, TypeDataModel> naturalModelsByType = new(SymbolEqualityComparer.Default);
 		FactoryEncodings assemblyEncodings = ReadRequestedEncodings(compilation.Assembly);
 		bool needsObjectFactory = false;
 		foreach (TypeDataModel model in generator.GeneratedModels.Values)
 		{
 			modelsByType[model.Type] = model;
+		}
+
+		foreach (TypeDataModel model in naturalGenerator.GeneratedModels.Values)
+		{
+			naturalModelsByType[model.Type] = model;
 		}
 
 		HashSet<INamedTypeSymbol> explicitWitnessTypes = new(SymbolEqualityComparer.Default);
@@ -393,6 +422,14 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 
 			string typeName = namedType.GetFullyQualifiedName();
 			FactoryEncodings encodings = ResolveFactoryEncodings(namedType, model, referenceSymbols, assemblyEncodings, witnessEncodings, explicitWitnessTypes, modelsByType);
+			if (naturalModelsByType.TryGetValue(namedType, out TypeDataModel? naturalModel) &&
+				naturalModel.Kind != model.Kind &&
+				!TryReadRequestedEncodings(namedType, out _) &&
+				!explicitWitnessTypes.Contains(namedType))
+			{
+				encodings |= GetNaturalEncodings(namedType, naturalModel, referenceSymbols, naturalModelsByType);
+			}
+
 			types.Add((typeName, GetRuntimeTypeName(namedType), encodings, namedType));
 		}
 
@@ -517,7 +554,7 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 			closedTypes.Add(type.Type);
 		}
 
-		List<INamedTypeSymbol> pendingStubHosts = CollectAssociatedTypeStubHosts(compilation).ConvertAll(static host => host.Host);
+		List<INamedTypeSymbol> pendingStubHosts = CollectAssociatedTypeStubHosts(compilation, referenceSymbols, shapeRoots, generator, marshalerInterface).ConvertAll(static host => host.Host);
 		HashSet<INamedTypeSymbol> emittedFactoryDefinitions = new(SymbolEqualityComparer.Default);
 		foreach ((string TypeName, string SwitchKey, FactoryEncodings Encodings, INamedTypeSymbol? Type) type in types)
 		{
@@ -754,7 +791,7 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 		}
 
 		Accessibility createAccessibility = type.IsGenericType && !associatedStub ? Accessibility.Internal : Accessibility.Private;
-		source.AppendLine($"{new string('\t', indent)}{GetAccessibilityKeyword(createAccessibility)} {GetNewModifier(type, compilation, pendingStubHosts, createAccessibility)}static object __MessagePackCreateFactory() => new __MessagePackFactory();");
+		source.AppendLine($"{new string('\t', indent)}{GetAccessibilityKeyword(createAccessibility)} {GetNewModifier(type, compilation, pendingStubHosts, createAccessibility)}static object __MessagePackCreateFactory() => __MessagePackFactory.Instance;");
 		source.AppendLine();
 		if (associatedStub)
 		{
@@ -766,6 +803,14 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 		}
 
 		source.AppendLine($"{new string('\t', indent)}{{");
+		source.AppendLine($"{new string('\t', indent + 1)}internal static readonly __MessagePackFactory Instance;");
+		source.AppendLine();
+		source.AppendLine($"{new string('\t', indent + 1)}static __MessagePackFactory()");
+		source.AppendLine($"{new string('\t', indent + 1)}{{");
+		source.AppendLine($"{new string('\t', indent + 2)}Instance = new __MessagePackFactory();");
+		AppendFactoryPreservationCalls(source, new string('\t', indent + 2), dependencyTypeNames, factoryBindings);
+		source.AppendLine($"{new string('\t', indent + 1)}}}");
+		source.AppendLine();
 		if (associatedStub)
 		{
 			source.AppendLine($"{new string('\t', indent + 1)}/// <inheritdoc/>");
@@ -780,7 +825,7 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 
 		source.AppendLine($"{new string('\t', indent + 1)}public __MessagePackFactory()");
 		source.AppendLine($"{new string('\t', indent + 1)}{{");
-		AppendFactoryPreservationCalls(source, new string('\t', indent + 2), dependencyTypeNames, factoryBindings);
+		source.AppendLine($"{new string('\t', indent + 2)}_ = Instance;");
 		source.AppendLine($"{new string('\t', indent + 1)}}}");
 		source.AppendLine();
 		if (associatedStub)
@@ -1566,6 +1611,27 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 	{
 		string name = assembly.Identity.Name;
 		return name is not ("Nerdbank.MessagePack" or "PolyType" or "mscorlib" or "netstandard");
+	}
+
+	/// <summary>
+	/// Returns whether <paramref name="assembly"/> can declare PolyType shape attributes or implement <c>IShapeable</c>.
+	/// </summary>
+	/// <param name="assembly">The referenced assembly to inspect.</param>
+	/// <returns><see langword="true"/> when the assembly references PolyType.</returns>
+	private static bool AssemblyCanDeclarePolyTypeShapes(IAssemblySymbol assembly)
+	{
+		foreach (IModuleSymbol module in assembly.Modules)
+		{
+			foreach (AssemblyIdentity identity in module.ReferencedAssemblies)
+			{
+				if (identity.Name is "PolyType")
+				{
+					return true;
+				}
+			}
+		}
+
+		return false;
 	}
 
 	private static bool ImplementsShapeable(INamedTypeSymbol type, INamedTypeSymbol shapeableInterface)
@@ -2690,7 +2756,18 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 
 		if (hostEncodings == FactoryEncodings.Default)
 		{
-			hostEncodings = factoryHost.ContainsGenericParameters() ? FactoryEncodings.Both : FactoryEncodings.Map;
+			if (TryReadRequestedEncodings(factoryHost, out FactoryEncodings typeEncodings) && typeEncodings != FactoryEncodings.Default)
+			{
+				hostEncodings = typeEncodings;
+			}
+			else if (assemblyEncodings != FactoryEncodings.Default)
+			{
+				hostEncodings = assemblyEncodings;
+			}
+			else
+			{
+				hostEncodings = factoryHost.ContainsGenericParameters() ? FactoryEncodings.Both : FactoryEncodings.Map;
+			}
 		}
 
 		context.AddSource(
@@ -2743,27 +2820,27 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 			return;
 		}
 
-		if (type is INamedTypeSymbol namedType && namedType.IsGenericType && !namedType.IsUnboundGenericType && namedType.TypeArguments.Length > 0)
+		if (type is INamedTypeSymbol namedType)
 		{
-			source.Append(expression);
-			source.Append(".IsGenericType && !");
-			source.Append(expression);
-			source.Append(".IsGenericTypeDefinition && ");
-			source.Append(expression);
-			source.Append(".GetGenericTypeDefinition().FullName == \"");
-			source.Append(GetRuntimeDefinitionName(namedType));
-			source.Append("\" && ");
-			source.Append(expression);
-			source.Append(".Assembly.GetName().Name == \"");
-			source.Append(namedType.ContainingAssembly.Identity.Name);
-			source.Append('"');
-			for (int i = 0; i < namedType.TypeArguments.Length; i++)
+			List<ITypeSymbol> genericArguments = [];
+			CollectRuntimeGenericArguments(namedType, genericArguments);
+			if (genericArguments.Count > 0 && !genericArguments.Exists(static argument => argument.TypeKind == TypeKind.TypeParameter))
 			{
+				source.Append(expression);
+				source.Append(".IsGenericType && !");
+				source.Append(expression);
+				source.Append(".IsGenericTypeDefinition && ");
+				AppendGenericDefinitionMatch(source, expression, namedType);
 				source.Append(" && ");
-				AppendTypeIdentityMatch(source, expression + ".GenericTypeArguments[" + i + "]", namedType.TypeArguments[i]);
-			}
+				AppendAssemblyIdentityMatch(source, expression, namedType);
+				for (int i = 0; i < genericArguments.Count; i++)
+				{
+					source.Append(" && ");
+					AppendTypeIdentityMatch(source, expression + ".GenericTypeArguments[" + i + "]", genericArguments[i]);
+				}
 
-			return;
+				return;
+			}
 		}
 
 		source.Append(expression);
@@ -2773,11 +2850,138 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 		if (type.ContainingAssembly is not null)
 		{
 			source.Append(" && ");
-			source.Append(expression);
-			source.Append(".Assembly.GetName().Name == \"");
-			source.Append(type.ContainingAssembly.Identity.Name);
-			source.Append('"');
+			AppendAssemblyIdentityMatch(source, expression, type);
 		}
+	}
+
+	/// <summary>
+	/// Collects generic arguments outermost-first, including arguments declared only on enclosing types.
+	/// </summary>
+	/// <param name="type">The type whose runtime generic arguments should be collected.</param>
+	/// <param name="arguments">The list that receives the arguments.</param>
+	private static void CollectRuntimeGenericArguments(INamedTypeSymbol type, List<ITypeSymbol> arguments)
+	{
+		if (type.ContainingType is not null)
+		{
+			CollectRuntimeGenericArguments(type.ContainingType, arguments);
+		}
+
+		arguments.AddRange(type.TypeArguments);
+	}
+
+	/// <summary>
+	/// Appends a generic-definition identity comparison.
+	/// </summary>
+	/// <param name="source">The generated source builder.</param>
+	/// <param name="expression">The runtime <see cref="Type"/> expression.</param>
+	/// <param name="type">The closed generic type.</param>
+	private static void AppendGenericDefinitionMatch(StringBuilder source, string expression, INamedTypeSymbol type)
+	{
+		if (IsFrameworkType(type))
+		{
+			source.Append(expression);
+			source.Append(".GetGenericTypeDefinition() == typeof(");
+			source.Append(GetUnboundFrameworkTypeName(type));
+			source.Append(')');
+			return;
+		}
+
+		source.Append(expression);
+		source.Append(".GetGenericTypeDefinition().FullName == \"");
+		source.Append(GetRuntimeDefinitionName(type));
+		source.Append('"');
+	}
+
+	/// <summary>
+	/// Appends an assembly identity comparison that uses the runtime assembly for framework types.
+	/// </summary>
+	/// <param name="source">The generated source builder.</param>
+	/// <param name="expression">The runtime <see cref="Type"/> expression.</param>
+	/// <param name="type">The type whose assembly should match.</param>
+	private static void AppendAssemblyIdentityMatch(StringBuilder source, string expression, ITypeSymbol type)
+	{
+		if (IsFrameworkType(type))
+		{
+			source.Append(expression);
+			source.Append(".Assembly == typeof(");
+			source.Append(GetFrameworkTypeOfExpression(type));
+			source.Append(").Assembly");
+			return;
+		}
+
+		source.Append(expression);
+		source.Append(".Assembly.GetName().Name == \"");
+		source.Append(type.ContainingAssembly!.Identity.Name);
+		source.Append('"');
+	}
+
+	/// <summary>
+	/// Returns whether <paramref name="type"/> is defined by the runtime or a framework reference assembly.
+	/// </summary>
+	/// <param name="type">The type to inspect.</param>
+	/// <returns><see langword="true"/> when <c>typeof</c> can name the type without loading a user assembly.</returns>
+	private static bool IsFrameworkType(ITypeSymbol type)
+	{
+		if (type.SpecialType != SpecialType.None)
+		{
+			return true;
+		}
+
+		string? assemblyName = type.ContainingAssembly?.Identity.Name;
+		return assemblyName is "System.Private.CoreLib" or "System.Runtime" or "netstandard" or "mscorlib" or "System"
+			|| assemblyName?.StartsWith("System.", StringComparison.Ordinal) is true;
+	}
+
+	/// <summary>
+	/// Gets a <c>typeof</c> operand for a framework type, using the unbound definition for generic types.
+	/// </summary>
+	/// <param name="type">The framework type.</param>
+	/// <returns>The typeof operand.</returns>
+	private static string GetFrameworkTypeOfExpression(ITypeSymbol type)
+	{
+		if (type is INamedTypeSymbol namedType && CollectRuntimeGenericArgumentCount(namedType) > 0)
+		{
+			return GetUnboundFrameworkTypeName(namedType);
+		}
+
+		return type.GetFullyQualifiedName();
+	}
+
+	/// <summary>
+	/// Counts runtime generic arguments, including those declared on enclosing types.
+	/// </summary>
+	/// <param name="type">The type to inspect.</param>
+	/// <returns>The number of runtime generic arguments.</returns>
+	private static int CollectRuntimeGenericArgumentCount(INamedTypeSymbol type)
+	{
+		List<ITypeSymbol> arguments = [];
+		CollectRuntimeGenericArguments(type, arguments);
+		return arguments.Count;
+	}
+
+	/// <summary>
+	/// Builds an unbound framework type name such as <c>global::System.ValueTuple&lt;,&gt;</c>.
+	/// </summary>
+	/// <param name="type">The generic framework type.</param>
+	/// <returns>The unbound typeof operand.</returns>
+	private static string GetUnboundFrameworkTypeName(INamedTypeSymbol type)
+	{
+		Stack<string> names = new();
+		for (INamedTypeSymbol? current = type.OriginalDefinition; current is not null; current = current.ContainingType)
+		{
+			string name = EscapeIdentifierCore(current.Name);
+			if (current.TypeParameters.Length > 0)
+			{
+				name += "<" + new string(',', current.TypeParameters.Length - 1) + ">";
+			}
+
+			names.Push(name);
+		}
+
+		string prefix = type.ContainingNamespace is { IsGlobalNamespace: false } containingNamespace
+			? "global::" + containingNamespace.ToDisplayString() + "."
+			: "global::";
+		return prefix + string.Join(".", names);
 	}
 
 	/// <summary>

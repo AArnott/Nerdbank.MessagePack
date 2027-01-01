@@ -567,7 +567,7 @@ public class ObjectConverterGeneratorTests
 			""";
 
 		string generated = await GenerateAsync(source, "TupleConsumer");
-		Assert.Contains("GetGenericTypeDefinition().FullName == \"System.ValueTuple`2\"", generated);
+		Assert.Contains("GetGenericTypeDefinition() == typeof(global::System.ValueTuple<,>)", generated);
 		Assert.Contains("encodings = ObjectEncoding.Array;", generated);
 		Assert.DoesNotContain("encodings = ObjectEncoding.Map;", generated);
 	}
@@ -1197,6 +1197,252 @@ public class ObjectConverterGeneratorTests
 		string generated = await GenerateAsync(source, "ParameterShapeExclusiveConsumer");
 		Assert.Contains("encodings = ObjectEncoding.Map;", generated);
 		Assert.DoesNotContain("encodings = ObjectEncoding.Array;", generated);
+	}
+
+	[Test]
+	public async Task OpenGenericHostHonorsExplicitMapEncoding()
+	{
+		const string source = """
+			using Nerdbank.MessagePack;
+			using PolyType;
+
+			[GenerateShape]
+			[MessagePackObjectEncoding(ObjectEncoding.Map)]
+			public partial class MapBox<T>
+			{
+				public T? Value { get; set; }
+			}
+			""";
+
+		string generated = await GenerateAsync(source, "OpenGenericMapConsumer");
+		Assert.Contains("ObjectEncoding.Map", generated);
+		Assert.DoesNotContain("ObjectEncoding.Both", generated);
+	}
+
+	[Test]
+	public async Task NestedGenericEncodingLookupUsesOutermostArguments()
+	{
+		const string librarySource = """
+			namespace Sample
+			{
+				public class Outer<T>
+				{
+					public class Inner<U>
+					{
+						public T? First { get; set; }
+						public U? Second { get; set; }
+					}
+				}
+			}
+			""";
+		const string consumerSource = """
+			using PolyType;
+			using Sample;
+
+			[GenerateShapeFor<Outer<int>.Inner<string>>]
+			public partial class Witness;
+			""";
+
+		CSharpCompilation library = await CreateCompilationAsync(librarySource, "NestedGenericLibrary", includeLibrary: false);
+		string generated = await GenerateAsync(consumerSource, "NestedGenericConsumer", referencedCompilation: library);
+		Assert.Contains("GenericTypeArguments[0]", generated);
+		Assert.Contains("GenericTypeArguments[1]", generated);
+		Assert.Contains("typeof(int).Assembly", generated);
+	}
+
+	[Test]
+	public async Task FrameworkGenericArgumentUsesRuntimeAssembly()
+	{
+		const string librarySource = """
+			public class SharedBox<T>
+			{
+				public T? Value { get; set; }
+			}
+			""";
+		const string consumerSource = """
+			using PolyType;
+
+			[GenerateShapeFor<SharedBox<int>>]
+			public partial class Witness;
+
+			[GenerateShapeFor<SharedBox<(int, string)>>]
+			public partial class TupleWitness;
+			""";
+
+		CSharpCompilation library = await CreateCompilationAsync(librarySource, "SharedBoxLibrary", includeLibrary: false);
+		string generated = await GenerateAsync(consumerSource, "SharedBoxConsumer", referencedCompilation: library);
+		Assert.Contains("typeof(int).Assembly", generated);
+		Assert.Contains("typeof(global::System.ValueTuple<,>)", generated);
+		Assert.DoesNotContain("Assembly.GetName().Name == \"System.Runtime\"", generated);
+	}
+
+	[Test]
+	public async Task WitnessKindNoneStillEmitsNaturalArrayEncoding()
+	{
+		const string source = """
+			using Nerdbank.MessagePack;
+			using PolyType;
+
+			public class KeyedPerson
+			{
+				[Key(0)]
+				public int Id { get; set; }
+			}
+
+			[GenerateShapeFor<KeyedPerson>(Kind = TypeShapeKind.None)]
+			public partial class Witness;
+			""";
+
+		string generated = await GenerateAsync(source, "WitnessKindConsumer");
+		Assert.Contains("BuildMapObjectConverter(shape)", generated);
+		Assert.Contains("BuildArrayObjectConverter(shape)", generated);
+
+		const string nestedSource = """
+			using Nerdbank.MessagePack;
+			using PolyType;
+
+			public partial class Host
+			{
+				public class NestedKeyedPerson
+				{
+					[Key(0)]
+					public int Id { get; set; }
+				}
+			}
+
+			[GenerateShapeFor<Host.NestedKeyedPerson>(Kind = TypeShapeKind.None)]
+			public partial class NestedWitness;
+			""";
+
+		string nestedGenerated = await GenerateAsync(nestedSource, "NestedWitnessKindConsumer");
+		Assert.Contains("BuildMapObjectConverter(shape)", nestedGenerated);
+		Assert.Contains("BuildArrayObjectConverter(shape)", nestedGenerated);
+	}
+
+	[Test]
+	public async Task ReferencedWitnessKindNoneDoesNotOverrideLocalObjectShape()
+	{
+		const string librarySource = """
+			using Nerdbank.MessagePack;
+			using PolyType;
+
+			public class KeyedPerson
+			{
+				[Key(0)]
+				public int Id { get; set; }
+			}
+
+			[GenerateShapeFor<KeyedPerson>(Kind = TypeShapeKind.None)]
+			public partial class LibraryWitness;
+			""";
+		const string consumerSource = """
+			using PolyType;
+
+			[GenerateShapeFor<KeyedPerson>]
+			public partial class Witness;
+			""";
+
+		CSharpCompilation library = await CreateCompilationAsync(librarySource, "KindLibrary");
+		string generated = await GenerateAsync(consumerSource, "KindConsumer", referencedCompilation: library);
+		Assert.Contains("BuildArrayObjectConverter<global::KeyedPerson>", generated);
+	}
+
+	[Test]
+	public async Task RecursiveGenericWitnessRegistersClosedFactorySingleton()
+	{
+		const string source = """
+			using PolyType;
+
+			public partial class Node<T>
+			{
+				public T? Value { get; set; }
+				public Node<T>? Next { get; set; }
+			}
+
+			[GenerateShapeFor<Node<int>>]
+			public partial class Witness;
+			""";
+
+		string generated = await GenerateAsync(source, "RecursiveGenericConsumer");
+		Assert.Contains("__MessagePackFactory.Instance", generated);
+		Assert.Contains("RegisterFactory<global::Node<int>>", generated);
+	}
+
+	[Test]
+	public async Task UnresolvableOpenGenericDerivedTypesAreSkipped()
+	{
+		const string source = """
+			using PolyType;
+
+			[GenerateShape]
+			[DerivedTypeShape(typeof(Unrelated<>), Tag = 1)]
+			[DerivedTypeShape(typeof(UnboundParam<,>), Tag = 2)]
+			[DerivedTypeShape(typeof(NeedsClass<>), Tag = 3)]
+			public partial class Base<T>
+			{
+				public T? Value { get; set; }
+			}
+
+			public class Unrelated<T>
+			{
+				public T? Value { get; set; }
+			}
+
+			public class UnboundParam<T, U> : Base<T>
+			{
+				public U? Extra { get; set; }
+			}
+
+			public class NeedsClass<T> : Base<T>
+				where T : class
+			{
+			}
+
+			[GenerateShapeFor<Base<int>>]
+			public partial class Witness;
+			""";
+
+		string generated = await GenerateAsync(source, "UnresolvedUnionConsumer");
+		Assert.Contains("Base<int>", generated);
+		Assert.DoesNotContain("NeedsClass<int>", generated);
+		Assert.DoesNotContain("Unrelated<int>", generated);
+	}
+
+	[Test]
+	public async Task NestedAndArrayGenericDerivedTypesUnify()
+	{
+		const string source = """
+			using PolyType;
+
+			[GenerateShape]
+			[DerivedTypeShape(typeof(Outer<>.Inner<>), Tag = 1)]
+			[DerivedTypeShape(typeof(ArrayDerived<>), Tag = 2)]
+			public partial class Base<T>
+			{
+				public T? Value { get; set; }
+			}
+
+			public class Outer<T>
+			{
+				public class Inner<U> : Base<U>
+				{
+					public T? Marker { get; set; }
+				}
+			}
+
+			public class ArrayDerived<T> : Base<T[]>
+			{
+			}
+
+			[GenerateShapeFor<Base<string>>]
+			public partial class StringWitness;
+
+			[GenerateShapeFor<Base<int[]>>]
+			public partial class ArrayWitness;
+			""";
+
+		string generated = await GenerateAsync(source, "NestedUnionConsumer");
+		Assert.Contains("ArrayDerived<int>", generated);
 	}
 
 	[Test]

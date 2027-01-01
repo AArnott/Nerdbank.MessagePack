@@ -8,6 +8,7 @@ using System.ComponentModel;
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using System.Threading;
 using Microsoft;
 
 namespace Nerdbank.MessagePack;
@@ -401,6 +402,16 @@ public static class GeneratedObjectConverterFacts
 internal static class GeneratedObjectConverterCache<T>
 {
 	/// <summary>
+	/// Synchronizes first-time factory discovery for <typeparamref name="T"/>.
+	/// </summary>
+	private static readonly object InitializationGate = new();
+
+	/// <summary>
+	/// 0 when discovery has not started, 1 while the initializing thread is running, and 2 when discovery has finished.
+	/// </summary>
+	private static int initializationState;
+
+	/// <summary>
 	/// Gets the generated map factory for <typeparamref name="T"/>, if one has been preserved.
 	/// </summary>
 	internal static IGeneratedObjectConverterFactory? MapFactory { get; private set; }
@@ -416,36 +427,38 @@ internal static class GeneratedObjectConverterCache<T>
 	internal static bool HasAny => MapFactory is not null || ArrayFactory is not null;
 
 	/// <summary>
-	/// Gets or sets a value indicating whether the nested factory preserver for <typeparamref name="T"/> has already run.
-	/// </summary>
-	private static bool PreserveInitialized { get; set; }
-
-	/// <summary>
-	/// Gets or sets a value indicating whether the nested factory for <typeparamref name="T"/> has already been consulted.
-	/// </summary>
-	private static bool NestedFactoryInitialized { get; set; }
-
-	/// <summary>
 	/// Discovers and caches the nested factory for <typeparamref name="T"/> when one exists.
 	/// </summary>
 	internal static void EnsureInitialized()
 	{
-		if (!PreserveInitialized)
-		{
-			PreserveInitialized = true;
-			GeneratedObjectConverterFacts.ActivatePreserveType(typeof(T));
-		}
-
-		if (NestedFactoryInitialized)
+		if (Volatile.Read(ref initializationState) == 2)
 		{
 			return;
 		}
 
-		NestedFactoryInitialized = true;
-		IGeneratedObjectConverterFactory? nested = GeneratedObjectConverterFacts.TryCreateNestedFactory(typeof(T));
-		if (nested is not null)
+		lock (InitializationGate)
 		{
-			Register(nested);
+			if (initializationState != 0)
+			{
+				// Same-thread recursive preservation returns while the outer call is still initializing.
+				// Other threads wait on the lock until initializationState becomes 2.
+				return;
+			}
+
+			initializationState = 1;
+			try
+			{
+				GeneratedObjectConverterFacts.ActivatePreserveType(typeof(T));
+				IGeneratedObjectConverterFactory? nested = GeneratedObjectConverterFacts.TryCreateNestedFactory(typeof(T));
+				if (nested is not null)
+				{
+					Register(nested);
+				}
+			}
+			finally
+			{
+				Volatile.Write(ref initializationState, 2);
+			}
 		}
 	}
 
@@ -486,21 +499,41 @@ internal static class GeneratedObjectConverterCache<T>
 internal static class GeneratedProviderPreserveCache<TProvider>
 {
 	/// <summary>
-	/// Gets or sets a value indicating whether preservation has already run for <typeparamref name="TProvider"/>.
+	/// Synchronizes first-time witness preservation for <typeparamref name="TProvider"/>.
 	/// </summary>
-	private static bool Initialized { get; set; }
+	private static readonly object InitializationGate = new();
+
+	/// <summary>
+	/// 0 when preservation has not started, 1 while the initializing thread is running, and 2 when preservation has finished.
+	/// </summary>
+	private static int initializationState;
 
 	/// <summary>
 	/// Activates the nested factory preserver for <typeparamref name="TProvider"/> once.
 	/// </summary>
 	internal static void EnsureInitialized()
 	{
-		if (Initialized)
+		if (Volatile.Read(ref initializationState) == 2)
 		{
 			return;
 		}
 
-		Initialized = true;
-		GeneratedObjectConverterFacts.ActivatePreserveType(typeof(TProvider));
+		lock (InitializationGate)
+		{
+			if (initializationState != 0)
+			{
+				return;
+			}
+
+			initializationState = 1;
+			try
+			{
+				GeneratedObjectConverterFacts.ActivatePreserveType(typeof(TProvider));
+			}
+			finally
+			{
+				Volatile.Write(ref initializationState, 2);
+			}
+		}
 	}
 }

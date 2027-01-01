@@ -96,7 +96,6 @@ public static class StructuralEqualityComparer
 	public static IEqualityComparer<T> GetDefault<T>()
 		where T : IShapeable<T>
 	{
-		GeneratedObjectConverterFacts.PreserveObjectFactory<T>();
 		return (IEqualityComparer<T>)DefaultEqualityComparerCache.GetOrAdd(T.GetTypeShape())!;
 	}
 
@@ -111,7 +110,6 @@ public static class StructuralEqualityComparer
 	public static IEqualityComparer<T> GetHashCollisionResistant<T>()
 		where T : IShapeable<T>
 	{
-		GeneratedObjectConverterFacts.PreserveObjectFactory<T>();
 		return (IEqualityComparer<T>)HashCollisionResistantEqualityComparerCache.GetOrAdd(T.GetTypeShape())!;
 	}
 
@@ -127,7 +125,6 @@ public static class StructuralEqualityComparer
 	public static IEqualityComparer<T> GetDefault<T, TProvider>()
 		where TProvider : IShapeable<T>
 	{
-		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();
 		return (IEqualityComparer<T>)DefaultEqualityComparerCache.GetOrAdd(TProvider.GetTypeShape())!;
 	}
 
@@ -143,7 +140,6 @@ public static class StructuralEqualityComparer
 	public static IEqualityComparer<T> GetHashCollisionResistant<T, TProvider>()
 		where TProvider : IShapeable<T>
 	{
-		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();
 		return (IEqualityComparer<T>)HashCollisionResistantEqualityComparerCache.GetOrAdd(TProvider.GetTypeShape())!;
 	}
 #endif
@@ -159,7 +155,6 @@ public static class StructuralEqualityComparer
 	/// </remarks>
 	public static IEqualityComparer<T> GetDefault<T>(ITypeShape<T> shape)
 	{
-		GeneratedObjectConverterFacts.PreserveObjectFactory<T>();
 		return (IEqualityComparer<T>)DefaultEqualityComparerCache.GetOrAdd(shape)!;
 	}
 
@@ -174,7 +169,6 @@ public static class StructuralEqualityComparer
 	/// </remarks>
 	public static IEqualityComparer<T> GetHashCollisionResistant<T>(ITypeShape<T> shape)
 	{
-		GeneratedObjectConverterFacts.PreserveObjectFactory<T>();
 		return (IEqualityComparer<T>)HashCollisionResistantEqualityComparerCache.GetOrAdd(shape)!;
 	}
 }

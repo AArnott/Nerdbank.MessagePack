@@ -36,7 +36,6 @@ public static class StructuralEqualityComparerExtensions
 #endif
 		public static IEqualityComparer<T> GetDefault<T>()
 		{
-			GeneratedObjectConverterFacts.PreserveObjectFactory<T>();
 			return (IEqualityComparer<T>)StructuralEqualityComparer.DefaultEqualityComparerCache.GetOrAdd(TypeShapeResolver.ResolveDynamicOrThrow<T>())!;
 		}
 
@@ -62,7 +61,6 @@ public static class StructuralEqualityComparerExtensions
 #endif
 		public static IEqualityComparer<T> GetHashCollisionResistant<T>()
 		{
-			GeneratedObjectConverterFacts.PreserveObjectFactory<T>();
 			return (IEqualityComparer<T>)StructuralEqualityComparer.HashCollisionResistantEqualityComparerCache.GetOrAdd(TypeShapeResolver.ResolveDynamicOrThrow<T>())!;
 		}
 
@@ -88,7 +86,6 @@ public static class StructuralEqualityComparerExtensions
 #endif
 		public static IEqualityComparer<T> GetDefault<T, TProvider>()
 		{
-			GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();
 			return (IEqualityComparer<T>)StructuralEqualityComparer.DefaultEqualityComparerCache.GetOrAdd(TypeShapeResolver.ResolveDynamicOrThrow<T, TProvider>())!;
 		}
 
@@ -114,7 +111,6 @@ public static class StructuralEqualityComparerExtensions
 #endif
 		public static IEqualityComparer<T> GetHashCollisionResistant<T, TProvider>()
 		{
-			GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();
 			return (IEqualityComparer<T>)StructuralEqualityComparer.HashCollisionResistantEqualityComparerCache.GetOrAdd(TypeShapeResolver.ResolveDynamicOrThrow<T, TProvider>())!;
 		}
 	}

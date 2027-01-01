@@ -13,13 +13,15 @@ internal class PolyTypeShapeSynthesis : TypeDataModelGenerator
 {
 	private readonly ReferenceSymbols referenceSymbols;
 	private readonly bool includeDerivedTypes;
+	private readonly bool applyWitnessKinds;
 	private Dictionary<ITypeSymbol, TypeDataKind>? requestedKinds;
 
-	public PolyTypeShapeSynthesis(ISymbol generationScope, KnownSymbols knownSymbols, ReferenceSymbols referenceSymbols, CancellationToken cancellationToken, bool includeDerivedTypes = false)
+	public PolyTypeShapeSynthesis(ISymbol generationScope, KnownSymbols knownSymbols, ReferenceSymbols referenceSymbols, CancellationToken cancellationToken, bool includeDerivedTypes = false, bool applyWitnessKinds = true)
 		: base(generationScope, knownSymbols, cancellationToken)
 	{
 		this.referenceSymbols = referenceSymbols;
 		this.includeDerivedTypes = includeDerivedTypes;
+		this.applyWitnessKinds = applyWitnessKinds;
 	}
 
 	/// <summary>
@@ -353,16 +355,17 @@ internal class PolyTypeShapeSynthesis : TypeDataModelGenerator
 	/// </summary>
 	/// <param name="namespaceSymbol">The namespace to inspect.</param>
 	/// <param name="kinds">The collection that receives requested kinds.</param>
-	private static void CollectRequestedKindsFromNamespace(INamespaceSymbol namespaceSymbol, Dictionary<ITypeSymbol, TypeDataKind> kinds)
+	/// <param name="applyWitnessKinds">Whether <c>GenerateShapeFor</c> kind overrides should be recorded.</param>
+	private static void CollectRequestedKindsFromNamespace(INamespaceSymbol namespaceSymbol, Dictionary<ITypeSymbol, TypeDataKind> kinds, bool applyWitnessKinds)
 	{
 		foreach (INamedTypeSymbol type in namespaceSymbol.GetTypeMembers())
 		{
-			CollectRequestedKindsFromTypeAndNestedTypes(type, kinds);
+			CollectRequestedKindsFromTypeAndNestedTypes(type, kinds, applyWitnessKinds);
 		}
 
 		foreach (INamespaceSymbol nestedNamespace in namespaceSymbol.GetNamespaceMembers())
 		{
-			CollectRequestedKindsFromNamespace(nestedNamespace, kinds);
+			CollectRequestedKindsFromNamespace(nestedNamespace, kinds, applyWitnessKinds);
 		}
 	}
 
@@ -371,12 +374,13 @@ internal class PolyTypeShapeSynthesis : TypeDataModelGenerator
 	/// </summary>
 	/// <param name="type">The type to inspect.</param>
 	/// <param name="kinds">The collection that receives requested kinds.</param>
-	private static void CollectRequestedKindsFromTypeAndNestedTypes(INamedTypeSymbol type, Dictionary<ITypeSymbol, TypeDataKind> kinds)
+	/// <param name="applyWitnessKinds">Whether <c>GenerateShapeFor</c> kind overrides should be recorded.</param>
+	private static void CollectRequestedKindsFromTypeAndNestedTypes(INamedTypeSymbol type, Dictionary<ITypeSymbol, TypeDataKind> kinds, bool applyWitnessKinds)
 	{
-		CollectRequestedKindsFromType(type, kinds);
+		CollectRequestedKindsFromType(type, kinds, applyWitnessKinds);
 		foreach (INamedTypeSymbol nestedType in type.GetTypeMembers())
 		{
-			CollectRequestedKindsFromTypeAndNestedTypes(nestedType, kinds);
+			CollectRequestedKindsFromTypeAndNestedTypes(nestedType, kinds, applyWitnessKinds);
 		}
 	}
 
@@ -385,7 +389,8 @@ internal class PolyTypeShapeSynthesis : TypeDataModelGenerator
 	/// </summary>
 	/// <param name="type">The type to inspect.</param>
 	/// <param name="kinds">The collection that receives requested kinds.</param>
-	private static void CollectRequestedKindsFromType(INamedTypeSymbol type, Dictionary<ITypeSymbol, TypeDataKind> kinds)
+	/// <param name="applyWitnessKinds">Whether <c>GenerateShapeFor</c> kind overrides should be recorded.</param>
+	private static void CollectRequestedKindsFromType(INamedTypeSymbol type, Dictionary<ITypeSymbol, TypeDataKind> kinds, bool applyWitnessKinds)
 	{
 		foreach (AttributeData attribute in type.GetAttributes())
 		{
@@ -395,7 +400,8 @@ internal class PolyTypeShapeSynthesis : TypeDataModelGenerator
 				RecordRequestedKind(kinds, type, kind);
 			}
 
-			if (attribute.AttributeClass?.Name is "GenerateShapeForAttribute" or "GenerateShapeForAttribute`1" &&
+			if (applyWitnessKinds &&
+				attribute.AttributeClass?.Name is "GenerateShapeForAttribute" or "GenerateShapeForAttribute`1" &&
 				attribute.AttributeClass.ContainingNamespace?.ToDisplayString() == "PolyType" &&
 				TryReadRequestedDataKind(attribute, out kind))
 			{
@@ -526,7 +532,7 @@ internal class PolyTypeShapeSynthesis : TypeDataModelGenerator
 	{
 		Dictionary<ITypeSymbol, TypeDataKind> kinds = new(SymbolEqualityComparer.Default);
 		Compilation compilation = this.KnownSymbols.Compilation;
-		CollectRequestedKindsFromNamespace(compilation.Assembly.GlobalNamespace, kinds);
+		CollectRequestedKindsFromNamespace(compilation.Assembly.GlobalNamespace, kinds, this.applyWitnessKinds);
 		CollectRequestedKindsFromAssemblyExtensions(compilation.Assembly, kinds);
 		foreach (IAssemblySymbol referencedAssembly in compilation.SourceModule.ReferencedAssemblySymbols)
 		{
@@ -535,7 +541,9 @@ internal class PolyTypeShapeSynthesis : TypeDataModelGenerator
 				continue;
 			}
 
-			CollectRequestedKindsFromNamespace(referencedAssembly.GlobalNamespace, kinds);
+			// PolyType applies GenerateShape(For) configuration only from the current compilation.
+			// Referenced assemblies still contribute TypeShape and TypeShapeExtension kinds.
+			CollectRequestedKindsFromNamespace(referencedAssembly.GlobalNamespace, kinds, applyWitnessKinds: false);
 			CollectRequestedKindsFromAssemblyExtensions(referencedAssembly, kinds);
 		}
 

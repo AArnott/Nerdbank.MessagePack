@@ -682,6 +682,35 @@ public class KeyAttributeUseAnalyzerTests
 	}
 
 	[Test]
+	public async Task InheritedKeyedGetterOnlyPropertyMatchesConstructor()
+	{
+		string source = /* lang=c#-test */ """
+			using PolyType;
+			using Nerdbank.MessagePack;
+
+			public class BasePerson
+			{
+				public BasePerson(int id) => this.Id = id;
+
+				[Key(0)]
+				public int Id { get; }
+			}
+
+			[GenerateShape]
+			public partial class DerivedPerson : BasePerson
+			{
+				public DerivedPerson(int id) : base(id)
+				{
+				}
+
+				private int id;
+			}
+			""";
+
+		await VerifyCS.VerifyAnalyzerAsync(source);
+	}
+
+	[Test]
 	public async Task ParameterShapeNameDoesNotAlsoInitializeClrNamedMember()
 	{
 		string source = /* lang=c#-test */ """
