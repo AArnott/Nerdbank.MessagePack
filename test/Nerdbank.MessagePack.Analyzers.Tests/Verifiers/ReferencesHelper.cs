@@ -15,7 +15,10 @@ internal static class ReferencesHelper
 		.WithPackages([
 			new PackageIdentity("System.Memory", "4.6.3"),
 			new PackageIdentity("System.Runtime.Serialization.Primitives", "4.3.0"),
-			new PackageIdentity("System.Text.Json", "10.0.14"),
+
+			// Keep this pin aligned with the library's System.Text.Json PackageVersion so net472 analyzer tests do not hit CS1705.
+			// renovate: datasource=nuget depName=System.Text.Json
+			new PackageIdentity("System.Text.Json", "10.0.16"),
 		]);
 #endif
 
