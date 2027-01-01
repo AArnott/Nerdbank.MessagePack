@@ -119,9 +119,9 @@ public sealed class UnionDiscriminatorAnalyzer : DiagnosticAnalyzer
 	{
 		List<ISymbol> members = [];
 		List<IFieldSymbol> constantFields = [];
-		foreach (ISymbol member in type.GetMembers())
+		foreach (ISymbol member in EnumerateShapeMembers(type))
 		{
-			if (member is not (IPropertySymbol or IFieldSymbol) || member.IsImplicitlyDeclared || !SymbolEqualityComparer.Default.Equals(member.ContainingType, type))
+			if (member is not (IPropertySymbol or IFieldSymbol) || member.IsImplicitlyDeclared)
 			{
 				continue;
 			}
@@ -132,9 +132,14 @@ public sealed class UnionDiscriminatorAnalyzer : DiagnosticAnalyzer
 			}
 
 			// A constant field is never part of the shape, but the attribute on it is still a mistake.
+			// Report that only on the type that declares the field.
 			if (member is IFieldSymbol { IsConst: true } field)
 			{
-				constantFields.Add(field);
+				if (SymbolEqualityComparer.Default.Equals(field.ContainingType, type))
+				{
+					constantFields.Add(field);
+				}
+
 				continue;
 			}
 
@@ -170,7 +175,9 @@ public sealed class UnionDiscriminatorAnalyzer : DiagnosticAnalyzer
 		}
 		else if (members.Count == 1)
 		{
-			fact = AnalyzeMember(type, members[0], discriminatorAttribute, keyAttribute, constructorShapeAttribute, diagnostics, model, cancellationToken);
+			// An inherited member is diagnosed on the type that declares it. The derived type still needs the fact for union agreement.
+			List<Diagnostic> memberDiagnostics = SymbolEqualityComparer.Default.Equals(members[0].ContainingType, type) ? diagnostics : [];
+			fact = AnalyzeMember(type, members[0], discriminatorAttribute, keyAttribute, constructorShapeAttribute, memberDiagnostics, model, cancellationToken);
 		}
 
 		if (keyAttribute is not null && TypeUsesKey(type, keyAttribute, constructorShapeAttribute, symbols) && (typeLevel || members.Count == 1))
@@ -217,7 +224,7 @@ public sealed class UnionDiscriminatorAnalyzer : DiagnosticAnalyzer
 			return null;
 		}
 
-		foreach (ISymbol member in type.GetMembers())
+		foreach (ISymbol member in EnumerateShapeMembers(type))
 		{
 			if (!IsIncludedInShape(member, symbols))
 			{
@@ -465,7 +472,7 @@ public sealed class UnionDiscriminatorAnalyzer : DiagnosticAnalyzer
 
 	private static bool TypeUsesKey(INamedTypeSymbol type, INamedTypeSymbol keyAttribute, INamedTypeSymbol? constructorShapeAttribute, ReferenceSymbols? symbols)
 	{
-		foreach (ISymbol member in type.GetMembers())
+		foreach (ISymbol member in EnumerateShapeMembers(type))
 		{
 			if (IsIncludedInShape(member, symbols) && HasAttribute(member, keyAttribute) && RetainedWhenKeyed(type, member, constructorShapeAttribute))
 			{
@@ -571,13 +578,34 @@ public sealed class UnionDiscriminatorAnalyzer : DiagnosticAnalyzer
 			?? (accessible.Length == 1 ? accessible[0] : null);
 	}
 
+	/// <summary>
+	/// Enumerates properties and fields declared on <paramref name="type"/> and its base types.
+	/// A derived member hides a base member of the same name.
+	/// </summary>
+	/// <param name="type">The type whose shape members are requested.</param>
+	/// <returns>The visible properties and fields.</returns>
+	private static IEnumerable<ISymbol> EnumerateShapeMembers(INamedTypeSymbol type)
+	{
+		HashSet<string> seen = new(StringComparer.Ordinal);
+		for (INamedTypeSymbol? current = type; current is not null; current = current.BaseType)
+		{
+			foreach (ISymbol member in current.GetMembers())
+			{
+				if (member is IPropertySymbol or IFieldSymbol && seen.Add(member.Name))
+				{
+					yield return member;
+				}
+			}
+		}
+	}
+
 	private static bool DiscriminatorIsDeclaredElsewhere(INamedTypeSymbol type, INamedTypeSymbol discriminatorAttribute, SemanticModel model)
 	{
 		bool declaredHere = false;
 		bool declaredElsewhere = false;
 		foreach (ISymbol member in type.GetMembers())
 		{
-			if (member.IsImplicitlyDeclared || IsIgnored(member) || !HasAttribute(member, discriminatorAttribute))
+			if (member.IsImplicitlyDeclared || IsIgnored(member) || !HasAttribute(member, discriminatorAttribute) || !SymbolEqualityComparer.Default.Equals(member.ContainingType, type))
 			{
 				continue;
 			}

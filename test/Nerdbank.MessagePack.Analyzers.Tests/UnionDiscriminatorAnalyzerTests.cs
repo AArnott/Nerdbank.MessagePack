@@ -952,4 +952,57 @@ public class UnionDiscriminatorAnalyzerTests
 
 		await VerifyCS.VerifyAnalyzerAsync(source);
 	}
+
+	[Test]
+	public async Task InheritedDiscriminator_IsPartOfTheDerivedContract()
+	{
+		string source = """
+			using Nerdbank.MessagePack;
+
+			public class BaseChange
+			{
+				[UnionDiscriminator("create")]
+				public string Kind => "create";
+			}
+
+			public class {|NBMsgPack141:DerivedDelete|} : BaseChange
+			{
+				[UnionDiscriminator("delete")]
+				public string Other => "delete";
+			}
+			""";
+
+		await VerifyCS.VerifyAnalyzerAsync(source);
+	}
+
+	[Test]
+	public async Task InheritedDiscriminators_MustAgreeAcrossUnionCases()
+	{
+		string source = """
+			using PolyType;
+			using Nerdbank.MessagePack;
+
+			[DerivedTypeShape(typeof(CreateCase))]
+			[DerivedTypeShape(typeof(DeleteCase))]
+			public abstract partial class {|NBMsgPack143:FileChange|}
+			{
+			}
+
+			public class CreateBase
+			{
+				[UnionDiscriminator("create")]
+				public string Kind => "create";
+			}
+
+			public class CreateCase : CreateBase
+			{
+			}
+
+			public class DeleteCase : CreateBase
+			{
+			}
+			""";
+
+		await VerifyCS.VerifyAnalyzerAsync(source);
+	}
 }
