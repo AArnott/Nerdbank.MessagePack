@@ -80,6 +80,16 @@ public class MessagePackSerializationException : Exception
 		/// that the deserializer was not expecting.
 		/// </summary>
 		UnexpectedExtensionTypeCode,
+
+		/// <summary>
+		/// Deserialization failed because more than one union case matched and none was a unique strict superset of the others.
+		/// </summary>
+		AmbiguousUnionCase,
+
+		/// <summary>
+		/// Deserialization failed because no union case matched the value.
+		/// </summary>
+		NoMatchingUnionCase,
 	}
 
 	/// <summary>
