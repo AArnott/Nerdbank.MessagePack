@@ -45,7 +45,16 @@ internal partial class StandardVisitor
 	}
 
 	/// <inheritdoc/>
-	public bool UseArrayEncoding<T>(IObjectTypeShape<T> objectShape) => this.DetermineRuntimeArrayEncoding(objectShape);
+	public bool UseArrayEncoding<T>(IObjectTypeShape<T> objectShape)
+	{
+		bool arrayEncoding = this.DetermineRuntimeArrayEncoding(objectShape);
+		if (!arrayEncoding && DynamicCodeSupported)
+		{
+			arrayEncoding = JitUnionDiscriminatorEncoding.SelectsArray(this.owner, objectShape);
+		}
+
+		return arrayEncoding;
+	}
 
 	/// <inheritdoc/>
 	public object? BuildArrayObjectConverter<T>(IObjectTypeShape<T> objectShape)
@@ -289,7 +298,7 @@ internal partial class StandardVisitor
 			throw new NotSupportedException($"No generated MessagePack object converter factory was registered for '{typeof(T)}'. NativeAOT applications must compile the type with the Nerdbank.MessagePack source generator, or supply a generated witness or shape provider that preserves the factory.");
 		}
 
-		bool arrayEncoding = this.DetermineRuntimeArrayEncoding(objectShape);
+		bool arrayEncoding = this.UseArrayEncoding(objectShape);
 		return (ConverterResult)this.InvokeMismatchedBuilder(arrayEncoding ? nameof(this.BuildArrayObjectConverter) : nameof(this.BuildMapObjectConverter), objectShape)!;
 	}
 
@@ -325,21 +334,14 @@ internal partial class StandardVisitor
 			return true;
 		}
 
-		bool hasSerializableMembers = objectShape.AttributeProvider.GetCustomAttribute<UnionDiscriminatorAttribute>() is not null;
+		bool hasSerializableMembers = false;
 		bool hasKey = false;
 		ConstructorParameterMapping? parameterMapping = objectShape.Constructor is not null
 			? new(objectShape.Constructor, property => this.owner.GetSerializedPropertyName(property.Name, property.AttributeProvider))
 			: null;
 		foreach (IPropertyShape property in objectShape.Properties)
 		{
-			if (property.PropertyType.Type == typeof(UnusedDataPacket))
-			{
-				continue;
-			}
-
-			// A discriminator member is written even when it is a get-only scalar, and a keyed discriminator selects the array layout.
-			bool discriminator = property.AttributeProvider.GetCustomAttribute<UnionDiscriminatorAttribute>() is not null;
-			if (!discriminator && !this.IsSerializableObjectProperty(property, parameterMapping))
+			if (property.PropertyType.Type == typeof(UnusedDataPacket) || !this.IsSerializableObjectProperty(property, parameterMapping))
 			{
 				continue;
 			}
@@ -376,8 +378,7 @@ internal partial class StandardVisitor
 	private bool TryGatherObjectMembers<T>(
 		IObjectTypeShape<T> objectShape,
 		out GatheredObjectMembers<T> gathered,
-		out ConverterResult? failure,
-		IPropertyShape? skipProperty = null)
+		out ConverterResult? failure)
 	{
 		failure = null;
 		IConstructorShape? ctorShape = objectShape.Constructor;
@@ -407,11 +408,6 @@ internal partial class StandardVisitor
 			}
 
 			propertyIndex++;
-			if (skipProperty is not null && ReferenceEquals(property, skipProperty))
-			{
-				continue;
-			}
-
 			string propertyName = this.owner.GetSerializedPropertyName(property.Name, property.AttributeProvider);
 			IParameterShape? matchingConstructorParameter = parameterMapping?.GetParameter(property);
 

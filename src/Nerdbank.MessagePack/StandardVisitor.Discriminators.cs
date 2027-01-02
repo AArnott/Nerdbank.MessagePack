@@ -23,16 +23,18 @@ internal partial class StandardVisitor
 			return this.BuildMapObjectConverter(objectShape);
 		}
 
-		// A keyed discriminator selects the array layout even when the member is get-only and would not otherwise be serialized.
+		// A keyed discriminator requires the array layout. Map encoding cannot carry that index.
 		if (discriminator.KeyIndex is not null)
 		{
-			return this.BuildArrayUnionDiscriminatorObjectConverter(objectShape);
+			throw CreateMissingEncodingException<T>(arrayEncoding: true);
 		}
 
-		if (!this.TryGatherObjectMembers(objectShape, out GatheredObjectMembers<T> gathered, out ConverterResult? failure, discriminator.Source))
+		if (!this.TryGatherObjectMembers(objectShape, out GatheredObjectMembers<T> gathered, out ConverterResult? failure))
 		{
 			return failure;
 		}
+
+		gathered = WithoutDiscriminatorMember(gathered, discriminator);
 
 		UnionDiscriminatorBinding? mapDiscriminator = discriminator;
 		if (objectShape.Constructor is not null)
@@ -83,10 +85,12 @@ internal partial class StandardVisitor
 			return this.BuildMapUnionDiscriminatorObjectConverter(objectShape);
 		}
 
-		if (!this.TryGatherObjectMembers(objectShape, out GatheredObjectMembers<T> gathered, out ConverterResult? failure, discriminator.Source))
+		if (!this.TryGatherObjectMembers(objectShape, out GatheredObjectMembers<T> gathered, out ConverterResult? failure))
 		{
 			return failure;
 		}
+
+		gathered = WithoutDiscriminatorMember(gathered, discriminator);
 
 		if (gathered.Serializable is { Count: > 0 })
 		{
@@ -126,6 +130,58 @@ internal partial class StandardVisitor
 		}
 
 		return ConverterResult.Ok(new ObjectArrayDiscriminatorConverter<T>(inputs.GetJustAccessors(), gathered.UnusedDataPropertyAccess, null, objectShape.Properties, this.owner.SerializeDefaultValues, keyedDiscriminator));
+	}
+
+	/// <summary>
+	/// Removes a discriminator member from gathered object members so the discriminator converter writes it once.
+	/// </summary>
+	/// <typeparam name="T">The object type.</typeparam>
+	/// <param name="gathered">The members gathered by the shared object path.</param>
+	/// <param name="discriminator">The discriminator binding.</param>
+	/// <returns>The gathered members without the discriminator member.</returns>
+	private static GatheredObjectMembers<T> WithoutDiscriminatorMember<T>(GatheredObjectMembers<T> gathered, UnionDiscriminatorBinding discriminator)
+	{
+		if (discriminator.Source is not IPropertyShape source)
+		{
+			return gathered;
+		}
+
+		List<SerializableProperty<T>>? serializable = gathered.Serializable;
+		if (serializable is not null)
+		{
+			serializable = serializable.Where(property => !ReferenceEquals(property.Shape, source)).ToList();
+			if (serializable.Count == 0)
+			{
+				serializable = null;
+			}
+		}
+
+		List<(string Name, PropertyAccessors<T> Accessors)?>? propertyAccessors = gathered.PropertyAccessors;
+		if (propertyAccessors is not null && discriminator.KeyIndex is int discriminatorIndex && discriminatorIndex < propertyAccessors.Count)
+		{
+			// Keyed members can share a serialized name and still occupy different indexes.
+			propertyAccessors[discriminatorIndex] = null;
+		}
+
+		MapDeserializableProperties<T> deserializableMap = gathered.DeserializableMap;
+		if (deserializableMap.Readers is { } readers)
+		{
+			List<DeserializableProperty<T>> kept = [];
+			readers.CopyValues(kept);
+			kept.RemoveAll(property => string.Equals(property.Name, source.Name, StringComparison.Ordinal));
+			SpanDictionary<byte, DeserializableProperty<T>>? propertyReaders = kept.Count == 0
+				? null
+				: kept.ToSpanDictionary(p => p.PropertyNameUtf8, ByteSpanEqualityComparer.Ordinal);
+			deserializableMap = new MapDeserializableProperties<T>(propertyReaders);
+		}
+
+		return new GatheredObjectMembers<T>(
+			serializable,
+			propertyAccessors,
+			gathered.UnusedDataPropertyAccess,
+			gathered.ParameterMapping,
+			new MapSerializableProperties<T>(serializable?.ToArray()),
+			deserializableMap);
 	}
 
 	/// <summary>

@@ -211,6 +211,16 @@ internal sealed class SpanDictionary<TKey, TValue>
 		return false;
 	}
 
+	/// <summary>Copies every value in this dictionary into <paramref name="destination"/>.</summary>
+	/// <param name="destination">The list that receives the values.</param>
+	internal void CopyValues(List<TValue> destination)
+	{
+		foreach (Entry entry in this.entries)
+		{
+			destination.Add(entry.Value);
+		}
+	}
+
 	/// <summary>Returns approximate reciprocal of the divisor: ceil(2**64 / divisor).</summary>
 	/// <remarks>This should only be used on 64-bit.</remarks>
 	private static ulong GetFastModMultiplier(uint divisor) => unchecked((ulong.MaxValue / divisor) + 1);

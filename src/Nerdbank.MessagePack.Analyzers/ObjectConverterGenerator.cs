@@ -516,7 +516,10 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 			source.AppendLine("	{");
 			source.AppendLine($"		internal static readonly {GetFactoryTypeName(generatedSuffix, i)} Instance = new();");
 			source.AppendLine();
-			source.AppendLine($"		public global::Nerdbank.MessagePack.ObjectEncoding Encodings => global::Nerdbank.MessagePack.ObjectEncoding.{types[i].Encodings};");
+			bool catalogKeyedDiscriminator = types[i].Type is INamedTypeSymbol catalogDiscriminatorType && UnionDiscriminatorRequiresArrayEncoding(catalogDiscriminatorType, compilation);
+			FactoryEncodings catalogFactoryEncodings = catalogKeyedDiscriminator && types[i].Encodings == FactoryEncodings.Array ? FactoryEncodings.Both : types[i].Encodings;
+			source.AppendLine($"		public global::Nerdbank.MessagePack.ObjectEncoding Encodings => global::Nerdbank.MessagePack.ObjectEncoding.{catalogFactoryEncodings};");
+
 			source.AppendLine();
 
 			// Preserve dependencies after Instance is assigned so a cyclic factory graph cannot observe a null singleton.
@@ -527,7 +530,7 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 			source.AppendLine();
 			source.AppendLine("		public object? Create(object visitor, object objectShape)");
 			source.AppendLine("		{");
-			AppendFactoryCreateReturn(source, "			", types[i].TypeName, types[i].Encodings, qualified: false, types[i].Type is INamedTypeSymbol catalogType && HasUnionDiscriminator(catalogType, compilation));
+			AppendFactoryCreateReturn(source, "			", types[i].TypeName, types[i].Encodings, qualified: false, types[i].Type is INamedTypeSymbol catalogType && HasUnionDiscriminator(catalogType, compilation), catalogKeyedDiscriminator);
 			source.AppendLine("		}");
 			source.AppendLine("	}");
 			source.AppendLine("}");
@@ -816,7 +819,10 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 			source.AppendLine($"{new string('\t', indent + 1)}/// <inheritdoc/>");
 		}
 
-		source.AppendLine($"{new string('\t', indent + 1)}public global::Nerdbank.MessagePack.ObjectEncoding Encodings => global::Nerdbank.MessagePack.ObjectEncoding.{encodings};");
+		bool keyedDiscriminator = UnionDiscriminatorRequiresArrayEncoding(type, compilation);
+		FactoryEncodings factoryEncodings = keyedDiscriminator && encodings == FactoryEncodings.Array ? FactoryEncodings.Both : encodings;
+		source.AppendLine($"{new string('\t', indent + 1)}public global::Nerdbank.MessagePack.ObjectEncoding Encodings => global::Nerdbank.MessagePack.ObjectEncoding.{factoryEncodings};");
+
 		source.AppendLine();
 		if (associatedStub)
 		{
@@ -835,7 +841,7 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 
 		source.AppendLine($"{new string('\t', indent + 1)}public object? Create(object visitor, object objectShape)");
 		source.AppendLine($"{new string('\t', indent + 1)}{{");
-		AppendFactoryCreateReturn(source, new string('\t', indent + 2), typeName, encodings, qualified: true, HasUnionDiscriminator(type, compilation));
+		AppendFactoryCreateReturn(source, new string('\t', indent + 2), typeName, encodings, qualified: true, HasUnionDiscriminator(type, compilation), keyedDiscriminator);
 		source.AppendLine($"{new string('\t', indent + 1)}}}");
 		source.AppendLine($"{new string('\t', indent)}}}");
 
@@ -2066,13 +2072,23 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 	/// <param name="encodings">The encodings this factory builds.</param>
 	/// <param name="qualified">Whether to emit fully qualified type names.</param>
 	/// <param name="unionDiscriminator">Whether the type declares <c>UnionDiscriminatorAttribute</c> and needs a discriminator converter.</param>
-	private static void AppendFactoryCreateReturn(StringBuilder source, string indent, string typeName, FactoryEncodings encodings, bool qualified, bool unionDiscriminator)
+	/// <param name="keyedDiscriminator">Whether a keyed union discriminator requires the array builder.</param>
+	private static void AppendFactoryCreateReturn(StringBuilder source, string indent, string typeName, FactoryEncodings encodings, bool qualified, bool unionDiscriminator, bool keyedDiscriminator = false)
 	{
 		string contextType = qualified ? "global::Nerdbank.MessagePack.IGeneratedObjectConverterContext" : "IGeneratedObjectConverterContext";
 		string shapeType = qualified ? $"global::PolyType.Abstractions.IObjectTypeShape<{typeName}>" : $"IObjectTypeShape<{typeName}>";
 		string discriminatorType = qualified ? "global::Nerdbank.MessagePack.GeneratedUnionDiscriminatorConverters" : "GeneratedUnionDiscriminatorConverters";
 		if (unionDiscriminator)
 		{
+			if (keyedDiscriminator)
+			{
+				// A keyed discriminator cannot use the map layout. The array builder is used even when the runtime asks for a map,
+				// unless the type explicitly requested map-only encoding, in which case the map builder throws.
+				string keyedBuilder = encodings == FactoryEncodings.Map ? "BuildMap" : "BuildArray";
+				source.AppendLine($"{indent}return {discriminatorType}.{keyedBuilder}<{typeName}>(visitor, ({shapeType})objectShape);");
+				return;
+			}
+
 			if (encodings == FactoryEncodings.Both)
 			{
 				source.AppendLine($"{indent}{contextType} context = ({contextType})visitor;");
@@ -2232,6 +2248,54 @@ public sealed class ObjectConverterGenerator : IIncrementalGenerator
 				(property.BaseSymbol is not null && HasUnionDiscriminatorAttribute(property.BaseSymbol, referenceSymbols)))
 			{
 				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/// <summary>
+	/// Returns whether <paramref name="type"/> declares a keyed union discriminator that requires array encoding.
+	/// </summary>
+	/// <param name="type">The data type.</param>
+	/// <param name="compilation">The compilation that references the attributes.</param>
+	/// <returns><see langword="true"/> when a generated factory must report that array encoding is required.</returns>
+	private static bool UnionDiscriminatorRequiresArrayEncoding(INamedTypeSymbol type, Compilation compilation)
+	{
+		INamedTypeSymbol? discriminatorAttribute = compilation.GetTypeByMetadataName("Nerdbank.MessagePack.UnionDiscriminatorAttribute");
+		INamedTypeSymbol? keyAttribute = compilation.GetTypeByMetadataName("Nerdbank.MessagePack.KeyAttribute");
+		if (discriminatorAttribute is null || keyAttribute is null)
+		{
+			return false;
+		}
+
+		for (INamedTypeSymbol? current = type; current is not null; current = current.BaseType)
+		{
+			foreach (ISymbol member in current.GetMembers())
+			{
+				if (member is not (IPropertySymbol or IFieldSymbol))
+				{
+					continue;
+				}
+
+				bool discriminator = false;
+				bool keyed = false;
+				foreach (AttributeData attribute in member.GetAttributes())
+				{
+					if (SymbolEqualityComparer.Default.Equals(attribute.AttributeClass, discriminatorAttribute))
+					{
+						discriminator = true;
+					}
+					else if (SymbolEqualityComparer.Default.Equals(attribute.AttributeClass, keyAttribute))
+					{
+						keyed = true;
+					}
+				}
+
+				if (discriminator && keyed)
+				{
+					return true;
+				}
 			}
 		}
 
