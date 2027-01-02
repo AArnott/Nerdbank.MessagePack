@@ -42,3 +42,8 @@ Rule ID | Category | Severity | Notes
 [NBMsgPack110](NBMsgPack110.md) | Usage | Warning | Add DefaultValueAttribute when using non-default initializers
 [NBMsgPack120](NBMsgPack120.md) | Usage | Error | <xref:Nerdbank.MessagePack.IMessagePackSerializationCallbacks> is only supported on reference types
 [NBMsgPack130](NBMsgPack130.md) | Usage | Warning | Object encoding setting requires <xref:Nerdbank.MessagePack.MessagePackObjectEncodingAttribute>
+[NBMsgPack140](NBMsgPack140.md) | Usage | Warning | Union discriminator must be a matching constant
+[NBMsgPack141](NBMsgPack141.md) | Usage | Error | Union discriminator must be one get-only member
+[NBMsgPack142](NBMsgPack142.md) | Usage | Error | Union discriminator value type is not supported
+[NBMsgPack143](NBMsgPack143.md) | Usage | Error | Union cases must share a discriminator name and distinct values
+[NBMsgPack144](NBMsgPack144.md) | Usage | Warning | Key the union discriminator at 0

@@ -226,7 +226,7 @@ public record struct SerializationContext
 		Verify.Operation(this.Cache is not null, "No serialization operation is in progress.");
 		GeneratedObjectConverterFacts.PreserveObjectFactory<T>();
 		MessagePackConverter result = this.Cache.GetOrAddConverter(T.GetTypeShape()).ValueOrThrow;
-		return (MessagePackConverter<T>)(this.ReferenceEqualityTracker is null ? result : ((IMessagePackConverterInternal)result).WrapWithReferencePreservation());
+		return (MessagePackConverter<T>)this.SelectForContext(result);
 	}
 
 	/// <summary>
@@ -245,7 +245,7 @@ public record struct SerializationContext
 		Verify.Operation(this.Cache is not null, "No serialization operation is in progress.");
 		GeneratedObjectConverterFacts.PreserveObjectProviderFactories<TProvider>();
 		MessagePackConverter result = this.Cache.GetOrAddConverter(TProvider.GetTypeShape()).ValueOrThrow;
-		return (MessagePackConverter<T>)(this.ReferenceEqualityTracker is null ? result : ((IMessagePackConverterInternal)result).WrapWithReferencePreservation());
+		return (MessagePackConverter<T>)this.SelectForContext(result);
 	}
 #endif
 
@@ -269,7 +269,7 @@ public record struct SerializationContext
 		Verify.Operation(this.Cache is not null, "No serialization operation is in progress.");
 		GeneratedObjectConverterFacts.PreserveObjectFactory<T>();
 		MessagePackConverter result = this.Cache.GetOrAddConverter<T>(provider ?? this.TypeShapeProvider ?? throw new UnreachableException()).ValueOrThrow;
-		return (MessagePackConverter<T>)(this.ReferenceEqualityTracker is null ? result : ((IMessagePackConverterInternal)result).WrapWithReferencePreservation());
+		return (MessagePackConverter<T>)this.SelectForContext(result);
 	}
 
 	/// <summary>
@@ -286,7 +286,7 @@ public record struct SerializationContext
 		Requires.NotNull(typeShape);
 		Verify.Operation(this.Cache is not null, "No serialization operation is in progress.");
 		MessagePackConverter result = this.Cache.GetOrAddConverter(typeShape).ValueOrThrow;
-		return this.ReferenceEqualityTracker is null ? result : ((IMessagePackConverterInternal)result).WrapWithReferencePreservation();
+		return this.SelectForContext(result);
 	}
 
 	/// <summary>
@@ -305,7 +305,7 @@ public record struct SerializationContext
 		Verify.Operation(this.Cache is not null, "No serialization operation is in progress.");
 		GeneratedObjectConverterFacts.PreserveObjectFactory<T>();
 		MessagePackConverter result = this.Cache.GetOrAddConverter(typeShape).ValueOrThrow;
-		return (MessagePackConverter<T>)(this.ReferenceEqualityTracker is null ? result : ((IMessagePackConverterInternal)result).WrapWithReferencePreservation());
+		return (MessagePackConverter<T>)this.SelectForContext(result);
 	}
 
 	/// <summary>
@@ -323,8 +323,26 @@ public record struct SerializationContext
 		Requires.NotNull(type);
 		Verify.Operation(this.Cache is not null, "No serialization operation is in progress.");
 		IMessagePackConverterInternal result = (IMessagePackConverterInternal)this.Cache.GetOrAddConverter(type, provider ?? this.TypeShapeProvider ?? throw new UnreachableException()).ValueOrThrow;
-		return this.ReferenceEqualityTracker is null ? (MessagePackConverter)result : result.WrapWithReferencePreservation();
+		return this.SelectForContext((MessagePackConverter)result);
 	}
+
+	/// <summary>
+	/// Creates a context that can encode a value while a converter is being built.
+	/// </summary>
+	/// <param name="cache">The converter cache.</param>
+	/// <param name="provider">The shape provider for nested converters, when the value has one.</param>
+	/// <returns>A context with the cache, extension type codes, and the default depth budget.</returns>
+	/// <remarks>
+	/// This context does not carry <see cref="MessagePackSerializer.StartingContext"/>.
+	/// Converter construction has no caller-supplied context.
+	/// </remarks>
+	internal static SerializationContext ForConstruction(ConverterCache cache, ITypeShapeProvider? provider)
+		=> new()
+		{
+			Cache = cache,
+			ExtensionTypeCodes = cache.LibraryExtensionTypeCodes,
+			TypeShapeProvider = provider,
+		};
 
 	/// <summary>
 	/// Starts a new serialization operation.
@@ -389,5 +407,31 @@ public record struct SerializationContext
 	{
 		ReusableObjectPool<ReferenceEqualityTracker>.Return(this.ReferenceEqualityTracker);
 		ReusableObjectPool<StringInterning>.Return(this.StringInterningCache);
+	}
+
+	/// <summary>
+	/// Returns the converter that can run with this context.
+	/// </summary>
+	/// <param name="converter">The cached converter, which may preserve references.</param>
+	/// <returns>The converter that matches this context's reference-preservation state.</returns>
+	/// <remarks>
+	/// A serialization operation with reference preservation has a tracker, and the cached converter is already wrapped.
+	/// Converter construction has no tracker. When the cache stores wrapped converters, construction unwraps them so a nested lookup can write the value.
+	/// An operation with preservation off returns the cached converter unchanged.
+	/// </remarks>
+	private MessagePackConverter SelectForContext(MessagePackConverter converter)
+	{
+		if (this.ReferenceEqualityTracker is not null)
+		{
+			return ((IMessagePackConverterInternal)converter).WrapWithReferencePreservation();
+		}
+
+		// Construction runs with a cache and no tracker. The cache wraps converters when preservation is on.
+		if (this.Cache is { PreserveReferences: not ReferencePreservationMode.Off })
+		{
+			return ((IMessagePackConverterInternal)converter).UnwrapReferencePreservation();
+		}
+
+		return converter;
 	}
 }

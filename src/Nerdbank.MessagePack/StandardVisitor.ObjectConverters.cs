@@ -45,7 +45,16 @@ internal partial class StandardVisitor
 	}
 
 	/// <inheritdoc/>
-	public bool UseArrayEncoding<T>(IObjectTypeShape<T> objectShape) => this.DetermineRuntimeArrayEncoding(objectShape);
+	public bool UseArrayEncoding<T>(IObjectTypeShape<T> objectShape)
+	{
+		bool arrayEncoding = this.DetermineRuntimeArrayEncoding(objectShape);
+		if (!arrayEncoding && DynamicCodeSupported)
+		{
+			arrayEncoding = JitUnionDiscriminatorEncoding.SelectsArray(this.owner, objectShape);
+		}
+
+		return arrayEncoding;
+	}
 
 	/// <inheritdoc/>
 	public object? BuildArrayObjectConverter<T>(IObjectTypeShape<T> objectShape)
@@ -289,7 +298,7 @@ internal partial class StandardVisitor
 			throw new NotSupportedException($"No generated MessagePack object converter factory was registered for '{typeof(T)}'. NativeAOT applications must compile the type with the Nerdbank.MessagePack source generator, or supply a generated witness or shape provider that preserves the factory.");
 		}
 
-		bool arrayEncoding = this.DetermineRuntimeArrayEncoding(objectShape);
+		bool arrayEncoding = this.UseArrayEncoding(objectShape);
 		return (ConverterResult)this.InvokeMismatchedBuilder(arrayEncoding ? nameof(this.BuildArrayObjectConverter) : nameof(this.BuildMapObjectConverter), objectShape)!;
 	}
 

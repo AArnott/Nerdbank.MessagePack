@@ -72,6 +72,44 @@ public interface IGeneratedObjectConverterContext
 }
 
 /// <summary>
+/// Entry points used by generated factories for types that declare <see cref="UnionDiscriminatorAttribute"/>.
+/// </summary>
+/// <remarks>
+/// Plain factories do not call these methods, so NativeAOT applications that never declare a union discriminator can trim them.
+/// </remarks>
+[EditorBrowsable(EditorBrowsableState.Never)]
+public static class GeneratedUnionDiscriminatorConverters
+{
+	/// <summary>
+	/// Builds a map-encoding converter that honors <see cref="UnionDiscriminatorAttribute"/> for <typeparamref name="T"/>.
+	/// </summary>
+	/// <typeparam name="T">The object type.</typeparam>
+	/// <param name="visitor">The converter-building context supplied by the serializer.</param>
+	/// <param name="objectShape">The object shape.</param>
+	/// <returns>The converter creation result.</returns>
+	public static object? BuildMap<T>(object visitor, IObjectTypeShape<T> objectShape)
+	{
+		Requires.NotNull(visitor);
+		Requires.NotNull(objectShape);
+		return ((StandardVisitor)visitor).BuildMapUnionDiscriminatorObjectConverter(objectShape);
+	}
+
+	/// <summary>
+	/// Builds an array-encoding converter that honors <see cref="UnionDiscriminatorAttribute"/> for <typeparamref name="T"/>.
+	/// </summary>
+	/// <typeparam name="T">The object type.</typeparam>
+	/// <param name="visitor">The converter-building context supplied by the serializer.</param>
+	/// <param name="objectShape">The object shape.</param>
+	/// <returns>The converter creation result.</returns>
+	public static object? BuildArray<T>(object visitor, IObjectTypeShape<T> objectShape)
+	{
+		Requires.NotNull(visitor);
+		Requires.NotNull(objectShape);
+		return ((StandardVisitor)visitor).BuildArrayUnionDiscriminatorObjectConverter(objectShape);
+	}
+}
+
+/// <summary>
 /// Constants shared by the serializer and generated converter factories.
 /// </summary>
 [EditorBrowsable(EditorBrowsableState.Never)]

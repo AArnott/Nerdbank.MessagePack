@@ -31,6 +31,11 @@ internal partial class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc, IGene
 	private readonly TypeGenerationContext context;
 
 	/// <summary>
+	/// The object shape whose runtime union is currently being built, when a JIT visit needs the concrete base for discriminator validation.
+	/// </summary>
+	private ITypeShape? runtimeUnionBaseShape;
+
+	/// <summary>
 	/// Initializes a new instance of the <see cref="StandardVisitor"/> class.
 	/// </summary>
 	/// <param name="owner">The serializer that created this instance. Usable for obtaining settings that may influence the generated converter.</param>
@@ -67,61 +72,73 @@ internal partial class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc, IGene
 			return customConverter;
 		}
 
-		// Converter construction is encoding-specific so NativeAOT can link only the map or array converter a type needs.
-		// Generated factories call BuildMapObjectConverter/BuildArrayObjectConverter directly.
-		// Unshaped types use a reflection fallback that does not statically close both generic converters.
-		// JIT runtimes skip factory preservation and instantiation, then build the requested converter directly
-		// after consulting lightweight generated encoding metadata so NativeAOT encoding limits still apply.
-		ConverterResult converter;
-		if (!DynamicCodeSupported)
+		// The JIT path records the shape so a runtime union can validate case discriminators.
+		// NativeAOT trims this scope with the rest of the dynamic-code branch.
+		RuntimeUnionBaseScope? unionBaseScope = DynamicCodeSupported ? new RuntimeUnionBaseScope(this, objectShape) : null;
+		try
 		{
-			GeneratedObjectConverterFacts.PreserveFactoriesForConstruction(objectShape);
-			GeneratedObjectConverterFacts.PreserveFactory<T>();
-			if (GeneratedObjectConverterFacts.TryCreateFactoryFromAssociatedShape(objectShape) is IGeneratedObjectConverterFactory associatedFactory)
+			// Converter construction is encoding-specific so NativeAOT can link only the map or array converter a type needs.
+			// Generated factories call BuildMapObjectConverter/BuildArrayObjectConverter directly.
+			// Unshaped types use a reflection fallback that does not statically close both generic converters.
+			// JIT runtimes skip factory preservation and instantiation, then build the requested converter directly
+			// after consulting lightweight generated encoding metadata so NativeAOT encoding limits still apply.
+			ConverterResult converter;
+			if (!DynamicCodeSupported)
 			{
-				GeneratedObjectConverterCache<T>.Register(associatedFactory);
-			}
-		}
-
-		bool arrayEncoding = this.UseArrayEncoding(objectShape);
-		if (DynamicCodeSupported)
-		{
-			JitGeneratedEncodingLookup.ThrowIfRequestedEncodingUnsupported(objectShape, arrayEncoding);
-
-			converter = (ConverterResult)(arrayEncoding
-				? this.BuildArrayObjectConverter(objectShape)
-				: this.BuildMapObjectConverter(objectShape))!;
-		}
-		else if (TryGetGeneratedFactory(objectShape, arrayEncoding, out IGeneratedObjectConverterFactory? factory))
-		{
-			converter = (ConverterResult)factory.Create(this, objectShape)!;
-		}
-		else if (HasAnyGeneratedFactory(objectShape))
-		{
-			throw CreateMissingEncodingException<T>(arrayEncoding);
-		}
-		else
-		{
-			converter = this.CreateObjectConverterFallback(objectShape);
-		}
-
-		// Test IsValueType before considering unions so that the native compiler
-		// does not have to generate a SubTypes<T> for value types which will never be used.
-		if (converter.Success && !typeof(T).IsValueType)
-		{
-			if (this.owner.TryGetDynamicUnion(objectShape.Type, out DerivedTypeUnion? union) && !union.Disabled)
-			{
-				ConverterCache owner = this.owner;
-				converter = union switch
+				GeneratedObjectConverterFacts.PreserveFactoriesForConstruction(objectShape);
+				GeneratedObjectConverterFacts.PreserveFactory<T>();
+				if (GeneratedObjectConverterFacts.TryCreateFactoryFromAssociatedShape(objectShape) is IGeneratedObjectConverterFactory associatedFactory)
 				{
-					IDerivedTypeMapping mapping => this.CreateSubTypes(objectShape.Type, (MessagePackConverter<T>)converter.Value, mapping).MapResult(st => new UnionConverter<T>((MessagePackConverter<T>)converter.Value, st, owner.UseDiscriminatorObjects)),
-					DerivedTypeDuckTyping => union.CreateDuckTypingConverter(this, (MessagePackConverter<T>)converter.Value),
-					_ => ConverterResult.Err(new NotSupportedException($"Unrecognized union type: {union.GetType().Name}")),
-				};
+					GeneratedObjectConverterCache<T>.Register(associatedFactory);
+				}
 			}
-		}
 
-		return converter;
+			bool arrayEncoding = this.UseArrayEncoding(objectShape);
+			if (DynamicCodeSupported)
+			{
+				JitGeneratedEncodingLookup.ThrowIfRequestedEncodingUnsupported(objectShape, arrayEncoding);
+
+				// Discriminator builders are referenced only from this JIT branch and from generated factories of types that declare a discriminator.
+				bool discriminator = DeclaresUnionDiscriminator(objectShape);
+				converter = (ConverterResult)(arrayEncoding
+					? (discriminator ? this.BuildArrayUnionDiscriminatorObjectConverter(objectShape) : this.BuildArrayObjectConverter(objectShape))
+					: (discriminator ? this.BuildMapUnionDiscriminatorObjectConverter(objectShape) : this.BuildMapObjectConverter(objectShape)))!;
+			}
+			else if (TryGetGeneratedFactory(objectShape, arrayEncoding, out IGeneratedObjectConverterFactory? factory))
+			{
+				converter = (ConverterResult)factory.Create(this, objectShape)!;
+			}
+			else if (HasAnyGeneratedFactory(objectShape))
+			{
+				throw CreateMissingEncodingException<T>(arrayEncoding);
+			}
+			else
+			{
+				converter = this.CreateObjectConverterFallback(objectShape);
+			}
+
+			// Test IsValueType before considering unions so that the native compiler
+			// does not have to generate a SubTypes<T> for value types which will never be used.
+			if (converter.Success && !typeof(T).IsValueType)
+			{
+				if (this.owner.TryGetDynamicUnion(objectShape.Type, out DerivedTypeUnion? union) && !union.Disabled)
+				{
+					ConverterCache owner = this.owner;
+					converter = union switch
+					{
+						IDerivedTypeMapping mapping => this.CreateSubTypes(objectShape.Type, (MessagePackConverter<T>)converter.Value, mapping).MapResult(st => new UnionConverter<T>((MessagePackConverter<T>)converter.Value, st, owner.UseDiscriminatorObjects)),
+						DerivedTypeDuckTyping => union.CreateDuckTypingConverter(this, (MessagePackConverter<T>)converter.Value),
+						_ => ConverterResult.Err(new NotSupportedException($"Unrecognized union type: {union.GetType().Name}")),
+					};
+				}
+			}
+
+			return converter;
+		}
+		finally
+		{
+			unionBaseScope?.Dispose();
+		}
 	}
 
 	/// <inheritdoc/>
@@ -166,6 +183,11 @@ internal partial class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc, IGene
 				DerivedTypeDuckTyping => union.CreateDuckTypingConverter(this, (MessagePackConverter<TUnion>)baseTypeConverter.Value),
 				_ => ConverterResult.Err(new NotSupportedException($"Unrecognized union type: {union.GetType().Name}")),
 			};
+		}
+
+		if (DynamicCodeSupported)
+		{
+			this.ValidateUnionDiscriminators(UnionCaseShapes(unionShape));
 		}
 
 		IUnionTypeAliasProvider? aliasProvider = unionShape.UnionKind == UnionTypeShapeKind.CSharpUnion ? this.owner.UnionTypeAliasProvider : null;
@@ -1033,6 +1055,12 @@ internal partial class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc, IGene
 			return SubTypes<TBaseType>.DisabledInstance;
 		}
 
+		// The concrete base is the shape being visited. NativeAOT trims this check with the dynamic-code branch.
+		if (DynamicCodeSupported && this.runtimeUnionBaseShape is ITypeShape baseShape)
+		{
+			this.ValidateUnionDiscriminators(CasesIncludingBase(baseShape, mapping.GetDerivedTypesMapping().Values));
+		}
+
 		Dictionary<int, MessagePackConverter> deserializeByIntData = new();
 		Dictionary<ReadOnlyMemory<byte>, MessagePackConverter> deserializeByUtf8Data = new();
 		Dictionary<Type, (DerivedTypeIdentifier Alias, MessagePackConverter Converter, ITypeShape Shape)> serializerData = new();
@@ -1115,6 +1143,22 @@ internal partial class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc, IGene
 		if (this.owner.PerfOverSchemaStability)
 		{
 			return ConverterResult.Err(new NotSupportedException("Duck typing requires name-keyed maps, but PerfOverSchemaStability serializes objects as arrays."));
+		}
+
+		if (DynamicCodeSupported)
+		{
+			List<ITypeShape> discriminatorCases = new(duckTyping.DerivedShapes.Length + 1);
+			if (duckTyping.BaseType is { IsAbstract: false, IsInterface: false })
+			{
+				discriminatorCases.Add(duckTyping.BaseShape);
+			}
+
+			foreach (ITypeShape derivedShape in duckTyping.DerivedShapes.Span)
+			{
+				discriminatorCases.Add(DuckTypingRequiredMembers.ObjectView(derivedShape));
+			}
+
+			this.ValidateUnionDiscriminators(discriminatorCases);
 		}
 
 		// The concrete base uses the object converter already built for this visit. Accepting the base shape again would re-enter the union.
@@ -1220,7 +1264,8 @@ internal partial class StandardVisitor : TypeShapeVisitor, ITypeShapeFunc, IGene
 					continue;
 				}
 
-				if (this.IsSerializableObjectProperty(property, mapping))
+				if (property.AttributeProvider.GetCustomAttribute<UnionDiscriminatorAttribute>() is not null
+					|| this.IsSerializableObjectProperty(property, mapping))
 				{
 					written = true;
 					break;
